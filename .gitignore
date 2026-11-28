@@ -1,0 +1,11 @@
+.DS_Store
+.env
+.env.local
+*.log
+*.db
+*.db-shm
+*.db-wal
+.tmp/
+data/
+dist/
+node_modules/
