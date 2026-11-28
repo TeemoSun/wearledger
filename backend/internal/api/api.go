@@ -1,0 +1,198 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/TeemoSun/wearledger/internal/config"
+	"github.com/TeemoSun/wearledger/internal/database"
+	"github.com/TeemoSun/wearledger/internal/media"
+	"github.com/TeemoSun/wearledger/internal/security"
+	"github.com/go-chi/chi/v5"
+	"golang.org/x/crypto/bcrypt"
+)
+
+const contentPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+
+type server struct {
+	cfg        config.Config
+	db         *database.Store
+	media      *media.Storage
+	location   *time.Location
+	tokens     security.Tokens
+	network    security.Network
+	limiter    *security.LoginLimiter
+	bcryptSlot chan struct{}
+	uploadSlot chan struct{}
+	dummyHash  []byte
+}
+
+func New(cfg config.Config, db *database.Store, storage *media.Storage, loc *time.Location) (http.Handler, error) {
+	dummyHash, err := bcrypt.GenerateFromPassword([]byte("dummy-user-password"), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	s := &server{
+		cfg: cfg, db: db, media: storage, location: loc,
+		tokens: security.NewTokens(cfg.JWTSecret), limiter: security.NewLoginLimiter(),
+		network:    security.Network{TrustProxy: cfg.TrustProxy, TrustedProxies: cfg.TrustedProxies},
+		bcryptSlot: make(chan struct{}, 4), uploadSlot: make(chan struct{}, 1), dummyHash: dummyHash,
+	}
+	return s.routes(), nil
+}
+
+func (s *server) routes() http.Handler {
+	router := chi.NewRouter()
+	router.Use(securityHeaders)
+	router.Route("/api", func(r chi.Router) {
+		r.Use(noStore)
+		r.NotFound(func(w http.ResponseWriter, r *http.Request) { problem(w, http.StatusNotFound, "接口不存在") })
+		r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+			problem(w, http.StatusMethodNotAllowed, "请求方法不受支持")
+		})
+		r.Get("/health", s.health)
+		r.Route("/auth", func(r chi.Router) {
+			r.With(s.requireSameOrigin).Post("/login", s.login)
+			r.With(s.requireSameOrigin).Post("/refresh", s.refresh)
+			r.With(s.requireSameOrigin).Post("/logout", s.logout)
+			r.With(s.requireAuth).Get("/me", s.me)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Get("/preferences", s.getPreferences)
+			r.Put("/preferences", s.putPreferences)
+			r.Get("/categories", s.listCategories)
+			r.Post("/categories", s.createCategory)
+			r.Put("/categories/{id}", s.updateCategory)
+			r.Delete("/categories/{id}", s.deleteCategory)
+			r.Get("/garments", s.listGarments)
+			r.Post("/garments", s.createGarment)
+			r.Patch("/garments/batch-status", s.batchStatus)
+			r.Route("/garments/{id}", func(r chi.Router) {
+				r.Get("/", s.getGarment)
+				r.Put("/", s.updateGarment)
+				r.Delete("/", s.deleteGarment)
+				r.Get("/wear", s.listWear)
+				r.Post("/wear", s.addWear)
+				r.Delete("/wear/{logId}", s.deleteWear)
+				r.Post("/image", s.putImage)
+				r.Delete("/image", s.deleteImage)
+			})
+			r.Get("/uploads/{filename}", s.getUpload)
+			r.Head("/uploads/{filename}", s.getUpload)
+			r.Get("/stats/overview", s.overview)
+			r.Get("/export/csv", s.exportCSV)
+			r.Get("/export/json", s.exportJSON)
+		})
+	})
+	router.NotFound(s.static)
+	return router
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", contentPolicy)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func jsonResponse(w http.ResponseWriter, status int, body any) {
+	data, err := json.Marshal(body)
+	if err != nil {
+		slog.Error("encode API response", "error", err)
+		http.Error(w, "服务器内部错误", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	w.Write(append(data, '\n'))
+}
+
+func problem(w http.ResponseWriter, status int, message string) {
+	jsonResponse(w, status, struct {
+		Error string `json:"error"`
+	}{message})
+}
+
+func internalError(w http.ResponseWriter, err error) {
+	slog.Error("API operation failed", "error", err)
+	problem(w, http.StatusInternalServerError, "服务器内部错误")
+}
+
+func dataError(w http.ResponseWriter, err error) {
+	if errors.Is(err, database.ErrNotFound) {
+		problem(w, http.StatusNotFound, "记录不存在")
+		return
+	}
+	internalError(w, err)
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, target any, optional bool) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	decoder := json.NewDecoder(r.Body)
+	err := decoder.Decode(target)
+	if optional && errors.Is(err, io.EOF) {
+		return true
+	}
+	if err == nil {
+		var extra json.RawMessage
+		err = decoder.Decode(&extra)
+		if errors.Is(err, io.EOF) {
+			return true
+		}
+	}
+	var size *http.MaxBytesError
+	if errors.As(err, &size) {
+		problem(w, http.StatusRequestEntityTooLarge, "请求内容过大")
+	} else {
+		problem(w, http.StatusBadRequest, "无效的 JSON 请求")
+	}
+	return false
+}
+
+func pathID(w http.ResponseWriter, r *http.Request, key string) (int64, bool) {
+	id, err := strconv.ParseInt(chi.URLParam(r, key), 10, 64)
+	if err != nil || id <= 0 {
+		problem(w, http.StatusBadRequest, "记录 ID 无效")
+		return 0, false
+	}
+	return id, true
+}
+
+func (s *server) now() time.Time {
+	return time.Now().In(s.location)
+}
+
+func (s *server) health(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.db.Check(ctx); err != nil {
+		slog.Warn("database health check failed", "error", err)
+		problem(w, http.StatusServiceUnavailable, "数据库不可用")
+		return
+	}
+	if err := s.media.Check(); err != nil {
+		slog.Warn("upload health check failed", "error", err)
+		problem(w, http.StatusServiceUnavailable, "图片存储不可用")
+		return
+	}
+	jsonResponse(w, http.StatusOK, struct {
+		Status string `json:"status"`
+	}{"ok"})
+}

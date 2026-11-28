@@ -1,0 +1,28 @@
+services:
+  wearledger:
+    image: ghcr.io/teemosun/wearledger:latest
+    build:
+      context: .
+    container_name: wearledger
+    restart: unless-stopped
+    ports:
+      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-18090}:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      PORT: "8080"
+      DATA_DIR: /data
+      STATIC_DIR: /app/static
+      TZ: ${TZ:-Asia/Shanghai}
+      AUTH_USERNAME: ${AUTH_USERNAME:-admin}
+      AUTH_PASSWORD: ${AUTH_PASSWORD:?请先在 .env 中设置 AUTH_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?请先在 .env 中设置 JWT_SECRET}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    healthcheck:
+      test: ["CMD", "su-exec", "appuser", "/app/wearledger", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
