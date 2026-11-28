@@ -7,5 +7,10 @@
 *.db-wal
 .tmp/
 data/
+uploads/
 dist/
+frontend/dist/
 node_modules/
+backend/static/
+backend/wearledger
+backend/bin/
