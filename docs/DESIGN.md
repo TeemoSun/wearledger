@@ -188,6 +188,8 @@ wearledger/
   - 使用 `crypto/rand` 生成随机文件名（如 `<uuid>.<ext>` 与 `<uuid>_thumb.jpg`），存放于 `$DATA_DIR/uploads/`，数据库仅存文件名。
   - 若解码成功，自动依据 EXIF 方向或直接等比缩放生成最长边不超过 `640px` 的 JPEG 缩略图（采用 `golang.org/x/image/draw` 的 `CatmullRom`），确保画廊页面高速加载。
   - 替换或删除衣物时同步清理旧的图片文件。
+- 可选自动抠图启用时，保存原图的同一次数据库更新会登记待处理状态。后台领取任务并调用内网抠图容器，生成长边最多 1600 px 的透明展示图和 640 px 缩略图。结果与上传版本绑定，换图或删除时清理衍生文件。
+- 抠图失败时仍可访问原图，可通过鉴权接口 `POST /api/garments/{id}/image/cutout` 重试。输出使用现有鉴权图片路由。
 - 访问：`GET /api/uploads/{filename}` 受 `requireAuth` 保护，严格校验文件名格式 `^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif)$` 且 `filepath.Clean` 防穿越，返回 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: default-src 'none'`。
 
 ---

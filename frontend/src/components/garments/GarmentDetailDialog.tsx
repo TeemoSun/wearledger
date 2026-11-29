@@ -20,6 +20,8 @@ import { GarmentImage } from './GarmentImage'
 import { SeasonBadges, StatusBadge } from './GarmentBadges'
 import { ImagePicker } from './ImagePicker'
 
+const hasPendingCutout = (garment: GarmentDetail) => garment.cutout_status === 'pending'
+
 const fields = [
   ['brand', '品牌'], ['size', '尺码'], ['color', '颜色'], ['material', '材质'],
   ['storage_location', '存放位置'], ['purchase_channel', '购入渠道'],
@@ -61,7 +63,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
   const [wearDate, setWearDate] = useState('')
   const [note, setNote] = useState('')
   const [page, setPage] = useState(1)
-  const { data, error, loading, reload } = useApiData<GarmentDetail>(path + '?wear_page=' + page, revision, 'previous-query')
+  const { data, error, loading, reload } = useApiData<GarmentDetail>(path + '?wear_page=' + page, revision, 'previous-query', hasPendingCutout)
   const [confirmation, setConfirmation] = useState<Confirmation>()
   const formId = useId()
   const currency = usePrefsStore((state) => state.preferences?.currency_symbol ?? '¥')
@@ -117,6 +119,20 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
       await uploadGarmentImage(id, file)
       changeFile(null)
       updated('图片已更新')
+    } catch (error) {
+      setActionError(errorMessage(error))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function retryCutout() {
+    setBusy('cutout')
+    setActionError('')
+    try {
+      await api(path + '/image/cutout', { method: 'POST' })
+      reload()
+      onChanged()
     } catch (error) {
       setActionError(errorMessage(error))
     } finally {
@@ -185,6 +201,9 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                   <span aria-hidden="true" className="mx-1.5">·</span>持有 <span className="font-medium text-ink">{number(data.holding_days)} 天</span>
                   <span aria-hidden="true" className="mx-1.5 hidden sm:inline">·</span><span className="hidden sm:inline">日均 <span className="font-medium text-ink">{money(data.daily_cost, currency)}</span></span>
                 </p>
+                {data.cutout_status === 'pending' && <p role="status" className="text-xs text-dim">正在抠图…</p>}
+                {data.cutout_status === 'failed' && <Button variant="secondary" size="small" className="self-start" disabled={disabled}
+                  onClick={() => void retryCutout()}>重试抠图</Button>}
               </div>
             </div>
           </div>
@@ -295,7 +314,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
         </>}
       </Dialog>
       {zoom && data && <Dialog title="查看原图" size="large" onClose={() => setZoom(false)}>
-        <GarmentImage garment={data} category={category} variant="contain" priority="high" className="h-[min(70dvh,48rem)]" />
+        <GarmentImage garment={data} category={category} variant="contain" priority="high" showOriginal className="h-[min(70dvh,48rem)]" />
       </Dialog>}
       {confirmation && confirmCopy && <ConfirmDialog {...confirmCopy} onClose={() => setConfirmation(undefined)} onConfirm={async () => {
         setBusy('delete')

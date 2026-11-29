@@ -110,8 +110,10 @@ type Metrics struct {
 type Garment struct {
 	database.Garment
 	Metrics
-	ImageURL string `json:"image_url"`
-	ThumbURL string `json:"thumb_url"`
+	ImageURL       string `json:"image_url"`
+	ThumbURL       string `json:"thumb_url"`
+	CutoutURL      string `json:"cutout_url,omitempty"`
+	CutoutThumbURL string `json:"cutout_thumb_url,omitempty"`
 }
 
 func WithMetrics(g database.Garment, today string) Garment {
@@ -144,6 +146,10 @@ func WithMetrics(g database.Garment, today string) Garment {
 	}
 	if g.ThumbPath != "" {
 		result.ThumbURL = "/api/uploads/" + g.ThumbPath
+	}
+	if g.CutoutPath != "" {
+		result.CutoutURL = "/api/uploads/" + g.CutoutPath
+		result.CutoutThumbURL = "/api/uploads/" + g.CutoutThumbPath
 	}
 	return result
 }

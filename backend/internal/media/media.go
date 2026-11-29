@@ -10,7 +10,7 @@ import (
 	stddraw "image/draw"
 	_ "image/gif"
 	"image/jpeg"
-	_ "image/png"
+	"image/png"
 	"io"
 	"net/http"
 	"os"
@@ -109,11 +109,10 @@ func (s *Storage) Save(reader io.Reader) (original, thumb string, err error) {
 		}
 	}
 
-	var random [16]byte
-	if _, err := rand.Read(random[:]); err != nil {
+	key, err := imageKey()
+	if err != nil {
 		return "", "", err
 	}
-	key := hex.EncodeToString(random[:])
 	original, thumb = key+format.ext, key+"_thumb.jpg"
 	err = s.write(original, func(w io.Writer) error {
 		_, err := w.Write(data)
@@ -131,18 +130,71 @@ func (s *Storage) Save(reader io.Reader) (original, thumb string, err error) {
 	return original, thumb, nil
 }
 
+func imageKey() (string, error) {
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(random[:]), nil
+}
+
+func (s *Storage) SaveCutout(reader io.Reader) (string, string, error) {
+	data, err := io.ReadAll(io.LimitReader(reader, MaxBytes+1))
+	if err != nil {
+		return "", "", err
+	}
+	if len(data) > MaxBytes {
+		return "", "", ErrTooLarge
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width < 1 || cfg.Height < 1 || max(cfg.Width, cfg.Height) > 1600 {
+		return "", "", ErrFormat
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return "", "", err
+	}
+	if alpha, ok := img.(interface{ Opaque() bool }); !ok || alpha.Opaque() {
+		return "", "", ErrFormat
+	}
+	key, err := imageKey()
+	if err != nil {
+		return "", "", err
+	}
+	full, thumb := key+".png", key+"_thumb.png"
+	if err := s.write(full, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	}); err != nil {
+		return "", "", err
+	}
+	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := s.write(thumb, func(w io.Writer) error {
+		return encoder.Encode(w, makeThumbnail(img, true))
+	}); err != nil {
+		return "", "", errors.Join(err, s.Remove(full))
+	}
+	return full, thumb, nil
+}
+
 func exceedsImageBudget(width, height int) bool {
 	return width > maxDimension || height > maxDimension || int64(width)*int64(height) > maxPixels
 }
 
 func thumbnail(img image.Image) image.Image {
+	return makeThumbnail(img, false)
+}
+
+func makeThumbnail(img image.Image, transparent bool) image.Image {
 	width, height := img.Bounds().Dx(), img.Bounds().Dy()
 	if longest := max(width, height); longest > thumbnailMax {
 		width = max(1, width*thumbnailMax/longest)
 		height = max(1, height*thumbnailMax/longest)
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, width, height))
-	stddraw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, stddraw.Src)
+	if !transparent {
+		stddraw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, stddraw.Src)
+	}
 	draw.CatmullRom.Scale(dst, dst.Bounds(), img, img.Bounds(), draw.Over, nil)
 	return dst
 }

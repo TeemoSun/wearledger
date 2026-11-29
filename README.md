@@ -44,6 +44,37 @@ docker compose up -d
 docker compose up -d --build
 ```
 
+## 自动抠图（可选，x86-64）
+
+启用后，新上传的衣物图片会在后台用 U²-NetP 抠图。原图始终可以在衣物详情里查看。画廊使用透明缩略图，失败时会保留原来的显示并在详情里提供重试。已有照片可以重新上传来触发抠图。
+
+### CPU
+
+使用发布版时，确保当前目录有同一版本的 Compose 文件，然后运行。
+
+```bash
+docker compose -f compose.yaml -f compose.cutout.yaml pull
+docker compose -f compose.yaml -f compose.cutout.yaml up -d --no-build
+```
+
+CPU 模式使用 ONNX Runtime 的低内存配置，独立进程同时处理一张图片。开发时可运行 `docker build -t wearledger-cutout:local cutout`，再设置 `WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local`。
+
+### Intel 核显
+
+在 部署主机 上确认实际 Intel 渲染设备路径。有多个渲染设备时，可以先用 `ls -l /dev/dri/by-path` 核对关联的 PCI 设备，再修改下面的路径。GPU 支持取决于 部署主机 内核和镜像里的 Intel OpenCL 驱动。
+
+```bash
+export CUTOUT_RENDER_DEVICE=/dev/dri/renderD128
+export CUTOUT_RENDER_GID="$(stat -c '%g' "$CUTOUT_RENDER_DEVICE")"
+docker compose -f compose.yaml -f compose.cutout.yaml -f compose.cutout.gpu.yaml pull
+docker compose -f compose.yaml -f compose.cutout.yaml -f compose.cutout.gpu.yaml up -d --no-build
+docker compose logs --tail=50 cutout
+```
+
+日志应出现 `cutout service ready: OpenVINO GPU` 和 Intel 设备名称。GPU 初始化失败时查看该容器的日志。测试时用同一批照片分别跑 CPU 和 GPU，记录日志里的 `elapsed_ms`、部署主机 报告的内存和功耗。耗时包含抠图服务读取输入、推理、PNG 编码和响应写入。要切回 CPU，用 CPU 小节的命令重建抠图容器。
+
+抠图镜像和主应用可以通过 `WEARLEDGER_CUTOUT_IMAGE` 和 `WEARLEDGER_IMAGE` 指定同一版本的镜像标签。抠图镜像内置按校验和固定的 [U²-NetP ONNX 权重](https://github.com/danielgatis/rembg/releases/tag/v0.0.0) 和 [模型许可证](cutout/U2NET-LICENSE.txt)。
+
 ## 备份与恢复
 
 设置页中的 CSV 与 JSON 导出仅用于数据清单与文本记录导出（**不包含已上传的衣物图片文件**）。完整可恢复备份需同时保留 PostgreSQL 数据与上传图片目录：
@@ -63,7 +94,7 @@ tar -czf wearledger-uploads.tar.gz -C data uploads
 仓库内置 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)：
 
 - 推送到 `main`、`v*.*.*` 标签或手动触发时，自动启动 PostgreSQL 16 服务执行 Go `go vet` / `go test`（含 `-race`）、前端 `npm run build` 及容器冒烟检查（覆盖默认入口与 `--user 1000:1000` 非 root 启动）。
-- 检查通过后使用 Docker Buildx 构建 `linux/amd64` 与 `linux/arm64` 多架构镜像并推送至 `ghcr.io/teemosun/wearledger`。
+- 检查通过后使用 Docker Buildx 构建 `linux/amd64` 与 `linux/arm64` 多架构镜像并推送至 `ghcr.io/teemosun/wearledger`，同时发布 `linux/amd64` 的 `ghcr.io/teemosun/wearledger-cutout`。
 
 ## 本地开发
 

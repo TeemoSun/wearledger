@@ -44,11 +44,16 @@ type fixture struct {
 
 func setup(t *testing.T, behindProxy bool) *fixture {
 	t.Helper()
+	return setupWithCutout(t, behindProxy, "")
+}
+
+func setupWithCutout(t *testing.T, behindProxy bool, endpoint string) *fixture {
+	t.Helper()
 	dir := t.TempDir()
 	cfg := config.Config{
 		DatabaseURL: testdb.NewSchema(t), UploadsDir: filepath.Join(dir, "uploads"),
 		StaticDir: filepath.Join(dir, "static"), TZ: "Pacific/Kiritimati",
-		AuthUsername: username, AuthPassword: password, JWTSecret: secret, CookieSecure: "false",
+		AuthUsername: username, AuthPassword: password, JWTSecret: secret, CookieSecure: "false", CutoutURL: endpoint,
 	}
 	if behindProxy {
 		cfg.TrustProxy = true

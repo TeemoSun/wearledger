@@ -97,6 +97,9 @@ export interface Metrics {
 export interface Garment extends GarmentRecord, Metrics {
   image_url: string
   thumb_url: string
+  cutout_url?: string
+  cutout_thumb_url?: string
+  cutout_status?: 'pending' | 'ready' | 'failed'
 }
 
 export interface WearLog {

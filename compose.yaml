@@ -17,7 +17,7 @@ services:
       start_period: 5s
 
   wearledger:
-    image: ghcr.io/teemosun/wearledger:latest
+    image: ${WEARLEDGER_IMAGE:-ghcr.io/teemosun/wearledger:latest}
     build:
       context: .
       args:
