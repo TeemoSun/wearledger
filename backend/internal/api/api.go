@@ -88,6 +88,7 @@ func (s *server) routes() http.Handler {
 				r.Post("/wear", s.addWear)
 				r.Delete("/wear/{logId}", s.deleteWear)
 				r.Post("/image", s.putImage)
+				r.Post("/image/cutout", s.retryCutout)
 				r.Delete("/image", s.deleteImage)
 			})
 			r.Get("/uploads/{filename}", s.getUpload)

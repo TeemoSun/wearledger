@@ -52,8 +52,11 @@ type Garment struct {
 }
 
 type Images struct {
-	ImagePath string `json:"image_path"`
-	ThumbPath string `json:"thumb_path"`
+	ImagePath       string `json:"image_path"`
+	ThumbPath       string `json:"thumb_path"`
+	CutoutPath      string `json:"cutout_path,omitempty"`
+	CutoutThumbPath string `json:"cutout_thumb_path,omitempty"`
+	CutoutStatus    string `json:"cutout_status,omitempty"`
 }
 
 var seasons = [...]string{"spring", "summer", "autumn", "winter"}
@@ -61,7 +64,7 @@ var seasons = [...]string{"spring", "summer", "autumn", "winter"}
 const garmentColumns = `id, name, category_id, season_spring, season_summer, season_autumn, season_winter,
 	purchase_date, purchase_price, status, sold_date, sold_price, wear_count, last_worn_at, brand, size,
 	color, color_hex, material, storage_location, purchase_channel, care_notes, notes, image_path, thumb_path,
-	created_at, updated_at, version`
+	created_at, updated_at, version, cutout_path, cutout_thumb_path, cutout_status`
 
 func scanGarment(row scanner) (Garment, error) {
 	var g Garment
@@ -69,7 +72,7 @@ func scanGarment(row scanner) (Garment, error) {
 	err := row.Scan(&g.ID, &g.Name, &g.CategoryID, &flags[0], &flags[1], &flags[2], &flags[3],
 		&g.PurchaseDate, &g.PurchasePrice, &g.Status, &g.SoldDate, &g.SoldPrice, &g.WearCount,
 		&g.LastWornAt, &g.Brand, &g.Size, &g.Color, &g.ColorHex, &g.Material, &g.StorageLocation,
-		&g.PurchaseChannel, &g.CareNotes, &g.Notes, &g.ImagePath, &g.ThumbPath, &g.CreatedAt, &g.UpdatedAt, &g.Version)
+		&g.PurchaseChannel, &g.CareNotes, &g.Notes, &g.ImagePath, &g.ThumbPath, &g.CreatedAt, &g.UpdatedAt, &g.Version, &g.CutoutPath, &g.CutoutThumbPath, &g.CutoutStatus)
 	g.Seasons = make([]string, 0, len(seasons))
 	for i, enabled := range flags {
 		if enabled {
@@ -184,8 +187,8 @@ func (s *Store) GarmentDetailPage(ctx context.Context, id int64, page, limit int
 
 func (s *Store) DeleteGarment(ctx context.Context, id int64) (Images, error) {
 	var images Images
-	err := s.db.QueryRowContext(ctx, "DELETE FROM garments WHERE id = $1 RETURNING image_path, thumb_path", id).
-		Scan(&images.ImagePath, &images.ThumbPath)
+	err := s.db.QueryRowContext(ctx, "DELETE FROM garments WHERE id = $1 RETURNING image_path, thumb_path, cutout_path, cutout_thumb_path", id).
+		Scan(&images.ImagePath, &images.ThumbPath, &images.CutoutPath, &images.CutoutThumbPath)
 	return images, recordError(err)
 }
 
@@ -197,13 +200,15 @@ func (s *Store) SetImages(ctx context.Context, id int64, images Images, now int6
 	defer tx.Rollback()
 
 	var old Images
-	err = tx.QueryRowContext(ctx, "SELECT image_path, thumb_path FROM garments WHERE id = $1 FOR NO KEY UPDATE", id).
-		Scan(&old.ImagePath, &old.ThumbPath)
+	err = tx.QueryRowContext(ctx, "SELECT image_path, thumb_path, cutout_path, cutout_thumb_path FROM garments WHERE id = $1 FOR NO KEY UPDATE", id).
+		Scan(&old.ImagePath, &old.ThumbPath, &old.CutoutPath, &old.CutoutThumbPath)
 	if err != nil {
 		return Garment{}, Images{}, recordError(err)
 	}
-	g, err := scanGarment(tx.QueryRowContext(ctx, "UPDATE garments SET image_path = $1, thumb_path = $2, updated_at = $3, version = version + 1 WHERE id = $4 RETURNING "+garmentColumns,
-		images.ImagePath, images.ThumbPath, now, id))
+	g, err := scanGarment(tx.QueryRowContext(ctx, `UPDATE garments
+		SET image_path = $1, thumb_path = $2, cutout_status = $3, cutout_path = '', cutout_thumb_path = '',
+			cutout_claim_until = 0, updated_at = $4, version = version + 1
+		WHERE id = $5 RETURNING `+garmentColumns, images.ImagePath, images.ThumbPath, images.CutoutStatus, now, id))
 	if err != nil {
 		return Garment{}, Images{}, err
 	}

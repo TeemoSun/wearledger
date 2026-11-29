@@ -80,6 +80,49 @@ jobs:
           tags: wearledger:ci-smoke
           cache-from: type=gha
 
+      - name: Build amd64 cutout image for smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: ./cutout
+          platforms: linux/amd64
+          load: true
+          tags: wearledger-cutout:ci-smoke
+          cache-from: type=gha,scope=cutout
+
+      - name: Smoke test CPU cutout
+        run: |
+          set -eu
+          docker run -d --name wearledger-ci-cutout wearledger-cutout:ci-smoke
+          trap 'docker logs wearledger-ci-cutout; docker rm -f wearledger-ci-cutout >/dev/null' EXIT
+          for _ in $(seq 1 20); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' wearledger-ci-cutout)
+            [ "$status" = "healthy" ] && break
+            curl_command="from urllib.request import urlopen; urlopen('http://127.0.0.1:7000/health', timeout=1)"
+            docker exec wearledger-ci-cutout python -c "$curl_command" 2>/dev/null && break
+            sleep 1
+          done
+          docker exec -i wearledger-ci-cutout python - <<'PY'
+          import io, json
+          from urllib.request import Request, urlopen
+          from PIL import Image, ImageDraw
+
+          base = "http://127.0.0.1:7000"
+          with urlopen(base + "/health", timeout=3) as response:
+              assert json.load(response)["device"] == "ONNX Runtime CPU"
+          image = Image.new("RGB", (4000, 3000), "#e4d8bc")
+          ImageDraw.Draw(image).polygon([(1550, 450), (2450, 450), (3100, 1000), (2640, 1460),
+                                        (2370, 1200), (2370, 2480), (1630, 2480), (1630, 1200),
+                                        (1360, 1460), (900, 1000)], fill="#3c567c")
+          buffer = io.BytesIO()
+          image.save(buffer, format="JPEG")
+          with urlopen(Request(base + "/cutout", data=buffer.getvalue()), timeout=15) as response:
+              assert response.headers.get_content_type() == "image/png"
+              result = Image.open(io.BytesIO(response.read()))
+              assert result.size == (1600, 1200)
+              low, high = result.getchannel("A").getextrema()
+              assert low < 64 and high > 192
+          PY
+
       - name: Smoke test container (default and non-root UID 1000)
         run: |
           set -eu
@@ -171,3 +214,24 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Extract cutout image metadata
+        id: cutout-meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-cutout
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+            type=semver,pattern={{version}}
+            type=sha,format=short
+
+      - name: Build and push cutout image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./cutout
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.cutout-meta.outputs.tags }}
+          labels: ${{ steps.cutout-meta.outputs.labels }}
+          cache-from: type=gha,scope=cutout
+          cache-to: type=gha,mode=max,scope=cutout

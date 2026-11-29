@@ -1,0 +1,155 @@
+import ctypes
+import io
+import json
+import logging
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+MAX_BYTES = 10 * 1024 * 1024
+DISPLAY_EDGE = 1600
+MODEL = Path(__file__).with_name("u2netp.onnx")
+MEAN = np.array([.485, .456, .406], dtype=np.float32)
+STD = np.array([.229, .224, .225], dtype=np.float32)
+RELEASE_MEMORY = ctypes.CDLL("libc.so.6").malloc_trim
+
+
+def load_model(mode):
+    if mode == "cpu":
+        import onnxruntime as ort
+
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = 2
+        options.inter_op_num_threads = 1
+        options.enable_cpu_mem_arena = False
+        options.enable_mem_pattern = False
+        session = ort.InferenceSession(str(MODEL), options, providers=["CPUExecutionProvider"])
+        input_name = session.get_inputs()[0].name
+        output_name = session.get_outputs()[0].name
+        return lambda tensor: session.run([output_name], {input_name: tensor})[0], "ONNX Runtime CPU"
+
+    import openvino as ov
+
+    core = ov.Core()
+    requested = os.environ.get("CUTOUT_GPU_DEVICE", "GPU")
+    devices = core.available_devices
+    logging.info("OpenVINO devices: %s", devices)
+    if not any(device.startswith("GPU") for device in devices):
+        raise RuntimeError("Intel GPU unavailable. Check the render device, group permissions and OpenCL driver.")
+    if requested != "GPU" and not (requested.startswith("GPU.") and requested in devices):
+        raise ValueError(f"CUTOUT_GPU_DEVICE does not identify an available GPU: {requested}")
+    model = core.compile_model(str(MODEL), requested, {"PERFORMANCE_HINT": "LATENCY", "NUM_STREAMS": 1})
+    executed_on = model.get_property("EXECUTION_DEVICES")
+    if not executed_on or any(not device.startswith("GPU") for device in executed_on):
+        raise RuntimeError(f"Expected GPU-only inference, got {executed_on}")
+    name = core.get_property(executed_on[0], "FULL_DEVICE_NAME")
+    return lambda tensor: model([tensor])[0], f"OpenVINO {', '.join(executed_on)} ({name})"
+
+
+def cutout(data, infer):
+    with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP", "GIF")) as source:
+        if max(source.size) > 8000 or source.width * source.height > 25_000_000:
+            raise ValueError("image dimensions exceed limit")
+        if source.format == "JPEG":
+            # Use decoder downsampling only when it still leaves enough pixels for display.
+            ratio = max(source.size) / DISPLAY_EDGE
+            if ratio >= 2:
+                source.draft("RGB", (round(source.width / ratio), round(source.height / ratio)))
+        image = ImageOps.exif_transpose(source).convert("RGBA")
+
+    image.thumbnail((DISPLAY_EDGE, DISPLAY_EDGE), Image.Resampling.LANCZOS)
+    alpha = image.getchannel("A")
+    if alpha.getextrema() == (255, 255):
+        small = image.convert("RGB").resize((320, 320), Image.Resampling.LANCZOS)
+        tensor = np.asarray(small, dtype=np.float32)
+        tensor /= max(float(tensor.max()), 1)
+        tensor = np.ascontiguousarray(((tensor - MEAN) / STD).transpose(2, 0, 1)[None])
+        mask = infer(tensor).squeeze()
+        low, high = float(mask.min()), float(mask.max())
+        if not np.isfinite([low, high]).all() or high - low < 1e-6:
+            raise ValueError("model returned no foreground mask")
+        result = np.clip((mask - low) * (255 / (high - low)), 0, 255).astype(np.uint8)
+        image.putalpha(Image.fromarray(result).resize(image.size, Image.Resampling.LANCZOS))
+    elif alpha.getextrema()[1] == 0:
+        raise ValueError("image is fully transparent")
+
+    output = io.BytesIO()
+    image.save(output, format="PNG", compress_level=1)
+    return output.getvalue()
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 20
+
+    def do_GET(self):
+        if self.path != "/health":
+            self.send_error(404)
+            return
+        data = json.dumps({"mode": self.server.mode, "device": self.server.device}).encode()
+        self.respond(data, "application/json")
+
+    def do_POST(self):
+        if self.path != "/cutout":
+            self.send_error(404)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_error(400, "Invalid content length")
+            return
+        if size <= 0 or size > MAX_BYTES:
+            self.send_error(413)
+            return
+        started = perf_counter()
+        try:
+            data = self.rfile.read(size)
+            if len(data) != size:
+                self.send_error(400, "Incomplete image")
+                return
+            output = cutout(data, self.server.infer)
+            self.respond(output, "image/png")
+            logging.info("cutout device=%s elapsed_ms=%.0f", self.server.device, 1000 * (perf_counter() - started))
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            logging.warning("cutout request interrupted")
+        except (UnidentifiedImageError, ValueError, OSError) as error:
+            logging.warning("invalid cutout input: %s", error)
+            self.send_error(422, "Invalid image or mask")
+        except Exception:
+            logging.exception("cutout failed")
+            self.send_error(500, "Inference failed")
+
+    def respond(self, data, content_type):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_request(self, code="-", size="-"):
+        if str(code) != "200":
+            super().log_request(code, size)
+
+
+class CutoutServer(HTTPServer):
+    # Handle a single image at a time and release idle heap pages after its buffers are gone.
+    def finish_request(self, request, client_address):
+        try:
+            super().finish_request(request, client_address)
+        finally:
+            RELEASE_MEMORY(0)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    mode = os.environ.get("CUTOUT_MODE", "cpu")
+    if mode not in ("cpu", "gpu"):
+        raise SystemExit("CUTOUT_MODE must be cpu or gpu")
+    infer, device = load_model(mode)
+    with CutoutServer(("0.0.0.0", 7000), Handler) as server:
+        server.mode, server.infer, server.device = mode, infer, device
+        logging.info("cutout service ready: %s", device)
+        server.serve_forever()

@@ -30,6 +30,7 @@ type Config struct {
 	TrustProxy     bool
 	TrustedProxies []netip.Prefix
 	CookieSecure   string
+	CutoutURL      string
 }
 
 func Port() (string, error) {
@@ -73,6 +74,14 @@ func Load() (Config, error) {
 		AuthPassword: os.Getenv("AUTH_PASSWORD"),
 		JWTSecret:    os.Getenv("JWT_SECRET"),
 		CookieSecure: strings.ToLower(env("COOKIE_SECURE", "false")),
+		CutoutURL:    env("CUTOUT_URL", ""),
+	}
+	if cfg.CutoutURL != "" {
+		endpoint, err := url.Parse(cfg.CutoutURL)
+		if err != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.Hostname() == "" ||
+			endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
+			return Config{}, fmt.Errorf("CUTOUT_URL 必须为抠图服务的 HTTP 或 HTTPS 地址")
+		}
 	}
 	if err := cfg.validateCredentials(); err != nil {
 		return Config{}, err
