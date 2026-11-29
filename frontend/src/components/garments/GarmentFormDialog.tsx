@@ -3,6 +3,7 @@ import { useId, useRef, useState, type ComponentProps, type FormEvent } from 're
 import { ApiError, errorMessage } from '@/api/client'
 import { saveGarment, uploadGarmentImage } from '@/api/garments'
 import { Button } from '@/components/ui/Button'
+import { ColorPickerDialog } from '@/components/ui/ColorPickerDialog'
 import { Dialog } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
@@ -66,6 +67,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const [file, setFile] = useState<File | null>(null)
   const [color, setColor] = useState(garment?.color ?? '')
   const [hex, setHex] = useState(garment?.color_hex ?? '')
+  const [colorPickerOpen, setColorPickerOpen] = useState(false)
   const [saved, setSaved] = useState<Garment>()
   const [fieldDirty, setFieldDirty] = useState(false)
   const { busy } = draft
@@ -332,14 +334,19 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                   </div>
                 </div>
                 <div className="col-span-2">
-                  <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm font-medium hover:border-control/70 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+                  <button type="button" aria-haspopup="dialog" aria-expanded={colorPickerOpen}
+                    onClick={() => setColorPickerOpen(true)}
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm font-medium transition-colors hover:border-control/70">
                     {pickerColor
                       ? <span aria-hidden="true" className="size-5 rounded-full border border-control/75" style={{ backgroundColor: pickerColor }} />
                       : <Pipette size={16} aria-hidden="true" className="text-dim" />}
                     自定义颜色
-                    <input type="color" className="absolute inset-0 size-full cursor-pointer opacity-0"
-                      value={pickerColor || '#5d709a'} onInput={(event) => changeCustomColor(event.currentTarget.value)} />
-                  </label>
+                  </button>
+                  {colorPickerOpen && <ColorPickerDialog color={pickerColor || '#5d709a'} onClose={() => setColorPickerOpen(false)}
+                    onSelect={(next) => {
+                      setColorPickerOpen(false)
+                      if (next !== pickerColor) changeCustomColor(next)
+                    }} />}
                 </div>
                 <div>
                   <label className="form-label" htmlFor={id + '-color'}>颜色名称</label>
