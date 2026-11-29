@@ -2,6 +2,7 @@
 
 个人衣物资产管理系统（**WearLedger**）：React 19 前端 + Go 1.26 (`Chi` + `jackc/pgx/v5`) 后端 + PostgreSQL 16 + 可选 Python (`u2netp.onnx`) 自动抠图 sidecar。
 
+- 前端设计规范、Token 与 UI 契约见 [`DESIGN.md`](DESIGN.md)（前端改动前必读）
 - 产品字段、Schema 与完整接口定义见 [`docs/DESIGN.md`](docs/DESIGN.md)
 - 部署、反代、抠图与用户手册见 [`README.md`](README.md)
 
@@ -120,7 +121,7 @@ WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local docker compose -f compose.yaml -
    - `cutout` 队列使用 `cutout_status`（`'' | pending | ready | failed`）与租约时间戳 `cutout_claim_until`，任务回写通过上传版本号原子匹配，防止用户更换或删除原图后被旧抠图结果覆盖。`cutout/server.py` 单线程顺序推理并调用 `malloc_trim(0)` 控制堆内存水位。
 6. **CSP 与前端规范**：
    - 后端统一返回严格 CSP（`script-src 'self'`），**禁止**在 `frontend/index.html` 写入内联 `<script>`；允许 `img-src 'self' data: blob:` 以支持本地预览。
-   - 全站界面使用简体中文；维护好 `index.css` 浅色/深色/系统三态变量（由 `theme-init.js` 零闪烁初始化）；画廊/表格双视图与桌面端/移动端交互一致。
+   - 全站界面使用简体中文，色彩/排版/圆角/弹层层级/响应式细节严格遵循 [`DESIGN.md`](DESIGN.md)；维护好 `index.css` 浅色/深色/系统三态变量（由 `theme-init.js` 零闪烁初始化）；画廊/表格双视图与桌面端/移动端交互一致。
    - `GarmentSilhouette.tsx` 中每个 `<svg>` `<filter>` 必须通过 React `useId()` 隔离 ID，防止多卡片同屏渲染时滤镜 ID 冲突。
    - 涉及表单编辑路由守卫时保持与 `useUnsavedChanges.ts` 和会话失效重认证 `ReauthDialog` 的协同（避免切走/失效时丢失表单状态）。
 7. **时区一致性**：所有“今日”、穿衣打卡默认日期、持有天数、CPW 及月度/年度统计一律以 `TZ`（默认 `Asia/Shanghai`）本地日历计算，禁止混用 UTC。
