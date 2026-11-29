@@ -1,9 +1,0 @@
-services:
-  cutout:
-    environment:
-      CUTOUT_MODE: gpu
-      CUTOUT_GPU_DEVICE: ${CUTOUT_GPU_DEVICE:-GPU}
-    devices:
-      - "${CUTOUT_RENDER_DEVICE:-/dev/dri/renderD128}:/dev/dri/renderD128"
-    group_add:
-      - "${CUTOUT_RENDER_GID:?请设置 Intel 核显渲染设备的组 ID}"

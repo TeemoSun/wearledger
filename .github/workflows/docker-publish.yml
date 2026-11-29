@@ -108,7 +108,9 @@ jobs:
 
           base = "http://127.0.0.1:7000"
           with urlopen(base + "/health", timeout=3) as response:
-              assert json.load(response)["device"] == "ONNX Runtime CPU"
+              # GPU-less runner: default auto mode must fall back to CPU inference.
+              health = json.load(response)
+              assert health["mode"] == "cpu" and health["device"] == "ONNX Runtime CPU"
           image = Image.new("RGB", (4000, 3000), "#e4d8bc")
           ImageDraw.Draw(image).polygon([(1550, 450), (2450, 450), (3100, 1000), (2640, 1460),
                                         (2370, 1200), (2370, 2480), (1630, 2480), (1630, 1200),
