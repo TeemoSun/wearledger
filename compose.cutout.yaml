@@ -7,7 +7,7 @@ services:
       - cutout
 
   cutout:
-    image: ${WEARLEDGER_CUTOUT_IMAGE:-ghcr.io/teemosun/wearledger-cutout:latest}
+    image: ${WEARLEDGER_CUTOUT_IMAGE:-ghcr.io/teemosun/wearledger:cutout-latest}
     restart: unless-stopped
     networks:
       - cutout
