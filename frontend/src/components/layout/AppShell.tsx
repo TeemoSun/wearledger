@@ -66,11 +66,11 @@ export function AppShell() {
         <div className="mt-auto border-t border-line p-4"><ThemeToggle /></div>
       </aside>
       <header className="border-b border-line bg-rail pt-[env(safe-area-inset-top)] lg:hidden">
-        <div className="mx-auto flex max-w-360 items-center justify-between gap-2 px-2.5 py-2.5 min-[360px]:px-4 sm:px-6">
+        <div className="mx-auto flex max-w-360 items-center justify-between gap-2 px-2.5 py-2 min-[360px]:px-4 sm:px-6 sm:py-2.5">
           <Brand className="max-[359px]:gap-1.5 max-[359px]:[&>img]:size-8" /><ThemeToggle />
         </div>
       </header>
-      <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-360 px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-8 lg:px-8 lg:pb-10 xl:px-10">
+      <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-360 px-4 pt-3.5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-7 lg:px-8 lg:pb-10 xl:px-10">
         <CategoriesProvider><Outlet /></CategoriesProvider>
       </main>
       <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel lg:hidden"><Navigation mobile /></div>

@@ -5,6 +5,7 @@ import { errorMessage } from '@/api/client'
 import { addWear } from '@/api/garments'
 import { categoryOptions } from '@/components/garments/categoryOptions'
 import { GarmentCollection } from '@/components/garments/GarmentCollection'
+import { WardrobeFilterSheet } from '@/components/garments/WardrobeFilterSheet'
 import { PageHeading } from '@/components/layout/PageHeading'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -14,6 +15,7 @@ import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { seasons, seasonInfo, sorts, sortLabels, statuses, statusLabels } from '@/lib/catalog'
+import { cn } from '@/lib/cn'
 import { number } from '@/lib/format'
 import { useCategories } from '@/lib/useCategories'
 import { useDraftProtection, useDraftState } from '@/lib/useUnsavedChanges'
@@ -38,6 +40,10 @@ const emptyCategories: Category[] = []
 const emptyPending: ReadonlySet<number> = new Set()
 const emptySelection: ReadonlyMap<number, Garment> = new Map()
 const views = [{ id: 'gallery', label: '画廊视图', icon: LayoutGrid }, { id: 'table', label: '表格视图', icon: List }] as const
+const compactSortLabels: Record<Exclude<GarmentSort, typeof defaultSort>, string> = {
+  purchase_date_asc: '最早购入', price_desc: '高价优先', price_asc: '低价优先',
+  wear_desc: '穿着最多', cpw_asc: '成本最低', updated_desc: '最近更新',
+}
 
 function positiveId(value: string | null) {
   return value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : 0
@@ -50,6 +56,7 @@ export default function WardrobePage() {
   const view: ViewMode = viewValue === 'gallery' || viewValue === 'table' ? viewValue : preferences?.default_view ?? 'gallery'
   const q = params.get('q') ?? ''
   const [search, setSearch] = useState(q)
+  const mobileSearch = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(q), 230)
     return () => window.clearTimeout(timer)
@@ -82,7 +89,7 @@ export default function WardrobePage() {
   const currency = preferences?.currency_symbol ?? '¥'
   const categories = catalog.data ?? emptyCategories
   const categoryMap = useMemo(() => new Map(categories.map((item) => [item.id, item])), [categories])
-  const groupedOptions = useMemo(() => categoryOptions(categories), [categories])
+  const categoryFilterOptions = useMemo(() => [{ value: all, label: '全部品类' }, ...categoryOptions(categories)], [categories])
   const [editor, setEditor] = useState<{ garment?: Garment }>()
   const formDraft = useDraftState()
   const detailDraft = useDraftState()
@@ -105,6 +112,12 @@ export default function WardrobePage() {
   const selected = selection?.scope === selectionScope ? selection.items : undefined
   const pages = wardrobe.data ? Math.max(1, Math.ceil(wardrobe.data.total / wardrobe.data.page_size)) : 1
   const hasFilters = Boolean(q || season || category || status)
+  const activeChips = [
+    ...(season ? [{ key: 'season', label: seasonInfo[season].short }] : []),
+    ...(category ? [{ key: 'category_id', label: `品类：${categoryMap.get(category)?.name ?? category}` }] : []),
+    ...(status ? [{ key: 'status', label: `状态：${statusLabels[status]}` }] : []),
+    ...(sort !== defaultSort ? [{ key: 'sort', label: `排序：${sortLabels[sort]}` }] : []),
+  ]
 
   useEffect(() => {
     if (!stale && wardrobe.data && page > pages) {
@@ -119,7 +132,8 @@ export default function WardrobePage() {
 
   function update(key: string, value: string, filter = false, replace = false) {
     if (filter) setSelection(undefined)
-    const next = new URLSearchParams(params)
+    // A second filter can be pressed before React renders the first URL change.
+    const next = new URLSearchParams(window.location.search)
     if (value) next.set(key, value)
     else next.delete(key)
     if (filter) next.delete('page')
@@ -127,9 +141,16 @@ export default function WardrobePage() {
   }
 
   function clearFilters() {
-    const next = new URLSearchParams(params)
+    const next = new URLSearchParams(window.location.search)
     for (const key of ['q', 'season', 'category_id', 'status', 'page']) next.delete(key)
     setSearch('')
+    setSelection(undefined)
+    setParams(next, { preventScrollReset: true })
+  }
+
+  function resetSheetFilters() {
+    const next = new URLSearchParams(window.location.search)
+    for (const key of ['season', 'category_id', 'status', 'sort', 'page']) next.delete(key)
     setSelection(undefined)
     setParams(next, { preventScrollReset: true })
   }
@@ -191,10 +212,22 @@ export default function WardrobePage() {
     setSelection({ scope: selectionScope, items: next })
   }
 
+  function toggleBatchMode() {
+    setSelection(selected ? undefined : { scope: selectionScope, items: emptySelection })
+  }
+
+  const viewButtons = views.map(({ id, label, icon: Icon }) => <Tooltip key={id} label={label}>
+    <button type="button" className="choice px-2.5 max-sm:size-11" aria-pressed={view === id} aria-label={label} onClick={() => update('view', id)}>
+      <Icon size={17} aria-hidden="true" />
+    </button>
+  </Tooltip>)
+  const batchButtonClass = 'aria-pressed:border-accent aria-pressed:bg-mark aria-pressed:text-accent'
+
   return (
     <>
-      <PageHeading title="我的衣橱" description="查找衣物、管理状态，随手记录每一次穿着。">
-        <Button variant="primary" onClick={() => setEditor({})} onFocus={() => void loadGarmentFormDialog()} onPointerEnter={() => void loadGarmentFormDialog()} disabled={!categories.length}>
+      <PageHeading compactMobile title="我的衣橱" description="查找衣物、管理状态，随手记录每一次穿着。">
+        <Button variant="primary" onClick={() => setEditor({})} onFocus={() => void loadGarmentFormDialog()} onPointerEnter={() => void loadGarmentFormDialog()} disabled={!categories.length}
+          className="max-sm:relative max-sm:min-h-9! max-sm:py-1.5 max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1">
           <Plus size={18} aria-hidden="true" />添加衣物
         </Button>
       </PageHeading>
@@ -205,27 +238,22 @@ export default function WardrobePage() {
           <Link to="/categories" className={buttonClass()}>管理品类</Link>
         </Card>
       )}
-      <Card className="mb-5 space-y-3 p-3 sm:p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-0 basis-full sm:min-w-56 sm:flex-1 sm:basis-0">
+      <Card className="mb-3 hidden space-y-3 p-4 sm:block">
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
             <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim" />
             <Input type="search" name="q" aria-label="搜索衣物" placeholder="搜索名称、品牌或颜色…" value={q}
               onChange={(event) => update('q', event.target.value, true, true)} className="pl-9" />
           </div>
           <div role="group" aria-label="衣橱视图" className="flex gap-0.5 rounded-lg border border-line bg-canvas p-0.5">
-            {views.map(({ id, label, icon: Icon }) => <Tooltip key={id} label={label}>
-              <button type="button" className="choice px-2.5" aria-pressed={view === id} aria-label={label} onClick={() => update('view', id)}>
-                <Icon size={17} aria-hidden="true" />
-              </button>
-            </Tooltip>)}
+            {viewButtons}
           </div>
-          <Button aria-pressed={selected !== undefined} disabled={stale && !selected} onClick={() => setSelection(selected ? undefined : { scope: selectionScope, items: emptySelection })}
-            className="aria-pressed:border-accent aria-pressed:bg-mark aria-pressed:text-accent">
+          <Button aria-pressed={selected !== undefined} disabled={stale && !selected} onClick={toggleBatchMode} className={batchButtonClass}>
             <CheckSquare size={16} aria-hidden="true" />批量选择
           </Button>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1" role="group" aria-label="按季节筛选">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex shrink-0 gap-1" role="group" aria-label="按季节筛选">
             <button type="button" aria-pressed={!season} onClick={() => update('season', '', true)} className="choice rounded-full px-2.5">全部</button>
             {seasons.map((key) => {
               const { icon: Icon, short, name } = seasonInfo[key]
@@ -234,16 +262,65 @@ export default function WardrobePage() {
               </button>
             })}
           </div>
-          <div className="grid min-w-0 flex-1 basis-full grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end lg:basis-auto">
+          <div className="grid min-w-0 flex-1 grid-cols-[1fr_1fr_1.25fr] gap-2 md:max-w-118">
             <Select label="按品类筛选" value={category ? String(category) : all} onChange={(value) => update('category_id', value === all ? '' : value, true)}
-              options={[{ value: all, label: '全部品类' }, ...groupedOptions]} className="sm:w-36" />
+              options={categoryFilterOptions} />
             <Select label="按状态筛选" value={status || all} onChange={(value) => update('status', value === all ? '' : value, true)}
-              options={[{ value: all, label: '全部状态' }, ...statuses.map((value) => ({ value, label: statusLabels[value] }))]} className="sm:w-36" />
+              options={[{ value: all, label: '全部状态' }, ...statuses.map((value) => ({ value, label: statusLabels[value] }))]} />
             <Select label="衣物排序" value={sort} onChange={(value) => update('sort', value === defaultSort ? '' : value, true)}
-              options={sorts.map((value) => ({ value, label: sortLabels[value] }))} className="col-span-2 sm:w-44" />
+              options={sorts.map((value) => ({ value, label: sortLabels[value] }))} />
           </div>
         </div>
       </Card>
+      <div className="flex items-center gap-2 sm:hidden">
+        <div className="relative min-w-0 flex-1">
+          <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim" />
+          <Input ref={mobileSearch} type="search" name="q" aria-label="搜索衣物" placeholder="搜索衣物…" value={q}
+            onChange={(event) => update('q', event.target.value, true, true)}
+            className={cn('h-11 rounded-xl border-line pl-9 shadow-panel [&::-webkit-search-cancel-button]:hidden', q && 'pr-11')} />
+          {q && <Button variant="ghost" size="icon" aria-label="清空搜索" className="absolute inset-y-0 right-0 size-11 rounded-xl"
+            onClick={() => {
+              mobileSearch.current?.focus({ preventScroll: true })
+              setSearch('')
+              update('q', '', true, true)
+            }}><X size={17} aria-hidden="true" /></Button>}
+        </div>
+        <WardrobeFilterSheet season={season} category={category} status={status} sort={sort} activeCount={activeChips.length}
+          categoryOptions={categoryFilterOptions} total={stale || wardrobe.error ? undefined : wardrobe.data?.total}
+          onChange={(key, value) => update(key, key === 'sort' && value === defaultSort ? '' : value, true)}
+          onReset={resetSheetFilters} />
+      </div>
+      <div className="mt-2 mb-2 flex items-center justify-between gap-2 sm:mt-0 sm:mb-3 sm:min-h-9">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1">
+          <p role="status" className="text-sm whitespace-nowrap text-dim max-sm:text-xs">
+            {updating ? wardrobe.data ? <>正在更新<span className="hidden sm:inline">结果</span>…</> : '正在查找衣物…'
+              : wardrobe.data && !stale ? <>共 {number(wardrobe.data.total)} 件<span className="hidden sm:inline">衣物</span></> : '衣物清单'}
+          </p>
+          {sort !== defaultSort && <span className="min-w-0 truncate text-xs text-dim sm:hidden" title={sortLabels[sort]}>· {compactSortLabels[sort]}</span>}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
+          <div role="group" aria-label="衣橱视图" className="flex gap-0.5 rounded-lg bg-rail ring-1 ring-line ring-inset">
+            {viewButtons}
+          </div>
+          <Button aria-label="批量选择" aria-pressed={selected !== undefined} disabled={stale && !selected} onClick={toggleBatchMode}
+            className={cn('h-11 gap-1.5 px-2.5 text-xs', batchButtonClass)}>
+            <CheckSquare size={16} aria-hidden="true" />批量
+          </Button>
+        </div>
+        {hasFilters && (items.length > 0 || stale || !wardrobe.data) && <Button variant="ghost" size="small" onClick={clearFilters} className="hidden sm:inline-flex">
+          <X size={15} aria-hidden="true" />清空筛选
+        </Button>}
+      </div>
+      {activeChips.length > 0 && <div className="mb-2 flex items-center gap-1.5 sm:hidden">
+        <div role="group" aria-label="已选筛选与排序" className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-1">
+          {activeChips.map(({ key, label }) => <button key={key} type="button" aria-label={`移除${label}`} title={label}
+            className="touch-target flex min-h-11 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-mark px-3 text-xs font-medium text-accent focus-visible:outline-offset-[-3px]"
+            onClick={() => update(key, '', true)}>
+            <span className="truncate">{label}</span><X size={13} className="shrink-0" aria-hidden="true" />
+          </button>)}
+        </div>
+        <Button variant="ghost" size="small" aria-label="清空筛选与排序" onClick={resetSheetFilters} className="shrink-0 text-xs">清空</Button>
+      </div>}
       {selected && <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-mark px-3 py-2">
         <p role="status" className="mr-auto text-sm font-semibold text-accent">已选 {number(selected.size)} 件</p>
         <Button size="small" disabled={stale || !items.length} onClick={() => toggleSelection(items, allOnPage)}>
@@ -251,12 +328,6 @@ export default function WardrobePage() {
         </Button>
         <Button size="small" variant="primary" disabled={stale || !selected.size} onClick={openBatch}>更改状态</Button>
       </div>}
-      <div className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-2">
-        <p role="status" className="text-sm text-dim">
-          {updating ? wardrobe.data ? '正在更新结果…' : '正在查找衣物…' : wardrobe.data && !stale ? `共 ${number(wardrobe.data.total)} 件衣物` : '衣物清单'}
-        </p>
-        {hasFilters && (items.length > 0 || stale || !wardrobe.data) && <Button variant="ghost" size="small" onClick={clearFilters}><X size={15} aria-hidden="true" />清空筛选</Button>}
-      </div>
       {wardrobe.error && <Card className="mb-4"><ErrorState message={wardrobe.error} retry={wardrobe.reload} /></Card>}
       {wardrobe.data && (items.length ? <GarmentCollection items={items} categories={categoryMap} view={view}
         currency={currency} detailHref={detailHref} wear={(item) => void wear(item)}

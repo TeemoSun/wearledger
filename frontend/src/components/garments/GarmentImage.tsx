@@ -100,7 +100,7 @@ export function GarmentImage({ garment, category, className, variant = 'cover', 
   const url = variant === 'contain' ? garment.image_url || garment.thumb_url : garment.thumb_url || garment.image_url
   const fallback = <Silhouette category={category} color={garment.color_hex} variant={variant} />
   return (
-    <div className={cn('overflow-hidden bg-rail', variant === 'cover' && 'aspect-[3/4]', className)}>
+    <div className={cn('overflow-hidden bg-rail', variant === 'cover' && 'aspect-[4/5] sm:aspect-[3/4]', className)}>
       {url ? <Photo key={url} src={url} alt={decorative || variant === 'compact' ? '' : garment.name} variant={variant} fallback={fallback} priority={priority} /> : fallback}
     </div>
   )

@@ -133,7 +133,7 @@ function GarmentTable(props: ViewProps) {
 }
 
 function GarmentGallery({ items, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection }: ViewProps) {
-  return <div className="grid grid-cols-2 gap-3 min-[470px]:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-5">
+  return <div className="grid grid-cols-2 gap-2.5 min-[470px]:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-5">
     {items.map((garment, index) => {
       const category = categories.get(garment.category_id)
       return <article key={garment.id} className="relative flex min-w-0 flex-col rounded-xl border border-line bg-panel shadow-panel has-checked:border-accent">
@@ -142,8 +142,8 @@ function GarmentGallery({ items, categories, currency, detailHref, preloadDetail
             <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} className="rounded-t-xl border-b border-line" />
             {garment.status !== 'active' && <span className="absolute right-2 bottom-2"><StatusBadge status={garment.status} /></span>}
           </div>
-          <div className="min-w-0 p-2.5 pb-2 sm:p-3">
-            <h2 className="line-clamp-2 min-h-10 text-sm leading-5 font-semibold wrap-anywhere group-hover:text-accent sm:text-[0.95rem]">{garment.name}</h2>
+          <div className="min-w-0 px-2.5 pt-2 pb-1.5 sm:p-3">
+            <h2 className="line-clamp-2 text-sm/5 font-semibold wrap-anywhere group-hover:text-accent sm:min-h-10 sm:text-[0.95rem]">{garment.name}</h2>
             <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-dim">
               {category && <><span className="truncate" title={category.name}>{category.name}</span><span aria-hidden="true">／</span></>}
               <span className="shrink-0">{seasonText(garment)}</span>
@@ -156,11 +156,11 @@ function GarmentGallery({ items, categories, currency, detailHref, preloadDetail
             <span className="font-semibold wrap-anywhere">{money(garment.purchase_price, currency)}</span>
             <time dateTime={garment.purchase_date} className="text-xs text-dim">{date(garment.purchase_date)}</time>
           </div>
-          <div className="mt-2 flex items-baseline justify-between gap-1 border-t border-line pt-2 text-xs text-dim">
+          <div className="mt-1.5 flex items-baseline justify-between gap-1 border-t border-line pt-1.5 text-xs text-dim sm:mt-2 sm:pt-2">
             <span className="shrink-0">{number(garment.wear_count)} 次</span>
             <span className="text-right wrap-anywhere">单次成本 <strong className="font-semibold text-ink">{money(garment.cpw, currency)}</strong></span>
           </div>
-          <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} className="mt-2 w-full max-sm:min-h-11" />
+          <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} className="mt-1.5 w-full max-sm:min-h-11 sm:mt-2" />
         </div>
       </article>
     })}
