@@ -94,7 +94,7 @@ tar -czf wearledger-uploads.tar.gz -C data uploads
 仓库内置 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)：
 
 - 推送到 `main`、`v*.*.*` 标签或手动触发时，自动启动 PostgreSQL 16 服务执行 Go `go vet` / `go test`（含 `-race`）、前端 `npm run build` 及容器冒烟检查（覆盖默认入口与 `--user 1000:1000` 非 root 启动）。
-- 检查通过后使用 Docker Buildx 构建 `linux/amd64` 与 `linux/arm64` 多架构镜像并推送至 `ghcr.io/teemosun/wearledger`，同时发布 `linux/amd64` 的 `ghcr.io/teemosun/wearledger-cutout`。
+- 检查通过后使用 Docker Buildx 构建 `linux/amd64` 与 `linux/arm64` 多架构镜像并推送至 `ghcr.io/teemosun/wearledger`，同时以 `cutout-` 标签前缀发布独立的 `linux/amd64` 抠图镜像。
 
 ## 本地开发
 

@@ -219,11 +219,12 @@ jobs:
         id: cutout-meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-cutout
+          flavor: latest=false
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-            type=semver,pattern={{version}}
-            type=sha,format=short
+            type=raw,value=cutout-latest,enable=${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+            type=semver,pattern={{version}},prefix=cutout-
+            type=sha,format=short,prefix=cutout-sha-
 
       - name: Build and push cutout image
         uses: docker/build-push-action@v6
