@@ -199,17 +199,18 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
         fieldChanged()
         if (event.target instanceof HTMLInputElement && invalid?.field === event.target.name) setInvalid(undefined)
       }}>
-        <fieldset disabled={busy} className="min-w-0 space-y-5 px-4 py-4 sm:px-6 sm:py-5">
-          <ImagePicker file={file} onChange={changeFile} disabled={busy} previewSize="large"
-            existingPreview={garment?.image_url && <GarmentImage garment={garment} category={selectedCategory} variant="contain" decorative className="size-full" />} />
-
+        <fieldset disabled={busy} className="min-w-0 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
           <section aria-labelledby={id + '-basics'} className="space-y-3.5">
-            <h3 id={id + '-basics'} className="text-xs font-semibold tracking-wide text-dim">基本信息</h3>
-            <div>
-              <label className="form-label" htmlFor={id + '-name'}>衣物名称 <span aria-hidden="true" className="text-danger">*</span></label>
-              <Input id={id + '-name'} name="name" defaultValue={garment?.name} placeholder="例如：米色防风风衣" required {...controlError('name')} />
-              {fieldError('name')}
-            </div>
+            <h3 id={id + '-basics'} className="sr-only">基本信息</h3>
+            <ImagePicker file={file} onChange={changeFile} disabled={busy} previewSize="large"
+              existingPreview={garment?.image_url && <GarmentImage garment={garment} category={selectedCategory} variant="contain" decorative className="size-full" />}
+              aside={
+                <div>
+                  <label className="form-label" htmlFor={id + '-name'}>衣物名称 <span aria-hidden="true" className="text-danger">*</span></label>
+                  <Input id={id + '-name'} name="name" defaultValue={garment?.name} placeholder="例如：米色防风风衣" required {...controlError('name')} />
+                  {fieldError('name')}
+                </div>
+              } />
             <div className="grid grid-cols-2 gap-3">
               <div className="min-w-0">
                 <label className="form-label" htmlFor={id + '-category'}>品类 <span aria-hidden="true" className="text-danger">*</span></label>

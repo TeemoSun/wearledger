@@ -1,3 +1,4 @@
+import * as Radix from '@radix-ui/react-dialog'
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Camera, ImagePlus, Images, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
@@ -6,15 +7,29 @@ import { cn } from '@/lib/cn'
 const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const acceptTypes = allowed.join(',')
 
-export function ImagePicker({ file, onChange, disabled, existingPreview, previewSize = 'small' }: {
-  file: File | null; onChange: (file: File | null) => void; disabled?: boolean; existingPreview?: ReactNode; previewSize?: 'small' | 'large'
+export function ImagePicker({
+  file,
+  onChange,
+  disabled,
+  existingPreview,
+  previewSize = 'small',
+  aside,
+}: {
+  file: File | null
+  onChange: (file: File | null) => void
+  disabled?: boolean
+  existingPreview?: ReactNode
+  previewSize?: 'small' | 'large'
+  aside?: ReactNode
 }) {
   const galleryInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
+  const tileRef = useRef<HTMLButtonElement>(null)
   const errorId = useId()
   const [preview, setPreview] = useState<{ file: File; url: string }>()
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => {
     if (!file) return
@@ -42,38 +57,105 @@ export function ImagePicker({ file, onChange, disabled, existingPreview, preview
     select(event.dataTransfer.files)
   }
 
+  function openSource(target: 'gallery' | 'camera') {
+    const el = target === 'camera' ? cameraInput.current : galleryInput.current
+    setMenuOpen(false)
+    el?.click()
+  }
+
   const url = preview?.file === file ? preview?.url : undefined
+  const hasVisual = Boolean(url || existingPreview)
+
   return (
     <div onDragOver={(event) => { event.preventDefault(); if (!disabled) setDragging(true) }}
-      onDragLeave={(event) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragging(false) }} onDrop={drop}
-      className={cn('rounded-2xl bg-rail/80 p-3 ring-1 ring-inset ring-transparent transition-colors',
-        !disabled && dragging && 'bg-mark ring-accent/60')}>
+      onDragLeave={(event) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragging(false) }}
+      onDrop={drop}>
       <input ref={galleryInput} hidden name="file" type="file" accept={acceptTypes} disabled={disabled} aria-label="从相册选择图片"
         onChange={(event) => { select(event.currentTarget.files); event.currentTarget.value = '' }} />
       <input ref={cameraInput} hidden type="file" accept={acceptTypes} capture="environment" disabled={disabled} aria-label="拍照上传图片"
         onChange={(event) => { select(event.currentTarget.files); event.currentTarget.value = '' }} />
-      <div className="flex items-center gap-3">
-        <button type="button" disabled={disabled} onClick={() => galleryInput.current?.click()}
-          aria-label={file || existingPreview ? '重新从相册选择图片' : '选择衣物图片'}
-          className={cn('grid aspect-[4/5] shrink-0 place-items-center overflow-hidden rounded-xl bg-panel shadow-panel ring-1 ring-inset ring-line/80 transition-opacity hover:opacity-90 disabled:opacity-55',
-            previewSize === 'large' ? 'w-16 sm:w-20' : 'w-14')}>
-          {url ? <img src={url} alt="待上传图片预览" className="size-full object-cover" />
-            : existingPreview || <ImagePlus size={20} strokeWidth={1.6} aria-hidden="true" className="text-dim" />}
-        </button>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <Button variant="secondary" size="small" disabled={disabled} onClick={() => galleryInput.current?.click()}
-            aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}>
-            <Images size={15} aria-hidden="true" />相册
-          </Button>
-          <Button variant="secondary" size="small" disabled={disabled} onClick={() => cameraInput.current?.click()}
-            aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}>
-            <Camera size={15} aria-hidden="true" />拍照
-          </Button>
-          {file && <Button variant="ghost" size="icon" className="ml-auto" aria-label="移除待上传图片" disabled={disabled}
-            onClick={() => { setError(''); onChange(null) }}><X size={17} aria-hidden="true" /></Button>}
+
+      <div className="flex items-center gap-3.5 sm:gap-4">
+        <div className={cn('relative shrink-0 rounded-2xl transition-colors', !disabled && dragging && 'ring-2 ring-accent')}>
+          <button ref={tileRef} type="button" disabled={disabled} onClick={() => setMenuOpen(true)}
+            aria-haspopup="dialog" aria-expanded={menuOpen}
+            aria-label={hasVisual ? '更换衣物照片' : '添加衣物照片'}
+            aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}
+            className={cn(
+              'grid aspect-[4/5] place-items-center overflow-hidden rounded-2xl bg-rail text-dim ring-1 ring-inset ring-line transition-colors hover:bg-subtle hover:text-ink disabled:opacity-55',
+              previewSize === 'large' ? 'w-20 sm:w-22' : 'w-16 sm:w-18',
+              hasVisual && 'bg-panel',
+            )}>
+            {url ? <img src={url} alt="待上传图片预览" className="size-full object-cover" />
+              : existingPreview || (
+                <span className="flex flex-col items-center gap-1">
+                  <ImagePlus size={20} strokeWidth={1.6} aria-hidden="true" />
+                  <span className="text-[11px] font-medium leading-none">加图片</span>
+                </span>
+              )}
+          </button>
+          {file && (
+            <button type="button" disabled={disabled} aria-label="移除待上传图片"
+              onClick={() => { setError(''); onChange(null) }}
+              className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full border border-line bg-panel text-ink shadow-panel transition-colors hover:bg-subtle disabled:opacity-55">
+              <X size={13} aria-hidden="true" />
+            </button>
+          )}
         </div>
+
+        {aside ? <div className="min-w-0 flex-1">{aside}</div> : (
+          <Button variant="secondary" size="small" disabled={disabled} onClick={() => setMenuOpen(true)}>
+            {hasVisual ? '更换图片' : '选择或拍照'}
+          </Button>
+        )}
       </div>
-      {error && <p id={errorId} className="mt-2 text-sm text-danger" role="alert">{error}</p>}
+
+      {error && <p id={errorId} className="mt-2 text-xs text-danger" role="alert">{error}</p>}
+
+      {menuOpen && (
+        <Radix.Root open onOpenChange={(open) => { if (!open) setMenuOpen(false) }}>
+          <Radix.Portal>
+            <Radix.Overlay className="fixed inset-0 z-[80] bg-overlay max-sm:backdrop-blur-xs" />
+            <div className="pointer-events-none fixed inset-0 z-[80] grid place-items-center p-4 max-sm:items-end max-sm:p-0">
+              <Radix.Content
+                className="dialog-enter dialog-sheet pointer-events-auto w-full max-w-sm overflow-hidden rounded-2xl border border-line bg-panel shadow-float max-sm:max-w-none max-sm:rounded-t-2xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0"
+                onOpenAutoFocus={(event) => {
+                  event.preventDefault()
+                  ;(event.currentTarget as HTMLElement).querySelector('button')?.focus()
+                }}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault()
+                  tileRef.current?.focus()
+                }}>
+                <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-control/35 sm:hidden" />
+                <Radix.Title className="sr-only">选择图片来源</Radix.Title>
+                <div className="divide-y divide-line p-2 sm:p-2">
+                  <button type="button" onClick={() => openSource('camera')}
+                    className="touch-target flex min-h-12 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-rail focus-visible:-outline-offset-2">
+                    <Camera size={18} strokeWidth={1.8} className="shrink-0 text-dim" aria-hidden="true" />
+                    <span>拍照上传</span>
+                  </button>
+                  <button type="button" onClick={() => openSource('gallery')}
+                    className="touch-target flex min-h-12 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-rail focus-visible:-outline-offset-2">
+                    <Images size={18} strokeWidth={1.8} className="shrink-0 text-dim" aria-hidden="true" />
+                    <span>从相册选择</span>
+                  </button>
+                  {file && (
+                    <button type="button" onClick={() => { setError(''); onChange(null); setMenuOpen(false) }}
+                      className="touch-target flex min-h-12 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-danger transition-colors hover:bg-danger-bg focus-visible:-outline-offset-2">
+                      <X size={18} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+                      <span>移除待上传照片</span>
+                    </button>
+                  )}
+                </div>
+                <div className="border-t border-line p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+                  <Button variant="ghost" className="w-full" onClick={() => setMenuOpen(false)}>取消</Button>
+                </div>
+              </Radix.Content>
+            </div>
+          </Radix.Portal>
+        </Radix.Root>
+      )}
     </div>
   )
 }

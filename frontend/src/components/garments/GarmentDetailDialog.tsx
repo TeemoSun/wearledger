@@ -278,15 +278,17 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
               </section>
               <section className="space-y-2.5 border-t border-line pt-4">
                 <h3 className={sectionTitle}>照片管理</h3>
-                <ImagePicker file={file} onChange={changeFile} disabled={disabled} existingPreview={data.image_url &&
-                  <GarmentImage garment={data} category={category} variant="contain" decorative className="size-full" />} />
-                {(file || data.image_url) && <div className="flex flex-wrap items-center gap-2">
-                  {file && <Button variant="primary" onClick={() => void upload()} busy={action === 'image'} disabled={disabled}>
-                    {action !== 'image' && <Upload size={15} aria-hidden="true" />}{action === 'image' ? '上传中…' : '上传图片'}
-                  </Button>}
-                  {data.image_url && <Button variant="ghost" className="text-danger hover:bg-danger-bg hover:text-danger" disabled={disabled}
-                    onClick={() => setConfirmation({ type: 'image' })}>删除图片</Button>}
-                </div>}
+                <ImagePicker file={file} onChange={changeFile} disabled={disabled}
+                  existingPreview={data.image_url && <GarmentImage garment={data} category={category} variant="contain" decorative className="size-full" />}
+                  aside={(file || data.image_url) ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {file && <Button variant="primary" size="small" onClick={() => void upload()} busy={action === 'image'} disabled={disabled}>
+                        {action !== 'image' && <Upload size={15} aria-hidden="true" />}{action === 'image' ? '上传中…' : '上传图片'}
+                      </Button>}
+                      {data.image_url && <Button variant="ghost" size="small" className="text-danger hover:bg-danger-bg hover:text-danger" disabled={disabled}
+                        onClick={() => setConfirmation({ type: 'image' })}>删除图片</Button>}
+                    </div>
+                  ) : undefined} />
               </section>
             </TabPanel>
           </Tabs>
