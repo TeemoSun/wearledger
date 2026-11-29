@@ -30,10 +30,14 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
     'aria-describedby': invalid === field ? id + '-' + field + '-error' : undefined,
   })
   const dirty = view !== preferences.default_view || currency !== preferences.currency_symbol || days !== String(preferences.idle_warn_days)
+  const reauthRequired = useAuthStore((state) => state.reauthRequired)
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (
-    (dirty || busy) && !signingOut.current && currentLocation.pathname !== nextLocation.pathname
+    !!useAuthStore.getState().user && (dirty || busy) && !signingOut.current && currentLocation.pathname !== nextLocation.pathname
   ))
   useUnsavedChanges(dirty || busy)
+  useEffect(() => {
+    if (reauthRequired && blocker.state === 'blocked') blocker.reset()
+  }, [blocker, reauthRequired])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -93,7 +97,7 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
           </Button>
         </div>
       </form>
-      {blocker.state === 'blocked' && <ConfirmDialog title="离开设置？" description="离开后会丢失尚未保存的偏好。"
+      {!reauthRequired && blocker.state === 'blocked' && <ConfirmDialog title="离开设置？" description="离开后会丢失尚未保存的偏好。"
         action="离开设置" onClose={() => { if (blocker.state === 'blocked') blocker.reset() }} onConfirm={() => blocker.proceed()} />}
     </>
   )
@@ -173,7 +177,7 @@ export default function SettingsPage() {
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold">完整数据</h3>
-                <p className="mt-1 text-sm leading-6 text-dim">JSON 包含品类、衣物资料、穿着记录和偏好。文件会保存到浏览器的下载位置。</p>
+                <p className="mt-1 text-sm leading-6 text-dim">JSON 包含品类、衣物资料、穿着记录和偏好（不含图片文件），会保存到浏览器的下载位置。</p>
               </div>
               <Button className="justify-self-start sm:min-w-48" disabled={!!download} busy={download === 'json'} onClick={() => void exportData('json')}>
                 {download !== 'json' && <Download size={16} aria-hidden="true" />}{download === 'json' ? '导出中…' : '导出完整数据（JSON）'}

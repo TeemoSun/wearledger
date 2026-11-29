@@ -27,16 +27,23 @@ type sessionKey struct{}
 type authResponse struct {
 	User      database.User `json:"user"`
 	CSRFToken string        `json:"csrfToken"`
+	Today     string        `json:"today"`
 }
 
-func (s *server) sessionResponse(user database.User) authResponse {
-	return authResponse{User: user, CSRFToken: s.tokens.CSRF(user.ID, user.TokenVersion)}
+func (s *server) sessionResponse(user database.User, now time.Time) authResponse {
+	return authResponse{
+		User: user, CSRFToken: s.tokens.CSRF(user.ID, user.TokenVersion), Today: now.Format(database.DateLayout),
+	}
 }
 
 func (s *server) requireSameOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.network.SameOrigin(r) {
 			problem(w, http.StatusForbidden, "请求来源与本站不一致")
+			return
+		}
+		if !validText(r.UserAgent()) {
+			problem(w, http.StatusBadRequest, invalidCharacters)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -176,7 +183,7 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	active := r.Context().Value(sessionKey{}).(session)
-	jsonResponse(w, http.StatusOK, s.sessionResponse(active.user))
+	jsonResponse(w, http.StatusOK, s.sessionResponse(active.user, s.now()))
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
@@ -213,7 +220,7 @@ func (s *server) issueSession(w http.ResponseWriter, r *http.Request, user datab
 	}
 	s.setCookie(w, r, accessCookie, access, "/", int(security.AccessTTL.Seconds()), now.Add(security.AccessTTL))
 	s.setCookie(w, r, refreshCookie, refresh, refreshPath, int(security.RefreshTTL.Seconds()), now.Add(security.RefreshTTL))
-	jsonResponse(w, http.StatusOK, s.sessionResponse(user))
+	jsonResponse(w, http.StatusOK, s.sessionResponse(user, now))
 }
 
 func (s *server) setCookie(w http.ResponseWriter, r *http.Request, name, value, path string, maxAge int, expires time.Time) {

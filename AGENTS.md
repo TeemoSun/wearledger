@@ -1,12 +1,12 @@
 # AGENTS.md — WearLedger
 
-个人衣物资产管理系统（WearLedger）：React 19 前端 + Go 1.23+ (Chi + `jackc/pgx/v5`) 后端 + PostgreSQL 16，Docker Compose 部署。
+个人衣物资产管理系统（WearLedger）：React 19 前端 + Go 1.26 (Chi + `jackc/pgx/v5`) 后端 + PostgreSQL 16，Docker Compose 部署。
 完整架构与字段口径见 [`docs/DESIGN.md`](docs/DESIGN.md)。
 
 ## 常用命令
 
 ```bash
-# 后端（Go >= 1.23，CGO_ENABLED=0 纯静态）
+# 后端（Go >= 1.26，CGO_ENABLED=0 纯静态）
 cd backend
 go vet ./...
 TEST_DATABASE_URL="postgres://wearledger:wearledger@127.0.0.1:5432/wearledger_test?sslmode=disable" go test -v -count=1 ./...

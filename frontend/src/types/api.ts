@@ -12,6 +12,7 @@ export interface User {
 export interface AuthResponse {
   user: User
   csrfToken: string
+  today: string
 }
 
 export interface ApiProblem {
@@ -26,6 +27,7 @@ export interface PreferencesInput {
 
 export interface Preferences extends PreferencesInput {
   time_zone: string
+  today: string
   updated_at: number
 }
 
@@ -69,11 +71,13 @@ export interface GarmentFields {
 }
 
 export interface GarmentInput extends GarmentFields {
+  version?: number
   wear_count?: number | null
 }
 
 export interface GarmentRecord extends GarmentFields {
   id: number
+  version: number
   wear_count: number
   last_worn_at: string | null
   image_path: string
@@ -174,5 +178,5 @@ export interface ExportSnapshot {
   categories: Category[]
   garments: GarmentRecord[]
   wear_logs: WearLog[]
-  preferences: Preferences
+  preferences: PreferencesInput & Pick<Preferences, 'updated_at'>
 }

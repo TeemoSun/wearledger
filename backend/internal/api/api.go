@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,7 +9,9 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/TeemoSun/wearledger/internal/config"
 	"github.com/TeemoSun/wearledger/internal/database"
@@ -19,6 +22,8 @@ import (
 )
 
 const contentPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+
+const invalidCharacters = "输入包含无效字符"
 
 type server struct {
 	cfg        config.Config
@@ -42,7 +47,7 @@ func New(cfg config.Config, db *database.Store, storage *media.Storage, loc *tim
 		cfg: cfg, db: db, media: storage, location: loc,
 		tokens: security.NewTokens(cfg.JWTSecret), limiter: security.NewLoginLimiter(),
 		network:    security.Network{TrustProxy: cfg.TrustProxy, TrustedProxies: cfg.TrustedProxies},
-		bcryptSlot: make(chan struct{}, 4), uploadSlot: make(chan struct{}, 1), dummyHash: dummyHash,
+		bcryptSlot: make(chan struct{}, 4), uploadSlot: make(chan struct{}, 2), dummyHash: dummyHash,
 	}
 	return s.routes(), nil
 }
@@ -52,6 +57,7 @@ func (s *server) routes() http.Handler {
 	router.Use(securityHeaders)
 	router.Route("/api", func(r chi.Router) {
 		r.Use(noStore)
+		r.Use(requestTimeout)
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) { problem(w, http.StatusNotFound, "接口不存在") })
 		r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
 			problem(w, http.StatusMethodNotAllowed, "请求方法不受支持")
@@ -95,6 +101,26 @@ func (s *server) routes() http.Handler {
 	return router
 }
 
+func requestTimeout(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		timeout := 15 * time.Second
+		switch {
+		case r.URL.Path == "/api/health":
+			timeout = 2 * time.Second
+		case strings.HasPrefix(r.URL.Path, "/api/export/"):
+			timeout = 60 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
+		defer cancel()
+		if r.Body != nil && r.Body != http.NoBody {
+			// Context cancellation alone cannot interrupt a blocked request body read.
+			deadline, _ := ctx.Deadline()
+			_ = http.NewResponseController(w).SetReadDeadline(deadline)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", contentPolicy)
@@ -131,7 +157,11 @@ func problem(w http.ResponseWriter, status int, message string) {
 }
 
 func internalError(w http.ResponseWriter, err error) {
-	slog.Error("API operation failed", "error", err)
+	slog.Error("API operation failed", "error", database.SafeError(err))
+	if errors.Is(err, context.DeadlineExceeded) {
+		problem(w, http.StatusGatewayTimeout, "请求处理超时")
+		return
+	}
 	problem(w, http.StatusInternalServerError, "服务器内部错误")
 }
 
@@ -145,25 +175,64 @@ func dataError(w http.ResponseWriter, err error) {
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, target any, optional bool) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	decoder := json.NewDecoder(r.Body)
-	err := decoder.Decode(target)
-	if optional && errors.Is(err, io.EOF) {
+	data, err := io.ReadAll(r.Body)
+	var size *http.MaxBytesError
+	switch {
+	case errors.As(err, &size):
+		problem(w, http.StatusRequestEntityTooLarge, "请求内容过大")
+	case err != nil:
+		problem(w, http.StatusBadRequest, "无效的 JSON 请求")
+	case !validJSONCharacters(data):
+		problem(w, http.StatusBadRequest, invalidCharacters)
+	case optional && len(bytes.Trim(data, " \t\r\n")) == 0:
+		return true
+	case json.Unmarshal(data, target) != nil:
+		problem(w, http.StatusBadRequest, "无效的 JSON 请求")
+	default:
 		return true
 	}
-	if err == nil {
-		var extra json.RawMessage
-		err = decoder.Decode(&extra)
-		if errors.Is(err, io.EOF) {
+	return false
+}
+
+func validText(value string) bool {
+	return utf8.ValidString(value) && strings.IndexByte(value, 0) < 0
+}
+
+// encoding/json silently replaces malformed UTF-8 and unpaired UTF-16 escapes.
+func validJSONCharacters(data []byte) bool {
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return false
+	}
+	for {
+		i := bytes.IndexByte(data, '\\')
+		if i < 0 || i+1 == len(data) {
 			return true
 		}
+		data = data[i+1:]
+		if data[0] != 'u' || len(data) < 5 {
+			data = data[1:]
+			continue
+		}
+		code, err := strconv.ParseUint(string(data[1:5]), 16, 16)
+		if err != nil {
+			// Let the JSON decoder report malformed escape syntax.
+			return true
+		}
+		data = data[5:]
+		switch {
+		case code == 0 || code >= 0xdc00 && code <= 0xdfff:
+			return false
+		case code >= 0xd800 && code <= 0xdbff:
+			if len(data) < 6 || data[0] != '\\' || data[1] != 'u' {
+				return false
+			}
+			low, err := strconv.ParseUint(string(data[2:6]), 16, 16)
+			if err != nil || low < 0xdc00 || low > 0xdfff {
+				return false
+			}
+			data = data[6:]
+		}
 	}
-	var size *http.MaxBytesError
-	if errors.As(err, &size) {
-		problem(w, http.StatusRequestEntityTooLarge, "请求内容过大")
-	} else {
-		problem(w, http.StatusBadRequest, "无效的 JSON 请求")
-	}
-	return false
 }
 
 func pathID(w http.ResponseWriter, r *http.Request, key string) (int64, bool) {
@@ -180,10 +249,8 @@ func (s *server) now() time.Time {
 }
 
 func (s *server) health(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-	defer cancel()
-	if err := s.db.Check(ctx); err != nil {
-		slog.Warn("database health check failed", "error", err)
+	if err := s.db.Check(r.Context()); err != nil {
+		slog.Warn("database health check failed", "error", database.SafeError(err))
 		problem(w, http.StatusServiceUnavailable, "数据库不可用")
 		return
 	}

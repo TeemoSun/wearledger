@@ -1,5 +1,6 @@
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { usePrefsStore, type Theme } from '@/stores/usePrefsStore'
+import { cn } from '@/lib/cn'
 import { Tooltip } from './Tooltip'
 
 const options = [
@@ -13,7 +14,8 @@ export function ThemeToggle({ labels = false }: { labels?: boolean }) {
   const setTheme = usePrefsStore((state) => state.setTheme)
 
   return (
-    <div role="group" aria-label={labels ? '界面主题' : '快速切换界面主题'} className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-line bg-panel p-0.5">
+    <div role="group" aria-label={labels ? '界面主题' : '快速切换界面主题'}
+      className={cn('inline-flex max-w-full items-center gap-0.5 rounded-lg border border-line bg-panel p-0.5', labels ? 'flex-wrap' : 'shrink-0 flex-nowrap')}>
       {options.map(({ value, label, icon: Icon }) => (
         <Tooltip key={value} label={label}>
           <button type="button" aria-label={label} aria-pressed={theme === value} onClick={() => setTheme(value)} className={labels ? "choice px-2.5" : "choice touch-square px-2.5"}>

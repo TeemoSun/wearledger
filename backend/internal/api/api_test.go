@@ -1,0 +1,37 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func TestRequestTimeouts(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want time.Duration
+	}{
+		{"/api/garments", 15 * time.Second},
+		{"/api/export/csv", 60 * time.Second},
+		{"/api/export/json", 60 * time.Second},
+		{"/api/health", 2 * time.Second},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, nil)
+			before := time.Now()
+			var ctx context.Context
+			requestTimeout(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				ctx = r.Context()
+			})).ServeHTTP(httptest.NewRecorder(), req)
+			deadline, ok := ctx.Deadline()
+			if !ok || deadline.Before(before.Add(tc.want)) || deadline.After(time.Now().Add(tc.want)) {
+				t.Fatalf("request deadline = %v, want %s after start", deadline, tc.want)
+			}
+			if ctx.Err() != context.Canceled {
+				t.Fatalf("request context after handler return: %v", ctx.Err())
+			}
+		})
+	}
+}

@@ -68,8 +68,8 @@ function Silhouette({ category, color, variant }: {
   )
 }
 
-function Photo({ src, name, fallback, variant, priority }: {
-  src: string; name: string; fallback: React.ReactNode; variant: ImageVariant; priority: 'high' | 'auto'
+function Photo({ src, alt, fallback, variant, priority }: {
+  src: string; alt: string; fallback: React.ReactNode; variant: ImageVariant; priority: 'high' | 'auto'
 }) {
   const [phase, setPhase] = useState<'initial' | 'checking' | 'retry' | 'missing'>('initial')
 
@@ -86,21 +86,22 @@ function Photo({ src, name, fallback, variant, priority }: {
   }
 
   if (phase === 'checking' || phase === 'missing') return fallback
-  return <img key={phase} src={src} loading={priority === 'high' ? 'eager' : 'lazy'} fetchPriority={priority} decoding="async" width={480} height={640} alt={variant === 'compact' ? '' : name} onError={() => void recover()} className={cn('size-full', variant === 'contain' ? 'object-contain' : 'object-cover')} />
+  return <img key={phase} src={src} loading={priority === 'high' ? 'eager' : 'lazy'} fetchPriority={priority} decoding="async" width={480} height={640} alt={alt} onError={() => void recover()} className={cn('size-full', variant === 'contain' ? 'object-contain' : 'object-cover')} />
 }
 
-export function GarmentImage({ garment, category, className, variant = 'cover', priority = 'auto' }: {
+export function GarmentImage({ garment, category, className, variant = 'cover', priority = 'auto', decorative = false }: {
   garment: Pick<Garment, 'name' | 'color_hex' | 'image_url' | 'thumb_url'>
   category?: Pick<Category, 'name' | 'group_name'>
   className?: string
   variant?: ImageVariant
   priority?: 'high' | 'auto'
+  decorative?: boolean
 }) {
   const url = variant === 'contain' ? garment.image_url || garment.thumb_url : garment.thumb_url || garment.image_url
   const fallback = <Silhouette category={category} color={garment.color_hex} variant={variant} />
   return (
     <div className={cn('overflow-hidden bg-rail', variant === 'cover' && 'aspect-[3/4]', className)}>
-      {url ? <Photo key={url} src={url} name={garment.name} variant={variant} fallback={fallback} priority={priority} /> : fallback}
+      {url ? <Photo key={url} src={url} alt={decorative || variant === 'compact' ? '' : garment.name} variant={variant} fallback={fallback} priority={priority} /> : fallback}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -50,6 +51,12 @@ func TestPostgreSQLPool(t *testing.T) {
 		}
 		t.Cleanup(func() { conn.Close() })
 		conns[i] = conn
+		var lockTimeout, statementTimeout string
+		err = conn.QueryRowContext(ctx, "SELECT current_setting('lock_timeout'), current_setting('statement_timeout')").
+			Scan(&lockTimeout, &statementTimeout)
+		if err != nil || lockTimeout != "5s" || statementTimeout != "1min" {
+			t.Fatalf("connection timeouts = %q/%q, err=%v", lockTimeout, statementTimeout, err)
+		}
 	}
 	for _, conn := range conns {
 		if err := conn.Close(); err != nil {
@@ -148,6 +155,86 @@ func TestUpgradeRefreshSessionColumn(t *testing.T) {
 	}
 }
 
+func TestUpgradeGarmentVersion(t *testing.T) {
+	ctx := context.Background()
+	databaseURL := testdb.NewSchema(t)
+	store := openTestStore(t, ctx, databaseURL)
+	_, err := store.db.ExecContext(ctx, `
+		ALTER TABLE garments DROP COLUMN version;
+		INSERT INTO garments (name, category_id, purchase_date, created_at, updated_at)
+		VALUES ('legacy garment', 1, '2024-01-01', 100, 100)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store = openTestStore(t, ctx, databaseURL)
+	g, _, err := store.GarmentDetail(ctx, 1)
+	if err != nil || g.Name != "legacy garment" || g.Version != 1 {
+		t.Fatalf("legacy garment after migration: %+v, %v", g, err)
+	}
+}
+
+func TestMissingJWTFingerprintRevokesExistingSessions(t *testing.T) {
+	ctx := context.Background()
+	store := openTestStore(t, ctx, testdb.NewSchema(t))
+	const userName, password, secret = "legacy", "test-only!pass", "test-only-signing-key"
+	if err := store.SyncAdmin(ctx, userName, password, secret, 100); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.UserByName(ctx, userName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := RefreshToken{ID: "legacy-session", SessionID: "legacy-session", Hash: "legacy-hash", CreatedAt: 100, ExpiresAt: 200}
+	if err := store.CreateSession(ctx, before, token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, "DELETE FROM schema_meta WHERE key = 'jwt_key_fingerprint'"); err != nil {
+		t.Fatal(err)
+	}
+	for _, now := range []int64{105, 110} {
+		if err := store.SyncAdmin(ctx, userName, password, secret, now); err != nil {
+			t.Fatal(err)
+		}
+		after, err := store.UserByName(ctx, userName)
+		if err != nil || after.TokenVersion != before.TokenVersion+1 {
+			t.Fatalf("token version = %d, want %d: %v", after.TokenVersion, before.TokenVersion+1, err)
+		}
+	}
+	var revokedAt int64
+	if err := store.db.QueryRowContext(ctx, "SELECT revoked_at FROM refresh_tokens WHERE id = $1", token.ID).Scan(&revokedAt); err != nil || revokedAt != 105 {
+		t.Fatalf("refresh token revoked_at = %d, want 105: %v", revokedAt, err)
+	}
+	if _, _, err := store.RefreshUser(ctx, token.Hash, 110); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("legacy refresh lookup returned %v", err)
+	}
+	if _, err := store.SessionUser(ctx, before.ID, before.TokenVersion, token.SessionID, 110); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("legacy access lookup returned %v", err)
+	}
+}
+
+func TestOpenDoesNotExposeConnectionCredentials(t *testing.T) {
+	const password = "test-only-database-password"
+	for _, tc := range []struct {
+		name, ending string
+		wantRetry    bool
+	}{
+		{"invalid configuration", "@localhost:bad/test", false},
+		{"unavailable", "@127.0.0.1:1/test?sslmode=disable", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, err := Open(t.Context(), "postgres://test-user:"+password+tc.ending)
+			if store != nil {
+				store.Close()
+				t.Fatal("unexpected successful connection")
+			}
+			if err == nil || strings.Contains(err.Error(), password) || strings.Contains(err.Error(), "test-user") ||
+				errors.Is(err, ErrUnavailable) != tc.wantRetry {
+				t.Fatalf("unexpected startup error: %v", err)
+			}
+		})
+	}
+}
+
 func TestPostgreSQLErrorMapping(t *testing.T) {
 	ctx := context.Background()
 	store := openTestStore(t, ctx, testdb.NewSchema(t))
@@ -211,7 +298,69 @@ func TestConcurrentWearIncrements(t *testing.T) {
 	close(ready)
 	group.Wait()
 	result, logs, err := store.GarmentDetail(ctx, g.ID)
-	if err != nil || result.WearCount != start+records || len(logs) != records {
-		t.Fatalf("count=%d logs=%d err=%v", result.WearCount, len(logs), err)
+	if err != nil || result.WearCount != start+records || len(logs) != records || result.Version != g.Version+records {
+		t.Fatalf("count=%d logs=%d version=%d err=%v", result.WearCount, len(logs), result.Version, err)
+	}
+}
+
+func TestGarmentUpdateCountsWearCommittedWhileWaitingForLock(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	store := openTestStore(t, ctx, testdb.NewSchema(t))
+	input := GarmentInput{GarmentFields: GarmentFields{
+		Name: "夹克", CategoryID: 1, Seasons: []string{"autumn"}, PurchaseDate: "2024-10-01", Status: "active",
+	}}
+	g, err := store.CreateGarment(ctx, input, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var pid int
+	err = tx.QueryRowContext(ctx, "UPDATE garments SET wear_count = 1, version = version + 1 WHERE id = $1 RETURNING pg_backend_pid()", g.ID).
+		Scan(&pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO wear_logs (garment_id, worn_date, created_at) VALUES ($1, '2024-12-12', 110)", g.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	zero := 0
+	input.WearCount = &zero
+	result := make(chan error, 1)
+	go func() {
+		_, err := store.UpdateGarment(ctx, g.ID, input, 120)
+		result <- err
+	}()
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var waiting bool
+		err := store.db.QueryRowContext(ctx, `SELECT EXISTS (
+			SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+		)`, pid).Scan(&waiting)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case <-ticker.C:
+		case err := <-result:
+			t.Fatalf("update finished without waiting for the garment lock: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; !errors.Is(err, ErrWearCountBelowLogs) {
+		t.Fatalf("edit returned %v, want ErrWearCountBelowLogs", err)
 	}
 }

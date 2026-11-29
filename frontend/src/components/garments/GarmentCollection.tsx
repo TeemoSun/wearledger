@@ -15,6 +15,7 @@ interface CollectionProps {
   detailHref: (id: number) => string
   preloadDetail: () => Promise<unknown>
   wear: (garment: Garment) => void
+  wearDisabled: boolean
   pending: ReadonlySet<number>
   selection?: {
     selected: ReadonlyMap<number, Garment>
@@ -34,10 +35,10 @@ function Selection({ garment, selection, className }: {
   </label>
 }
 
-function QuickWear({ garment, pending, wear, size = 'label', className }: {
-  garment: Garment; pending: boolean; wear: CollectionProps['wear']; size?: 'label' | 'compact'; className?: string
+function QuickWear({ garment, pending, wear, disabled, size = 'label', className }: {
+  garment: Garment; pending: boolean; wear: CollectionProps['wear']; disabled: boolean; size?: 'label' | 'compact'; className?: string
 }) {
-  return <Button size={size === 'compact' ? 'icon' : 'small'} onClick={() => wear(garment)} busy={pending}
+  return <Button size={size === 'compact' ? 'icon' : 'small'} onClick={() => wear(garment)} busy={pending} disabled={disabled}
     aria-label={pending ? `记录中…（${garment.name}）` : `今天穿过 +1（${garment.name}）`}
     className={cn('shrink-0 text-accent', className)}>
     {size === 'compact' ? !pending && '+1' : pending ? '记录中…' : '今天穿过 +1'}
@@ -48,7 +49,7 @@ function seasonText(garment: Garment) {
   return garment.seasons.length === 4 ? '四季' : garment.seasons.map((season) => seasonInfo[season].short).join('、')
 }
 
-function MobileLedger({ items, categories, currency, detailHref, preloadDetail, wear, pending, selection }: ViewProps) {
+function MobileLedger({ items, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection }: ViewProps) {
   return <ul aria-label="衣物清单" className="rounded-xl border border-line bg-panel shadow-panel md:hidden">
     {items.map((garment) => <li key={garment.id} className="data-row px-2.5 py-2.5 has-checked:bg-mark">
       <div className="flex items-start gap-2">
@@ -60,7 +61,7 @@ function MobileLedger({ items, categories, currency, detailHref, preloadDetail, 
             <span className="line-clamp-2 min-w-0 text-sm/5 font-semibold wrap-anywhere group-hover:text-accent">{garment.name}</span>
           </Link>
         </div>
-        <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} size="compact" className="size-11" />
+        <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} size="compact" className="size-11" />
       </div>
       <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)] gap-2 px-0.5 tabular-nums">
         {[
@@ -82,7 +83,7 @@ function MobileLedger({ items, categories, currency, detailHref, preloadDetail, 
 }
 
 function GarmentTable(props: ViewProps) {
-  const { items, categories, currency, detailHref, preloadDetail, wear, pending, selection } = props
+  const { items, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection } = props
   return <>
     <MobileLedger {...props} />
     <div className="hidden overflow-x-auto rounded-xl border border-line bg-panel shadow-panel md:block" tabIndex={0} role="region" aria-label="衣物表格">
@@ -122,7 +123,7 @@ function GarmentTable(props: ViewProps) {
               <td className="max-w-40 px-2 py-2.5 text-right font-semibold wrap-anywhere">{money(garment.purchase_price, currency)}</td>
               <td className="px-2 py-2.5 text-right whitespace-nowrap">{number(garment.wear_count)} 次</td>
               <td className="max-w-40 px-2 py-2.5 text-right wrap-anywhere">{money(garment.cpw, currency)}</td>
-              <td className="px-3 py-2.5 text-right whitespace-nowrap"><QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} /></td>
+              <td className="px-3 py-2.5 text-right whitespace-nowrap"><QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} /></td>
             </tr>
           })}
         </tbody>
@@ -131,14 +132,14 @@ function GarmentTable(props: ViewProps) {
   </>
 }
 
-function GarmentGallery({ items, categories, currency, detailHref, preloadDetail, wear, pending, selection }: ViewProps) {
+function GarmentGallery({ items, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection }: ViewProps) {
   return <div className="grid grid-cols-2 gap-3 min-[470px]:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-5">
     {items.map((garment, index) => {
       const category = categories.get(garment.category_id)
       return <article key={garment.id} className="relative flex min-w-0 flex-col rounded-xl border border-line bg-panel shadow-panel has-checked:border-accent">
         <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail} className="group block min-w-0 rounded-t-[inherit]">
           <div className="relative">
-            <GarmentImage garment={garment} category={category} priority={index === 0 ? 'high' : 'auto'} className="rounded-t-xl border-b border-line" />
+            <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} className="rounded-t-xl border-b border-line" />
             {garment.status !== 'active' && <span className="absolute right-2 bottom-2"><StatusBadge status={garment.status} /></span>}
           </div>
           <div className="min-w-0 p-2.5 pb-2 sm:p-3">
@@ -159,7 +160,7 @@ function GarmentGallery({ items, categories, currency, detailHref, preloadDetail
             <span className="shrink-0">{number(garment.wear_count)} 次</span>
             <span className="text-right wrap-anywhere">单次成本 <strong className="font-semibold text-ink">{money(garment.cpw, currency)}</strong></span>
           </div>
-          <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} className="mt-2 w-full max-sm:min-h-11" />
+          <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} className="mt-2 w-full max-sm:min-h-11" />
         </div>
       </article>
     })}

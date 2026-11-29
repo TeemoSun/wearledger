@@ -9,28 +9,32 @@ interface DialogProps {
   description?: string
   children: ReactNode
   footer?: ReactNode
-  onClose: () => void
+  onClose?: () => void
   size?: 'small' | 'normal' | 'large'
   busy?: boolean
   role?: 'dialog' | 'alertdialog'
+  priority?: boolean
 }
 
 const sizes = { small: 'max-w-md', normal: 'max-w-2xl', large: 'max-w-4xl' }
 
-export function Dialog({ title, description, children, footer, onClose, size = 'normal', busy, role = 'dialog' }: DialogProps) {
+export function Dialog({ title, description, children, footer, onClose, size = 'normal', busy, role = 'dialog', priority = false }: DialogProps) {
   const returnFocus = useRef<HTMLElement | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const layer = priority ? 'z-[80]' : 'z-50'
 
   return (
-    <Radix.Root open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
+    <Radix.Root open onOpenChange={(open) => { if (!open && !busy) onClose?.() }}>
       <Radix.Portal>
-        <Radix.Overlay className="fixed inset-0 z-50 bg-overlay" />
-        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center px-3 py-[max(0.75rem,env(safe-area-inset-top),env(safe-area-inset-bottom))] sm:p-6">
+        <Radix.Overlay className={cn('fixed inset-0 bg-overlay', layer)} />
+        <div className={cn('pointer-events-none fixed inset-0 grid place-items-center px-3 py-[max(0.75rem,env(safe-area-inset-top),env(safe-area-inset-bottom))] sm:p-6', layer)}>
           <Radix.Content
             role={role}
             aria-busy={busy}
             className={cn('dialog-enter pointer-events-auto flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-float', sizes[size])}
             {...(!description ? { 'aria-describedby': undefined } : {})}
+            onEscapeKeyDown={(event) => { if (!onClose || busy) event.preventDefault() }}
+            onInteractOutside={(event) => { if (!onClose || busy) event.preventDefault() }}
             onOpenAutoFocus={(event) => {
               returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
               event.preventDefault()
@@ -52,9 +56,9 @@ export function Dialog({ title, description, children, footer, onClose, size = '
                 <Radix.Title ref={heading} tabIndex={-1} className="line-clamp-2 text-xl leading-tight font-semibold wrap-anywhere outline-none">{title}</Radix.Title>
                 {description && <Radix.Description className="mt-1.5 text-sm leading-6 text-dim">{description}</Radix.Description>}
               </div>
-              <Radix.Close asChild>
+              {onClose && <Radix.Close asChild>
                 <Button variant="ghost" size="icon" disabled={busy} aria-label="关闭窗口"><X size={19} aria-hidden="true" /></Button>
-              </Radix.Close>
+              </Radix.Close>}
             </div>
             <div className="min-h-0 overflow-y-auto overscroll-contain scroll-py-3">
               {children}

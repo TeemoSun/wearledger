@@ -19,6 +19,15 @@ func (s *server) putImage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Limit both multipart spooling and full-image decoding.
+	select {
+	case s.uploadSlot <- struct{}{}:
+		defer func() { <-s.uploadSlot }()
+	default:
+		w.Header().Set("Retry-After", "1")
+		problem(w, http.StatusServiceUnavailable, "图片处理繁忙，请稍后再试")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, media.MaxBytes+multipartOverhead)
 	if err := r.ParseMultipartForm(128 << 10); err != nil {
 		var size *http.MaxBytesError
@@ -35,16 +44,6 @@ func (s *server) putImage(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "请通过 file 字段上传一张图片")
 		return
 	}
-	// Serialize decodes to bound concurrent memory use for full-size images.
-	select {
-	case s.uploadSlot <- struct{}{}:
-		defer func() { <-s.uploadSlot }()
-	default:
-		w.Header().Set("Retry-After", "1")
-		problem(w, http.StatusServiceUnavailable, "图片处理繁忙，请稍后再试")
-		return
-	}
-
 	file, err := files[0].Open()
 	if err != nil {
 		internalError(w, err)
@@ -58,7 +57,7 @@ func (s *server) putImage(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusRequestEntityTooLarge, "单张图片不能超过 10 MB")
 		return
 	case errors.Is(err, media.ErrDimensions):
-		problem(w, http.StatusBadRequest, "图片的宽高不能超过 12000 像素")
+		problem(w, http.StatusBadRequest, "图片的宽高不能超过 8000 像素，总像素数不能超过 2500 万")
 		return
 	case errors.Is(err, media.ErrFormat):
 		problem(w, http.StatusBadRequest, "请上传有效的 JPEG、PNG、WebP 或 GIF 图片")

@@ -54,8 +54,14 @@ func ValidateGarment(input *database.GarmentInput, today string) error {
 	if input.PurchasePrice < 0 {
 		return fmt.Errorf("购入金额不能为负数")
 	}
+	if input.PurchasePrice > 1e9 {
+		return fmt.Errorf("购入金额不能超过 1000000000")
+	}
 	if input.WearCount != nil && *input.WearCount < 0 {
 		return fmt.Errorf("穿着次数不能为负数")
+	}
+	if input.WearCount != nil && *input.WearCount > database.MaxWearCount {
+		return fmt.Errorf("穿着次数不能超过 1000000")
 	}
 	if input.Status == "" {
 		input.Status = "active"
@@ -72,6 +78,9 @@ func ValidateGarment(input *database.GarmentInput, today string) error {
 func ValidateSale(status string, date **string, price **float64) error {
 	if !IsStatus(status) {
 		return fmt.Errorf("衣物状态无效")
+	}
+	if *price != nil && **price > 1e9 {
+		return fmt.Errorf("售出金额不能超过 1000000000")
 	}
 	if status != "sold" {
 		*date = nil

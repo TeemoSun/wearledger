@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -51,8 +52,14 @@ func (s *Store) AddWear(ctx context.Context, id int64, date, note string, now in
 	defer tx.Rollback()
 
 	g, err := scanGarment(tx.QueryRowContext(ctx, `UPDATE garments SET wear_count = wear_count + 1,
-		last_worn_at = GREATEST(last_worn_at, $1), updated_at = $2 WHERE id = $3 RETURNING `+garmentColumns,
-		date, now, id))
+		last_worn_at = GREATEST(last_worn_at, $1), updated_at = $2, version = version + 1
+		WHERE id = $3 AND wear_count < $4 RETURNING `+garmentColumns, date, now, id, MaxWearCount))
+	if errors.Is(err, ErrNotFound) {
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM garments WHERE id = $1", id).Scan(&id); err != nil {
+			return Garment{}, WearLog{}, recordError(err)
+		}
+		return Garment{}, WearLog{}, ErrWearCountLimit
+	}
 	if err != nil {
 		return Garment{}, WearLog{}, err
 	}
@@ -82,7 +89,7 @@ func (s *Store) DeleteWear(ctx context.Context, id, logID int64, now int64) (Gar
 	}
 	g, err := scanGarment(tx.QueryRowContext(ctx, `UPDATE garments SET wear_count = GREATEST(0, wear_count - 1),
 		last_worn_at = (SELECT MAX(worn_date) FROM wear_logs WHERE garment_id = $1),
-		updated_at = $2 WHERE id = $1 RETURNING `+garmentColumns, id, now))
+		updated_at = $2, version = version + 1 WHERE id = $1 RETURNING `+garmentColumns, id, now))
 	if err != nil {
 		return Garment{}, err
 	}

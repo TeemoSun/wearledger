@@ -3,6 +3,7 @@ package security
 import (
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -54,6 +55,34 @@ func TestSlidingLoginWindow(t *testing.T) {
 	}
 	if limiter.Begin("one", now.Add(LoginWindow)) {
 		t.Fatal("did not cap concurrent attempts per client")
+	}
+}
+
+func TestLoginLimiterBoundsClientsAndPrunesExpiredFailures(t *testing.T) {
+	now := time.Unix(1800000000, 0)
+	limiter := NewLoginLimiter()
+	if maxClients != 10_000 {
+		t.Fatalf("unexpected client cap: %d", maxClients)
+	}
+	for i := range maxClients {
+		ip := strconv.Itoa(i)
+		if !limiter.Begin(ip, now) {
+			t.Fatalf("client %d rejected before reaching the maximum", i)
+		}
+		if i != 0 {
+			limiter.Finish(ip, true, now)
+		}
+	}
+	if limiter.Begin("new", now.Add(LoginWindow-time.Second)) || len(limiter.clients) != maxClients {
+		t.Fatal("client cap was exceeded")
+	}
+	if !limiter.Begin("new", now.Add(LoginWindow)) || len(limiter.clients) != 2 {
+		t.Fatal("expired failures were not pruned or the in-flight entry was lost")
+	}
+	limiter.Finish("new", false, now.Add(LoginWindow))
+	limiter.Finish("0", false, now.Add(LoginWindow))
+	if len(limiter.clients) != 0 {
+		t.Fatal("finished clients without failures were retained")
 	}
 }
 

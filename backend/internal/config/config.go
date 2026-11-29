@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -31,6 +33,9 @@ type Config struct {
 }
 
 func Port() (string, error) {
+	if err := validateEnv("PORT"); err != nil {
+		return "", err
+	}
 	value := env("PORT", "8080")
 	port, err := strconv.Atoi(value)
 	if err != nil || port < 1 || port > 65535 {
@@ -44,20 +49,25 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	databaseURL := env("DATABASE_URL", "")
-	if databaseURL == "" {
-		return Config{}, fmt.Errorf("DATABASE_URL 不能为空")
+	if err := validateEnv("DATA_DIR", "UPLOADS_DIR", "STATIC_DIR", "TZ", "AUTH_USERNAME", "AUTH_PASSWORD",
+		"JWT_SECRET", "TRUST_PROXY", "TRUSTED_PROXIES", "COOKIE_SECURE", "DATABASE_URL"); err != nil {
+		return Config{}, err
 	}
-	if !validDatabaseURL(databaseURL) {
-		return Config{}, fmt.Errorf("DATABASE_URL 必须是包含主机名的 PostgreSQL URL（postgres:// 或 postgresql://）")
+	databaseURL, err := loadDatabaseURL()
+	if err != nil {
+		return Config{}, err
 	}
 	dataDir := env("DATA_DIR", "./data")
+	staticDir, set := os.LookupEnv("STATIC_DIR")
+	if !set {
+		staticDir = "../frontend/dist"
+	}
 	cfg := Config{
 		Port:         port,
 		DataDir:      dataDir,
 		DatabaseURL:  databaseURL,
-		UploadsDir:   env("UPLOADS_DIR", filepath.Join(dataDir, "uploads")),
-		StaticDir:    env("STATIC_DIR", "../frontend/dist"),
+		UploadsDir:   filepath.Clean(env("UPLOADS_DIR", filepath.Join(dataDir, "uploads"))),
+		StaticDir:    strings.TrimSpace(staticDir),
 		TZ:           env("TZ", "Asia/Shanghai"),
 		AuthUsername: strings.TrimSpace(os.Getenv("AUTH_USERNAME")),
 		AuthPassword: os.Getenv("AUTH_PASSWORD"),
@@ -65,6 +75,9 @@ func Load() (Config, error) {
 		CookieSecure: strings.ToLower(env("COOKIE_SECURE", "false")),
 	}
 	if err := cfg.validateCredentials(); err != nil {
+		return Config{}, err
+	}
+	if err := validateDirectories(cfg.UploadsDir, cfg.StaticDir); err != nil {
 		return Config{}, err
 	}
 
@@ -95,19 +108,131 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
+func loadDatabaseURL() (string, error) {
+	if value := env("DATABASE_URL", ""); value != "" {
+		if !validDatabaseURL(value) {
+			return "", fmt.Errorf("DATABASE_URL 必须是包含主机名的 PostgreSQL URL（postgres:// 或 postgresql://）")
+		}
+		return value, nil
+	}
+
+	if err := validateEnv("PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE"); err != nil {
+		return "", err
+	}
+	host, user, database := env("PGHOST", ""), os.Getenv("PGUSER"), os.Getenv("PGDATABASE")
+	if host == "" || user == "" || database == "" {
+		return "", fmt.Errorf("请设置 DATABASE_URL 或 PGHOST、PGUSER 和 PGDATABASE")
+	}
+	// JoinHostPort supplies brackets for IPv6 literals.
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = host[1 : len(host)-1]
+	}
+	if strings.ContainsAny(host, ":[]") {
+		if _, err := netip.ParseAddr(host); err != nil || !strings.Contains(host, ":") {
+			return "", fmt.Errorf("PGHOST 必须是主机名或 IP 地址")
+		}
+	}
+	port, err := strconv.ParseUint(env("PGPORT", "5432"), 10, 16)
+	if err != nil || port == 0 {
+		return "", fmt.Errorf("PGPORT 必须在 1 到 65535 之间")
+	}
+	query := url.Values{"sslmode": {env("PGSSLMODE", "disable")}}
+	dsn := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(user, os.Getenv("PGPASSWORD")),
+		Host:     net.JoinHostPort(host, strconv.FormatUint(port, 10)),
+		Path:     "/" + database,
+		RawPath:  "/" + url.PathEscape(database),
+		RawQuery: query.Encode(),
+	}
+	value := dsn.String()
+	if !validDatabaseURL(value) {
+		return "", fmt.Errorf("PGHOST 或 PGSSLMODE 无效")
+	}
+	return value, nil
+}
+
 func validDatabaseURL(value string) bool {
 	if !strings.HasPrefix(value, "postgres://") && !strings.HasPrefix(value, "postgresql://") {
 		return false
 	}
 	parsed, err := url.Parse(value)
-	if err != nil || parsed.Hostname() == "" {
+	if err != nil || parsed.Hostname() == "" || parsed.Fragment != "" {
 		return false
 	}
-	if _, err := url.ParseQuery(parsed.RawQuery); err != nil {
+	password, _ := parsed.User.Password()
+	query, err := url.ParseQuery(parsed.RawQuery)
+	if err != nil || !validText(parsed.Path) || !validText(parsed.Host) ||
+		!validText(parsed.User.Username()) || !validText(password) {
 		return false
+	}
+	for key, values := range query {
+		if !validText(key) {
+			return false
+		}
+		for _, value := range values {
+			if !validText(value) {
+				return false
+			}
+		}
 	}
 	_, err = pgconn.ParseConfig(value)
 	return err == nil
+}
+
+func validText(value string) bool {
+	return utf8.ValidString(value) && strings.IndexByte(value, 0) < 0
+}
+
+func validateEnv(keys ...string) error {
+	for _, key := range keys {
+		if !validText(os.Getenv(key)) {
+			return fmt.Errorf("%s 包含无效字符", key)
+		}
+	}
+	return nil
+}
+
+func validateDirectories(uploads, static string) error {
+	if static == "" {
+		return nil
+	}
+	uploadsPath, uploadsErr := filepath.Abs(uploads)
+	staticPath, staticErr := filepath.Abs(static)
+	if uploadsErr != nil || staticErr != nil {
+		return fmt.Errorf("无法解析 UPLOADS_DIR 或 STATIC_DIR")
+	}
+	realUploads, uploadsErr := resolveDirectory(uploadsPath)
+	realStatic, staticErr := resolveDirectory(staticPath)
+	if uploadsErr != nil || staticErr != nil {
+		return fmt.Errorf("无法解析 UPLOADS_DIR 或 STATIC_DIR")
+	}
+	within := func(parent, child string) bool {
+		rel, err := filepath.Rel(parent, child)
+		return err == nil && filepath.IsLocal(rel)
+	}
+	if within(uploadsPath, staticPath) || within(staticPath, uploadsPath) ||
+		within(realUploads, realStatic) || within(realStatic, realUploads) {
+		return fmt.Errorf("UPLOADS_DIR 与 STATIC_DIR 不能重叠")
+	}
+	return nil
+}
+
+// Resolve existing ancestors even when the configured directory has yet to be created.
+func resolveDirectory(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if !errors.Is(err, os.ErrNotExist) {
+		return resolved, err
+	}
+	if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
+		return "", err
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return "", err
+	}
+	resolved, err = resolveDirectory(parent)
+	return filepath.Join(resolved, filepath.Base(path)), err
 }
 
 func (cfg Config) validateCredentials() error {

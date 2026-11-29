@@ -73,7 +73,7 @@ func (s *Store) SyncAdmin(ctx context.Context, username, password, jwtSecret str
 	switch {
 	case user.ID == 0:
 		_, err = tx.ExecContext(ctx, "INSERT INTO users (username, password_hash, created_at, updated_at) VALUES ($1, $2, $3, $4)", username, hash, now, now)
-	case user.Username != username || passwordChanged || (previousKey != "" && previousKey != fingerprint):
+	case user.Username != username || passwordChanged || previousKey != fingerprint:
 		_, err = tx.ExecContext(ctx, "UPDATE users SET username = $1, password_hash = $2, token_version = token_version + 1, updated_at = $3 WHERE id = $4", username, hash, now, user.ID)
 		if err == nil {
 			_, err = tx.ExecContext(ctx, "UPDATE refresh_tokens SET revoked_at = $1 WHERE user_id = $2 AND revoked_at IS NULL", now, user.ID)

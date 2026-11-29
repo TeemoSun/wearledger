@@ -10,7 +10,7 @@ services:
     volumes:
       - ./data/pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wearledger} -d ${POSTGRES_DB:-wearledger}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-wearledger} -d ${POSTGRES_DB:-wearledger}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -24,6 +24,7 @@ services:
         GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
     container_name: wearledger
     restart: unless-stopped
+    stop_grace_period: 30s
     depends_on:
       db:
         condition: service_healthy
@@ -37,7 +38,13 @@ services:
       UPLOADS_DIR: /data/uploads
       STATIC_DIR: /app/static
       TZ: ${TZ:-Asia/Shanghai}
-      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-wearledger}:${POSTGRES_PASSWORD:?请先在 .env 中设置 POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-wearledger}?sslmode=disable}
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-wearledger}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?请先在 .env 中设置 POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-wearledger}
+      PGSSLMODE: ${PGSSLMODE:-disable}
+      DATABASE_URL: ${DATABASE_URL:-}
       AUTH_USERNAME: ${AUTH_USERNAME:-admin}
       AUTH_PASSWORD: ${AUTH_PASSWORD:?请先在 .env 中设置 AUTH_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?请先在 .env 中设置 JWT_SECRET}
@@ -45,8 +52,8 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     healthcheck:
-      test: ["CMD", "su-exec", "appuser", "/app/wearledger", "-healthcheck"]
+      test: ["CMD", "/app/wearledger", "-healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 15s

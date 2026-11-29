@@ -11,6 +11,10 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
@@ -28,7 +32,7 @@ jobs:
           POSTGRES_PASSWORD: wearledger_test_password
           POSTGRES_DB: wearledger_test
         options: >-
-          --health-cmd "pg_isready -U wearledger -d wearledger_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -U wearledger -d wearledger_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -44,11 +48,14 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
-      - name: Vet and test backend
+      - name: Vet and test backend (CGO=0 + race)
         working-directory: backend
         env:
           TEST_DATABASE_URL: postgres://wearledger:wearledger_test_password@127.0.0.1:5432/wearledger_test?sslmode=disable
-        run: CGO_ENABLED=0 go vet ./... && CGO_ENABLED=0 go test -v -count=1 ./...
+        run: |
+          CGO_ENABLED=0 go vet ./...
+          CGO_ENABLED=0 go test -count=1 ./...
+          go test -race -count=1 ./...
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -61,7 +68,64 @@ jobs:
         working-directory: frontend
         run: npm ci && npm run build
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build amd64 image for smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: wearledger:ci-smoke
+          cache-from: type=gha
+
+      - name: Smoke test container (default and non-root UID 1000)
+        run: |
+          set -eu
+          net="wearledger-ci-net"
+          pg="wearledger-ci-pg"
+          app_root="wearledger-ci-root"
+          app_nonroot="wearledger-ci-nonroot"
+          tmp_uploads="$(mktemp -d)"
+          trap 'docker rm -f "$app_root" "$app_nonroot" "$pg" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; rm -rf "$tmp_uploads"' EXIT
+          docker network create "$net"
+          docker run -d --name "$pg" --network "$net" \
+            -e POSTGRES_USER=wearledger -e POSTGRES_PASSWORD=ci_strong_pw -e POSTGRES_DB=wearledger \
+            postgres:16-alpine
+          for _ in $(seq 1 30); do
+            docker exec "$pg" pg_isready -h 127.0.0.1 -U wearledger -d wearledger >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker run -d --name "$app_root" --network "$net" -p 127.0.0.1:18081:8080 \
+            -v "$tmp_uploads:/data/uploads" \
+            -e PGHOST="$pg" -e PGPORT=5432 -e PGUSER=wearledger -e PGPASSWORD=ci_strong_pw -e PGDATABASE=wearledger -e PGSSLMODE=disable \
+            -e AUTH_USERNAME=ciadmin -e AUTH_PASSWORD=ciStrongPassword99 -e JWT_SECRET=ci-strong-jwt-secret-0123456789 \
+            wearledger:ci-smoke
+          for _ in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' "$app_root")
+            [ "$status" = "healthy" ] && break
+            sleep 1
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' "$app_root")" = "healthy" ]
+          curl -fsS http://127.0.0.1:18081/ | grep -q "WearLedger"
+          docker rm -f "$app_root"
+
+          docker run --rm -v "$tmp_uploads:/u" alpine:3.21 chown -R 1000:1000 /u
+          docker run -d --name "$app_nonroot" --user 1000:1000 --network "$net" -p 127.0.0.1:18082:8080 \
+            -v "$tmp_uploads:/data/uploads" \
+            -e PGHOST="$pg" -e PGPORT=5432 -e PGUSER=wearledger -e PGPASSWORD=ci_strong_pw -e PGDATABASE=wearledger -e PGSSLMODE=disable \
+            -e AUTH_USERNAME=ciadmin -e AUTH_PASSWORD=ciStrongPassword99 -e JWT_SECRET=ci-strong-jwt-secret-0123456789 \
+            wearledger:ci-smoke
+          for _ in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' "$app_nonroot")
+            [ "$status" = "healthy" ] && break
+            sleep 1
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' "$app_nonroot")" = "healthy" ]
+
   build-and-push:
+    if: github.event_name != 'pull_request'
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -78,7 +142,6 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
-        if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -101,7 +164,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

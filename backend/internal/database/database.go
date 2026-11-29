@@ -3,17 +3,27 @@ package database
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"strings"
+	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 var (
-	ErrNotFound = errors.New("record not found")
-	ErrConflict = errors.New("record conflicts with existing data")
+	ErrNotFound           = errors.New("record not found")
+	ErrConflict           = errors.New("record conflicts with existing data")
+	ErrUnavailable        = errors.New("PostgreSQL temporarily unavailable")
+	ErrInvalidCategory    = errors.New("garment references a missing category")
+	ErrWearCountBelowLogs = errors.New("wear count below logged wears")
+	ErrWearCountLimit     = errors.New("wear count at its limit")
 )
 
 type Store struct {
@@ -21,23 +31,61 @@ type Store struct {
 }
 
 func Open(ctx context.Context, databaseURL string) (*Store, error) {
-	db, err := sql.Open("pgx", databaseURL)
+	cfg, err := pgx.ParseConfig(databaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("open PostgreSQL: %w", err)
+		return nil, errors.New("invalid PostgreSQL connection configuration")
 	}
+	cfg.RuntimeParams["lock_timeout"] = "5s"
+	cfg.RuntimeParams["statement_timeout"] = "60s"
+	db := stdlib.OpenDB(*cfg)
 	db.SetMaxOpenConns(25)
 	db.SetMaxIdleConns(5)
 	db.SetConnMaxLifetime(5 * time.Minute)
-	if err := db.PingContext(ctx); err != nil {
+	pingCtx, cancel := context.WithTimeout(ctx, time.Second)
+	err = db.PingContext(pingCtx)
+	cancel()
+	if err != nil {
 		db.Close()
-		return nil, fmt.Errorf("ping PostgreSQL: %w", err)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if transientPingError(err) {
+			return nil, ErrUnavailable
+		}
+		return nil, fmt.Errorf("ping PostgreSQL: %s", SafeError(err))
 	}
 	store := &Store{db: db}
 	if err := store.migrate(ctx); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("migrate PostgreSQL: %w", err)
+		return nil, fmt.Errorf("migrate PostgreSQL: %s", SafeError(err))
 	}
 	return store, nil
+}
+
+func transientPingError(err error) bool {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return strings.HasPrefix(pgErr.Code, "08") || pgErr.Code == "57P03" || pgErr.Code == "53300"
+	}
+	var opErr *net.OpError
+	var dnsErr *net.DNSError
+	return errors.As(err, &opErr) || errors.As(err, &dnsErr) || pgconn.Timeout(err) ||
+		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, driver.ErrBadConn) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
+}
+
+// SafeError preserves SQLSTATE and suppresses driver details that can contain connection credentials.
+func SafeError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return fmt.Errorf("PostgreSQL error (SQLSTATE %s)", pgErr.Code)
+	}
+	var connectErr *pgconn.ConnectError
+	var parseErr *pgconn.ParseConfigError
+	if errors.As(err, &connectErr) || errors.As(err, &parseErr) {
+		return errors.New("PostgreSQL connection failed")
+	}
+	return err
 }
 
 func (s *Store) Close() error {

@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS garments (
     notes TEXT NOT NULL DEFAULT '',
     image_path TEXT NOT NULL DEFAULT '',
     thumb_path TEXT NOT NULL DEFAULT '',
+    version BIGINT NOT NULL DEFAULT 1,
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL
 );
@@ -84,6 +85,7 @@ CREATE TABLE IF NOT EXISTS schema_meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+ALTER TABLE garments ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 1;
 CREATE INDEX IF NOT EXISTS garments_category_idx ON garments(category_id);
 CREATE INDEX IF NOT EXISTS wear_logs_garment_date_idx ON wear_logs(garment_id, worn_date DESC, id DESC);
 `

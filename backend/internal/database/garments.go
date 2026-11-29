@@ -4,11 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
 
-const DateLayout = "2006-01-02"
+const (
+	DateLayout   = "2006-01-02"
+	MaxWearCount = 1_000_000
+)
 
 type GarmentFields struct {
 	Name            string   `json:"name"`
@@ -32,7 +36,8 @@ type GarmentFields struct {
 
 type GarmentInput struct {
 	GarmentFields
-	WearCount *int `json:"wear_count"`
+	WearCount *int   `json:"wear_count"`
+	Version   *int64 `json:"version"`
 }
 
 type Garment struct {
@@ -41,6 +46,7 @@ type Garment struct {
 	WearCount  int     `json:"wear_count"`
 	LastWornAt *string `json:"last_worn_at"`
 	Images
+	Version   int64 `json:"version"`
 	CreatedAt int64 `json:"created_at"`
 	UpdatedAt int64 `json:"updated_at"`
 }
@@ -55,7 +61,7 @@ var seasons = [...]string{"spring", "summer", "autumn", "winter"}
 const garmentColumns = `id, name, category_id, season_spring, season_summer, season_autumn, season_winter,
 	purchase_date, purchase_price, status, sold_date, sold_price, wear_count, last_worn_at, brand, size,
 	color, color_hex, material, storage_location, purchase_channel, care_notes, notes, image_path, thumb_path,
-	created_at, updated_at`
+	created_at, updated_at, version`
 
 func scanGarment(row scanner) (Garment, error) {
 	var g Garment
@@ -63,7 +69,7 @@ func scanGarment(row scanner) (Garment, error) {
 	err := row.Scan(&g.ID, &g.Name, &g.CategoryID, &flags[0], &flags[1], &flags[2], &flags[3],
 		&g.PurchaseDate, &g.PurchasePrice, &g.Status, &g.SoldDate, &g.SoldPrice, &g.WearCount,
 		&g.LastWornAt, &g.Brand, &g.Size, &g.Color, &g.ColorHex, &g.Material, &g.StorageLocation,
-		&g.PurchaseChannel, &g.CareNotes, &g.Notes, &g.ImagePath, &g.ThumbPath, &g.CreatedAt, &g.UpdatedAt)
+		&g.PurchaseChannel, &g.CareNotes, &g.Notes, &g.ImagePath, &g.ThumbPath, &g.CreatedAt, &g.UpdatedAt, &g.Version)
 	g.Seasons = make([]string, 0, len(seasons))
 	for i, enabled := range flags {
 		if enabled {
@@ -101,12 +107,44 @@ func (s *Store) CreateGarment(ctx context.Context, input GarmentInput, now int64
 }
 
 func (s *Store) UpdateGarment(ctx context.Context, id int64, input GarmentInput, now int64) (Garment, error) {
-	return scanGarment(s.db.QueryRowContext(ctx, `UPDATE garments SET
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return Garment{}, err
+	}
+	defer tx.Rollback()
+
+	var currentVersion int64
+	err = tx.QueryRowContext(ctx, "SELECT version FROM garments WHERE id = $1 FOR UPDATE", id).Scan(&currentVersion)
+	if err != nil {
+		return Garment{}, recordError(err)
+	}
+	if input.Version != nil && *input.Version != currentVersion {
+		return Garment{}, ErrConflict
+	}
+	if input.WearCount != nil {
+		// Take a fresh snapshot after locking so wears committed while waiting are counted.
+		var loggedCount int64
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM wear_logs WHERE garment_id = $1", id).Scan(&loggedCount); err != nil {
+			return Garment{}, err
+		}
+		if int64(*input.WearCount) < loggedCount {
+			return Garment{}, ErrWearCountBelowLogs
+		}
+	}
+
+	g, err := scanGarment(tx.QueryRowContext(ctx, `UPDATE garments SET
 		name = $1, category_id = $2, season_spring = $3, season_summer = $4, season_autumn = $5, season_winter = $6,
 		purchase_date = $7, purchase_price = $8, status = $9, sold_date = $10, sold_price = $11, wear_count = COALESCE($12, wear_count),
 		brand = $13, size = $14, color = $15, color_hex = $16, material = $17, storage_location = $18, purchase_channel = $19,
-		care_notes = $20, notes = $21, updated_at = $22 WHERE id = $23 RETURNING `+garmentColumns,
+		care_notes = $20, notes = $21, updated_at = $22, version = version + 1 WHERE id = $23 RETURNING `+garmentColumns,
 		append(garmentArgs(input), now, id)...))
+	if errors.Is(err, ErrConflict) {
+		return Garment{}, fmt.Errorf("%w: %w", ErrInvalidCategory, err)
+	}
+	if err != nil {
+		return Garment{}, err
+	}
+	return g, tx.Commit()
 }
 
 func getGarment(ctx context.Context, q querier, id int64) (Garment, error) {
@@ -164,7 +202,7 @@ func (s *Store) SetImages(ctx context.Context, id int64, images Images, now int6
 	if err != nil {
 		return Garment{}, Images{}, recordError(err)
 	}
-	g, err := scanGarment(tx.QueryRowContext(ctx, "UPDATE garments SET image_path = $1, thumb_path = $2, updated_at = $3 WHERE id = $4 RETURNING "+garmentColumns,
+	g, err := scanGarment(tx.QueryRowContext(ctx, "UPDATE garments SET image_path = $1, thumb_path = $2, updated_at = $3, version = version + 1 WHERE id = $4 RETURNING "+garmentColumns,
 		images.ImagePath, images.ThumbPath, now, id))
 	if err != nil {
 		return Garment{}, Images{}, err
@@ -188,7 +226,17 @@ type BatchStatus struct {
 
 func (s *Store) SetBatchStatus(ctx context.Context, input BatchStatus, today string, now int64) (int64, error) {
 	var expectedSales []byte
-	if input.Status != "sold" && input.ExpectedSales != nil {
+	if input.ExpectedSales != nil {
+		targets := make(map[int64]bool, len(input.IDs))
+		for _, id := range input.IDs {
+			targets[id] = true
+		}
+		for _, sale := range input.ExpectedSales {
+			if !targets[sale.ID] {
+				return 0, ErrConflict
+			}
+			delete(targets, sale.ID)
+		}
 		snapshot, err := json.Marshal(input.ExpectedSales)
 		if err != nil {
 			return 0, err
@@ -213,7 +261,7 @@ func (s *Store) SetBatchStatus(ctx context.Context, input BatchStatus, today str
 		return 0, ErrNotFound
 	}
 
-	result, err := tx.ExecContext(ctx, `UPDATE garments SET status = $1, updated_at = $2,
+	result, err := tx.ExecContext(ctx, `UPDATE garments SET status = $1, updated_at = $2, version = version + 1,
 		sold_date = CASE WHEN $1 = 'sold' THEN COALESCE($3, CASE WHEN status = 'sold' THEN sold_date END, $4) END,
 		sold_price = CASE WHEN $1 = 'sold' THEN COALESCE($5, CASE WHEN status = 'sold' THEN sold_price END) END
 		WHERE id = ANY($6::bigint[])

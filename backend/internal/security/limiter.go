@@ -8,6 +8,7 @@ import (
 const (
 	LoginWindow = 5 * time.Minute
 	loginLimit  = 5
+	maxClients  = 10_000
 )
 
 type attempts struct {
@@ -29,18 +30,24 @@ func (l *LoginLimiter) Begin(ip string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	cutoff := now.Add(-LoginWindow)
-	if !now.Before(l.nextSweep) {
+	if !l.nextSweep.IsZero() && !now.Before(l.nextSweep) {
+		l.nextSweep = time.Time{}
 		for key, client := range l.clients {
 			client.prune(cutoff)
 			if len(client.failures) == 0 && client.inFlight == 0 {
 				delete(l.clients, key)
 			}
+			for _, failure := range client.failures {
+				l.scheduleSweep(failure)
+			}
 		}
-		l.nextSweep = now.Add(LoginWindow)
 	}
 
 	client := l.clients[ip]
 	if client == nil {
+		if len(l.clients) >= maxClients {
+			return false
+		}
 		client = &attempts{}
 		l.clients[ip] = client
 	}
@@ -59,9 +66,17 @@ func (l *LoginLimiter) Finish(ip string, failed bool, now time.Time) {
 	client.inFlight--
 	if failed {
 		client.failures = append(client.failures, now)
+		l.scheduleSweep(now)
 	}
 	if client.inFlight == 0 && len(client.failures) == 0 {
 		delete(l.clients, ip)
+	}
+}
+
+func (l *LoginLimiter) scheduleSweep(failure time.Time) {
+	expiry := failure.Add(LoginWindow)
+	if l.nextSweep.IsZero() || expiry.Before(l.nextSweep) {
+		l.nextSweep = expiry
 	}
 }
 

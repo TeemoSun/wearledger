@@ -1,16 +1,20 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const testDatabaseURL = "postgres://test-admin@localhost:5432/wearledger_test?sslmode=disable"
 
 func validEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"PORT", "DATA_DIR", "UPLOADS_DIR", "STATIC_DIR", "TZ", "TRUST_PROXY", "TRUSTED_PROXIES", "COOKIE_SECURE"} {
+	for _, name := range []string{"PORT", "DATA_DIR", "UPLOADS_DIR", "STATIC_DIR", "TZ", "TRUST_PROXY", "TRUSTED_PROXIES", "COOKIE_SECURE",
+		"PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE"} {
 		t.Setenv(name, "")
 	}
 	t.Setenv("AUTH_USERNAME", "test-admin")
@@ -58,7 +62,7 @@ func TestDefaultsAndOverrides(t *testing.T) {
 
 func TestDatabaseURLValidation(t *testing.T) {
 	validEnv(t)
-	const missing = "DATABASE_URL 不能为空"
+	const missing = "请设置 DATABASE_URL 或 PGHOST、PGUSER 和 PGDATABASE"
 	const invalid = "DATABASE_URL 必须是包含主机名的 PostgreSQL URL（postgres:// 或 postgresql://）"
 	for _, tc := range []struct{ name, value, wantError string }{
 		{"empty", "", missing},
@@ -78,6 +82,10 @@ func TestDatabaseURLValidation(t *testing.T) {
 		{"invalid port", "postgres://localhost:abc/db", invalid},
 		{"out of range port", "postgres://localhost:65536/db", invalid},
 		{"invalid escaping", "postgres://test-admin:test%GGpw@localhost/db", invalid},
+		{"NUL in password", "postgres://test-admin:pw%00bad@localhost/db", invalid},
+		{"invalid UTF-8 in password", "postgres://test-admin:pw%FFbad@localhost/db", invalid},
+		{"NUL in query value", "postgres://localhost/db?application_name=%00", invalid},
+		{"invalid UTF-8 in database", "postgres://localhost/db%FF", invalid},
 		{"invalid query escaping", "postgres://localhost/db?application_name=%GG", invalid},
 		{"invalid SSL mode", "postgres://localhost/db?sslmode=invalid", invalid},
 	} {
@@ -94,6 +102,106 @@ func TestDatabaseURLValidation(t *testing.T) {
 				t.Fatalf("valid DATABASE_URL was not loaded: %v", err)
 			}
 		})
+	}
+}
+
+func TestStructuredDatabaseURL(t *testing.T) {
+	validEnv(t)
+	const user, password, database = "test@user", " %test%40@#?:/+ 密码 ", "wear/ledger?#%"
+	t.Setenv("PGHOST", "::1")
+	t.Setenv("PGUSER", user)
+	t.Setenv("PGPASSWORD", password)
+	t.Setenv("PGDATABASE", database)
+	cfg, err := Load()
+	if err != nil || cfg.DatabaseURL != testDatabaseURL {
+		t.Fatalf("DATABASE_URL did not override PG settings: %v", err)
+	}
+
+	t.Setenv("DATABASE_URL", "")
+	for _, tc := range []struct {
+		name, port, sslMode string
+		wantPort            uint16
+	}{
+		{"defaults", "", "", 5432},
+		{"overrides", "55432", "require", 55432},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PGPORT", tc.port)
+			t.Setenv("PGSSLMODE", tc.sslMode)
+			cfg, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := pgconn.ParseConfig(cfg.DatabaseURL)
+			if err != nil {
+				t.Fatal("generated DSN did not parse")
+			}
+			if parsed.User != user || parsed.Password != password || parsed.Database != database ||
+				parsed.Host != "::1" || parsed.Port != tc.wantPort || (parsed.TLSConfig == nil) != (tc.sslMode == "") {
+				t.Fatal("generated DSN changed the connection settings")
+			}
+		})
+	}
+	t.Setenv("PGPASSWORD", "invalid\xff")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "PGPASSWORD") {
+		t.Fatalf("expected invalid password characters to be rejected: %v", err)
+	}
+	t.Setenv("PGPASSWORD", password)
+	t.Setenv("PGPORT", "65536")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "PGPORT") {
+		t.Fatalf("expected PGPORT validation error: %v", err)
+	}
+}
+
+func TestUploadAndStaticDirectoryOverlap(t *testing.T) {
+	validEnv(t)
+	base := t.TempDir()
+	uploads := filepath.Join(base, "uploads")
+	if err := os.Mkdir(uploads, 0700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(base, "alias")
+	if err := os.Symlink(uploads, alias); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("UPLOADS_DIR", uploads)
+	for _, tc := range []struct {
+		name, path string
+		overlap    bool
+	}{
+		{"equal", uploads, true},
+		{"static contains uploads", base, true},
+		{"uploads contains static", filepath.Join(uploads, "web"), true},
+		{"symlink ancestor", filepath.Join(alias, "web"), true},
+		{"similar sibling", filepath.Join(base, "uploads-web"), false},
+		{"disabled", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("STATIC_DIR", tc.path)
+			cfg, err := Load()
+			if tc.overlap {
+				if err == nil || !strings.Contains(err.Error(), "不能重叠") {
+					t.Fatalf("expected an overlap error, got %v", err)
+				}
+			} else if err != nil || cfg.StaticDir != tc.path {
+				t.Fatalf("unexpected static directory %q: %v", cfg.StaticDir, err)
+			}
+		})
+	}
+}
+
+func TestInvalidConfigCharacters(t *testing.T) {
+	validEnv(t)
+	for _, name := range []string{"AUTH_USERNAME", "AUTH_PASSWORD", "JWT_SECRET", "TZ", "UPLOADS_DIR", "STATIC_DIR", "PORT"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "bad\xfftext")
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), name) {
+				t.Fatalf("expected %s validation error, got %v", name, err)
+			}
+		})
+	}
+	if validText("embedded\x00NUL") {
+		t.Fatal("accepted NUL in a config string")
 	}
 }
 

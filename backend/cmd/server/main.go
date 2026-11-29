@@ -65,13 +65,19 @@ func serve() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	store, err := database.Open(ctx, cfg.DatabaseURL)
+	store, err := openDatabase(ctx, cfg.DatabaseURL)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
 	defer store.Close()
 	if err := store.SyncAdmin(ctx, cfg.AuthUsername, cfg.AuthPassword, cfg.JWTSecret, time.Now().Unix()); err != nil {
-		return err
+		if ctx.Err() != nil {
+			return nil
+		}
+		return fmt.Errorf("sync administrator: %s", database.SafeError(err))
 	}
 	storage, err := media.New(cfg.UploadsDir)
 	if err != nil {
@@ -102,7 +108,7 @@ func serve() error {
 		// Restore the default signal behavior while requests drain.
 		stop()
 	}
-	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdown, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	if err := server.Shutdown(shutdown); err != nil {
 		return errors.Join(err, server.Close())
@@ -111,4 +117,31 @@ func serve() error {
 		return err
 	}
 	return nil
+}
+
+func openDatabase(ctx context.Context, dsn string) (*database.Store, error) {
+	startup, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	retry := time.NewTicker(time.Second)
+	defer retry.Stop()
+	for startup.Err() == nil {
+		store, err := database.Open(startup, dsn)
+		if err == nil {
+			return store, nil
+		}
+		if startup.Err() != nil {
+			break
+		}
+		if !errors.Is(err, database.ErrUnavailable) {
+			return nil, err
+		}
+		select {
+		case <-startup.Done():
+		case <-retry.C:
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return nil, fmt.Errorf("PostgreSQL startup timed out after 15 seconds: %w", startup.Err())
 }

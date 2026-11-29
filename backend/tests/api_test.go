@@ -12,6 +12,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -107,8 +108,11 @@ type authBody struct {
 		ID       int64  `json:"id"`
 		Username string `json:"username"`
 	} `json:"user"`
-	CSRF string `json:"csrfToken"`
+	CSRF  string `json:"csrfToken"`
+	Today string `json:"today"`
 }
+
+type rawJSON string
 
 func send(t *testing.T, f *fixture, auth session, method, path string, body any, headers map[string]string) response {
 	t.Helper()
@@ -116,6 +120,8 @@ func send(t *testing.T, f *fixture, auth session, method, path string, body any,
 	contentType := "application/json"
 	switch value := body.(type) {
 	case nil:
+	case rawJSON:
+		reader = strings.NewReader(string(value))
 	case multipartImage:
 		reader, contentType = bytes.NewReader(value.body), value.contentType
 	default:
@@ -509,12 +515,20 @@ func TestGarmentCRUDFilteringBatchAndSale(t *testing.T) {
 		t.Fatalf("previous sale remained on stored garment: %+v", stored)
 	}
 	batch.IDs, batch.Status = []int64{winter.ID}, "sold"
+	batch.ExpectedSales = nil
 	before := time.Now().In(f.loc).Format(database.DateLayout)
 	check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 200)
 	after := time.Now().In(f.loc).Format(database.DateLayout)
 	sold = decode[service.Garment](t, check(t, send(t, f, auth, "GET", idPath, nil, nil), 200))
 	if sold.SoldDate == nil || (*sold.SoldDate != before && *sold.SoldDate != after) {
 		t.Fatalf("batch sale date did not default to today: %v", sold.SoldDate)
+	}
+	batch.ExpectedSales = []database.BatchSaleSnapshot{{ID: winter.ID, SoldDate: sold.SoldDate, SoldPrice: &stalePrice}}
+	check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 409)
+	batch.ExpectedSales[0].SoldPrice = nil
+	check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 200)
+	if updated := decode[service.Garment](t, check(t, send(t, f, auth, "GET", idPath, nil, nil), 200)); updated.Version != sold.Version+1 {
+		t.Fatalf("sold-to-sold batch version = %d, want %d", updated.Version, sold.Version+1)
 	}
 	batch.Status = "active"
 	batch.ExpectedSales = []database.BatchSaleSnapshot{{ID: winter.ID, SoldDate: sold.SoldDate}}
@@ -524,6 +538,115 @@ func TestGarmentCRUDFilteringBatchAndSale(t *testing.T) {
 	}
 	check(t, send(t, f, auth, "DELETE", idPath, nil, nil), 204)
 	check(t, send(t, f, auth, "GET", idPath, nil, nil), 404)
+}
+
+func TestGarmentVersionsAndWearCountInvariant(t *testing.T) {
+	t.Parallel()
+	f := setup(t, false)
+	auth := login(t, f)
+	input := garmentInput(categories(t, f, auth)[0].ID, "版本测试")
+	original := createGarment(t, f, auth, input)
+	if original.Version != 1 {
+		t.Fatalf("initial version = %d, want 1", original.Version)
+	}
+	path := garmentPath(original.ID)
+	input.Version = &original.Version
+	input.Name = "先保存"
+	current := decode[service.Garment](t, check(t, send(t, f, auth, "PUT", path, input, nil), 200))
+	if current.Version != original.Version+1 {
+		t.Fatalf("edited version = %d, want %d", current.Version, original.Version+1)
+	}
+	input.Name = "过期修改"
+	rejected := check(t, send(t, f, auth, "PUT", path, input, nil), 409)
+	if string(rejected.body) != "{\"error\":\"衣物资料已被其他页面修改，请刷新后重试\"}\n" {
+		t.Fatalf("unexpected edit conflict: %s", rejected.body)
+	}
+	type wearResult struct {
+		service.Garment
+		Log database.WearLog `json:"wear_log"`
+	}
+	worn := decode[wearResult](t, check(t, send(t, f, auth, "POST", path+"/wear", nil, nil), 201))
+	if worn.Version != current.Version+1 || worn.Name != current.Name {
+		t.Fatalf("check-in version or name incorrect: %+v", worn.Garment)
+	}
+	zero := 0
+	input.Version, input.WearCount = &worn.Version, &zero
+	rejected = check(t, send(t, f, auth, "PUT", path, input, nil), 400)
+	if string(rejected.body) != "{\"error\":\"穿着次数不能少于已记录的打卡次数\"}\n" {
+		t.Fatalf("unexpected wear count error: %s", rejected.body)
+	}
+	undo := decode[service.Garment](t, check(t, send(t, f, auth, "DELETE", fmt.Sprintf("%s/wear/%d", path, worn.Log.ID), nil, nil), 200))
+	if undo.Version != worn.Version+1 || undo.WearCount != 0 || undo.Name != current.Name {
+		t.Fatalf("undo version or garment state incorrect: %+v", undo)
+	}
+	input.Version = &undo.Version
+	input.CategoryID = 9999
+	check(t, send(t, f, auth, "PUT", path, input, nil), 400)
+}
+
+func TestInputRejectsInvalidCharactersAndBounds(t *testing.T) {
+	t.Parallel()
+	f := setup(t, false)
+	auth := login(t, f)
+	input := garmentInput(categories(t, f, auth)[0].ID, "输入测试")
+	original := createGarment(t, f, auth, input)
+	path := garmentPath(original.ID)
+	input.Notes = "before\x00after"
+	for _, tc := range []struct {
+		name, method, path string
+		body               any
+	}{
+		{"garment field", "PUT", path, input},
+		{"category field", "POST", "/api/categories", map[string]string{"name": "name\x00"}},
+		{"valid UTF-8 before raw NUL", "POST", "/api/categories", rawJSON("{\"name\":\"衣\x00物\"}")},
+		{"raw invalid UTF-8", "POST", "/api/categories", rawJSON("{\"name\":\"bad\xff\"}")},
+		{"unpaired UTF-16 escape", "POST", "/api/categories", rawJSON(`{"name":"\ud800"}`)},
+		{"wear note", "POST", path + "/wear", map[string]string{"note": "note\x00"}},
+		{"login password", "POST", "/api/auth/login", credentials(username, "pass\x00")},
+		{"preference symbol", "PUT", "/api/preferences", database.Preferences{DefaultView: "table", CurrencySymbol: "\x00", IdleWarnDays: 90}},
+		{"batch sale snapshot", "PATCH", "/api/garments/batch-status", rawJSON(`{"expected_sales":[{"sold_date":"\u0000"}]}`)},
+		{"search NUL", "GET", "/api/garments?q=%00", nil},
+		{"search invalid UTF-8", "GET", "/api/garments?q=%ff", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := check(t, send(t, f, auth, tc.method, tc.path, tc.body, nil), 400)
+			if string(res.body) != "{\"error\":\"输入包含无效字符\"}\n" {
+				t.Fatalf("unexpected error: %s", res.body)
+			}
+		})
+	}
+	res := check(t, send(t, f, auth, "POST", "/api/categories", rawJSON(`{"name":"literal \\u0000 \ud83d\udc55 �"}`), nil), 201)
+	if category := decode[database.Category](t, res); category.Name != "literal \\u0000 👕 �" {
+		t.Fatalf("valid Unicode or literal escape changed: %q", category.Name)
+	}
+
+	input.Notes = ""
+	input.PurchasePrice = 1e9 + 1
+	check(t, send(t, f, auth, "POST", "/api/garments", input, nil), 400)
+	input.PurchasePrice = 1e9
+	sale, count := 1e9+1, 1_000_001
+	input.Status, input.SoldPrice = "sold", &sale
+	check(t, send(t, f, auth, "POST", "/api/garments", input, nil), 400)
+	sale = 1e9
+	input.WearCount = &count
+	check(t, send(t, f, auth, "POST", "/api/garments", input, nil), 400)
+	count = 1_000_000
+	atLimit := createGarment(t, f, auth, input)
+	if atLimit.WearCount != count || atLimit.PurchasePrice != 1e9 || atLimit.SoldPrice == nil || *atLimit.SoldPrice != 1e9 {
+		t.Fatalf("inclusive garment limits rejected: %+v", atLimit)
+	}
+	check(t, send(t, f, auth, "POST", garmentPath(atLimit.ID)+"/wear", nil, nil), 400)
+	prefs := database.Preferences{DefaultView: "table", CurrencySymbol: "¥", IdleWarnDays: 36501}
+	check(t, send(t, f, auth, "PUT", "/api/preferences", prefs, nil), 400)
+	prefs.IdleWarnDays--
+	check(t, send(t, f, auth, "PUT", "/api/preferences", prefs, nil), 200)
+	check(t, send(t, f, auth, "GET", "/api/garments?page_size=201", nil, nil), 400)
+	if page := garments(t, f, auth, "?page_size=200"); page.PageSize != 200 {
+		t.Fatalf("expected page size 200, got %d", page.PageSize)
+	}
+	if page := garments(t, f, auth, "?page_size=0"); page.PageSize != 0 || len(page.Items) != page.Total {
+		t.Fatalf("zero page size did not return all garments: %+v", page)
+	}
 }
 
 func TestWearAddListUndoAndCascade(t *testing.T) {
@@ -628,8 +751,9 @@ func TestImageValidationAuthorizationAndCleanup(t *testing.T) {
 	}
 	first := decode[service.Garment](t, check(t, send(t, f, auth, "POST", url, file, nil), 200))
 	if !strings.HasSuffix(first.ImagePath, ".png") || first.ImageURL != "/api/uploads/"+first.ImagePath ||
-		!strings.HasSuffix(first.ThumbPath, "_thumb.jpg") || first.ThumbURL != "/api/uploads/"+first.ThumbPath {
-		t.Fatalf("invalid image paths: %+v", first.Images)
+		!strings.HasSuffix(first.ThumbPath, "_thumb.jpg") || first.ThumbURL != "/api/uploads/"+first.ThumbPath ||
+		first.Version != g.Version+1 {
+		t.Fatalf("invalid image paths or version: %+v", first)
 	}
 	check(t, send(t, f, session{}, "GET", first.ImageURL, nil, nil), 401)
 	served := check(t, send(t, f, auth, "GET", first.ImageURL, nil, nil), 200)
@@ -652,8 +776,9 @@ func TestImageValidationAuthorizationAndCleanup(t *testing.T) {
 		check(t, send(t, f, auth, "GET", path, nil, nil), 404)
 	}
 	deleted := decode[service.Garment](t, check(t, send(t, f, auth, "DELETE", url, nil, nil), 200))
-	if deleted.ImagePath != "" || deleted.ThumbPath != "" || deleted.ImageURL != "" || deleted.ThumbURL != "" {
-		t.Fatal("image paths still on garment after removal")
+	if deleted.ImagePath != "" || deleted.ThumbPath != "" || deleted.ImageURL != "" || deleted.ThumbURL != "" ||
+		deleted.Version != second.Version+1 {
+		t.Fatalf("invalid image state after removal: %+v", deleted)
 	}
 	for _, path := range []string{second.ImageURL, second.ThumbURL} {
 		check(t, send(t, f, auth, "GET", path, nil, nil), 404)
@@ -665,6 +790,96 @@ func TestImageValidationAuthorizationAndCleanup(t *testing.T) {
 	}
 	if files, err := os.ReadDir(f.cfg.UploadsDir); err != nil || len(files) != 0 {
 		t.Fatalf("image cleanup left files: %d, %v", len(files), err)
+	}
+}
+
+func TestUploadSlotsAcquiredBeforeMultipartParsing(t *testing.T) {
+	t.Parallel()
+	f := setup(t, false)
+	auth := login(t, f)
+	g := createGarment(t, f, auth, garmentInput(categories(t, f, auth)[0].ID, "上传测试"))
+	path := garmentPath(g.ID) + "/image"
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for range 2 {
+		body, writer := io.Pipe()
+		defer writer.Close()
+		reading := make(chan struct{})
+		trace := &httptrace.ClientTrace{Got100Continue: func() { close(reading) }}
+		req, err := http.NewRequestWithContext(httptrace.WithClientTrace(ctx, trace), "POST", f.URL+path, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Expect", "100-continue")
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=test")
+		req.Header.Set("X-CSRF-Token", auth.CSRF)
+		req.AddCookie(auth.Access)
+		finished := make(chan error, 1)
+		go func() {
+			res, err := f.Client().Do(req)
+			if err == nil {
+				res.Body.Close()
+			}
+			finished <- err
+		}()
+		select {
+		case <-reading:
+			// The handler has attempted to read the body, which remains blocked.
+		case err := <-finished:
+			t.Fatalf("upload completed before the handler started reading: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	res := check(t, send(t, f, auth, "POST", path, rawJSON("invalid multipart"), nil), 503)
+	if res.header.Get("Retry-After") != "1" {
+		t.Fatalf("unexpected upload retry header: %q", res.header.Get("Retry-After"))
+	}
+}
+
+func TestServerTodayInAuthAndPreferences(t *testing.T) {
+	t.Parallel()
+	f := setup(t, false)
+	checkToday := func(today, before string) {
+		t.Helper()
+		after := time.Now().In(f.loc).Format(database.DateLayout)
+		if today != before && today != after {
+			t.Fatalf("today = %q, want %s or %s in %s", today, before, after, f.loc)
+		}
+	}
+	before := time.Now().In(f.loc).Format(database.DateLayout)
+	res := check(t, send(t, f, session{}, "POST", "/api/auth/login", credentials(username, password), nil), 200)
+	checkToday(decode[authBody](t, res).Today, before)
+	auth := authSession(t, res, username, false)
+	for _, route := range []struct{ method, path string }{
+		{"GET", "/api/auth/me"}, {"POST", "/api/auth/refresh"},
+	} {
+		before := time.Now().In(f.loc).Format(database.DateLayout)
+		res := check(t, send(t, f, auth, route.method, route.path, nil, nil), 200)
+		checkToday(decode[authBody](t, res).Today, before)
+		if route.method == "POST" {
+			auth = authSession(t, res, username, false)
+		}
+	}
+
+	prefs := database.Preferences{DefaultView: "table", CurrencySymbol: "¥", IdleWarnDays: 45}
+	for _, method := range []string{"GET", "PUT"} {
+		var body any
+		if method == "PUT" {
+			body = prefs
+		}
+		before := time.Now().In(f.loc).Format(database.DateLayout)
+		res := check(t, send(t, f, auth, method, "/api/preferences", body, nil), 200)
+		got := decode[struct {
+			database.Preferences
+			Today    string `json:"today"`
+			TimeZone string `json:"time_zone"`
+		}](t, res)
+		checkToday(got.Today, before)
+		if got.TimeZone != f.loc.String() || method == "PUT" &&
+			(got.DefaultView != prefs.DefaultView || got.CurrencySymbol != prefs.CurrencySymbol || got.IdleWarnDays != prefs.IdleWarnDays) {
+			t.Fatalf("unexpected preferences: %+v", got)
+		}
 	}
 }
 

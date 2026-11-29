@@ -192,7 +192,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                       <time dateTime={log.worn_date} className="text-sm font-semibold">{date(log.worn_date)}</time>
                       {log.note && <p className="mt-1 text-sm leading-5 whitespace-pre-wrap text-dim wrap-anywhere">{log.note}</p>}
                     </div>
-                    <Button size="small" variant="ghost" disabled={disabled} onClick={() => setConfirmation({ type: 'wear', log })}>
+                    <Button size="small" variant="ghost" disabled={disabled} aria-label={`撤回 ${date(log.worn_date)} 的穿着记录`} onClick={() => setConfirmation({ type: 'wear', log })}>
                       <Undo2 size={15} aria-hidden="true" />撤回
                     </Button>
                   </li>)}

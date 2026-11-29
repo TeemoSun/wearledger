@@ -6,15 +6,18 @@ import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { statuses, statusLabels } from '@/lib/catalog'
 import { date, money, number } from '@/lib/format'
+import type { DraftState } from '@/lib/useUnsavedChanges'
 import { toast } from '@/stores/useToastStore'
 import type { BatchStatusInput, BatchStatusResponse, Garment, GarmentStatus } from '@/types/api'
 
-export function BatchStatusDialog({ selected, currency, onClose, onSaved, onConflict }: { selected: Garment[]; currency: string; onClose: () => void; onSaved: () => void; onConflict: () => void }) {
+export function BatchStatusDialog({ selected, currency, draft, onClose, onSaved, onConflict }: {
+  selected: Garment[]; currency: string; draft: DraftState; onClose: () => void; onSaved: () => void; onConflict: () => void
+}) {
   const id = useId()
   const [status, setStatus] = useState<GarmentStatus | ''>('')
   const [confirmed, setConfirmed] = useState(false)
   const [conflict, setConflict] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const { busy } = draft
   const [error, setError] = useState('')
 
   const sold = selected.filter((item) => item.status === 'sold')
@@ -23,15 +26,17 @@ export function BatchStatusDialog({ selected, currency, onClose, onSaved, onConf
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!status || !canSubmit) return
+    if (!status || !canSubmit || draft.current.current.busy) return
     const values = new FormData(event.currentTarget)
     const soldDate = String(values.get('sold_date') ?? '')
     const soldPrice = String(values.get('sold_price') ?? '')
     const body: BatchStatusInput = {
       ids: selected.map((item) => item.id), status,
-      expected_sales: status === 'sold' ? undefined : sold.map(({ id, sold_date, sold_price }) => ({ id, sold_date, sold_price })), sold_date: soldDate || null, sold_price: soldPrice ? Number(soldPrice) : null,
+      expected_sales: sold.map(({ id, sold_date, sold_price }) => ({ id, sold_date, sold_price })),
+      sold_date: soldDate || null,
+      sold_price: soldPrice ? Number(soldPrice) : null,
     }
-    setBusy(true)
+    draft.update({ busy: true })
     setError('')
     try {
       const { updated } = await api<BatchStatusResponse>('/garments/batch-status', json('PATCH', body))
@@ -47,7 +52,7 @@ export function BatchStatusDialog({ selected, currency, onClose, onSaved, onConf
         setError(errorMessage(error))
       }
     } finally {
-      setBusy(false)
+      draft.update({ busy: false })
     }
   }
 

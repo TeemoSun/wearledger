@@ -86,11 +86,13 @@ export default function WardrobePage() {
   const [editor, setEditor] = useState<{ garment?: Garment }>()
   const formDraft = useDraftState()
   const detailDraft = useDraftState()
+  const batchDraft = useDraftState()
+  const busy = formDraft.busy || detailDraft.busy || batchDraft.busy
   const protection = useDraftProtection(({ currentLocation, nextLocation }) => {
-    const active = [formDraft.current.current, detailDraft.current.current].some((draft) => draft.dirty || draft.busy)
+    const active = [formDraft, detailDraft, batchDraft].some(({ current }) => current.current.dirty || current.current.busy)
     return active && (currentLocation.pathname !== nextLocation.pathname
       || detailId !== positiveId(new URLSearchParams(nextLocation.search).get('garment')))
-  }, formDraft.dirty || formDraft.busy || detailDraft.dirty || detailDraft.busy, formDraft.busy || detailDraft.busy, () => {
+  }, busy || formDraft.dirty || detailDraft.dirty, busy, () => {
     formDraft.clear()
     detailDraft.clear()
     setEditor(undefined)
@@ -160,7 +162,7 @@ export default function WardrobePage() {
   }
 
   async function wear(garment: Garment) {
-    if (pendingRef.current.has(garment.id)) return
+    if (stale || pendingRef.current.has(garment.id)) return
     pendingRef.current.add(garment.id)
     setPending(new Set(pendingRef.current))
     try {
@@ -258,7 +260,7 @@ export default function WardrobePage() {
       {wardrobe.error && <Card className="mb-4"><ErrorState message={wardrobe.error} retry={wardrobe.reload} /></Card>}
       {wardrobe.data && (items.length ? <GarmentCollection items={items} categories={categoryMap} view={view}
         currency={currency} detailHref={detailHref} wear={(item) => void wear(item)}
-        pending={pending} preloadDetail={loadGarmentDetailDialog}
+        pending={pending} wearDisabled={stale} preloadDetail={loadGarmentDetailDialog}
         selection={selected && {
           selected, disabled: stale,
           toggle: (item) => toggleSelection([item], selected.has(item.id)),
@@ -297,7 +299,7 @@ export default function WardrobePage() {
           }} />}
       </Suspense>
       <Suspense fallback={null}>
-        {batch && <BatchStatusDialog selected={batch} currency={currency} onClose={() => setBatch(undefined)}
+        {batch && <BatchStatusDialog selected={batch} currency={currency} draft={batchDraft} onClose={() => setBatch(undefined)}
           onConflict={() => { setSelection(undefined); wardrobe.reload() }}
           onSaved={() => {
             setBatch(undefined)

@@ -12,7 +12,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---- Stage 2: Go 后端纯静态编译（零 CGO） ----
-FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS backend-builder
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS backend-builder
 ARG TARGETOS
 ARG TARGETARCH
 ARG GOPROXY=https://proxy.golang.org,direct
@@ -28,10 +28,11 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go build -buildvcs=false -trimpath -ldflags='-s -w' -o /build/wearledger ./cmd/server
 
-# ---- Stage 3: 极简运行时（非 root） ----
-FROM alpine:3.20 AS runtime
+# ---- Stage 3: 极简运行时（支持默认降权与直接非 root 启动） ----
+FROM alpine:3.21 AS runtime
 ENV PORT=8080 \
     DATA_DIR=/data \
+    UPLOADS_DIR=/data/uploads \
     STATIC_DIR=/app/static \
     TZ=Asia/Shanghai
 
@@ -48,10 +49,10 @@ COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 8080
-VOLUME ["/data"]
+VOLUME ["/data/uploads"]
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["su-exec", "appuser", "/app/wearledger", "-healthcheck"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["/app/wearledger", "-healthcheck"]
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["/app/wearledger"]

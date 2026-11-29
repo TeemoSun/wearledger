@@ -150,23 +150,29 @@ export default function CategoriesPage() {
               <p className="text-xs text-dim wrap-anywhere sm:text-sm">{number(count)} 件 <span className="mx-1" aria-hidden="true">·</span> {money(spend, currency)}</p>
             </div>
             <ul className="px-3 sm:px-5">
-              {items.map((category) => <li key={category.id} className="data-row flex min-w-0 items-center gap-1 py-1.5 sm:gap-3">
-                <Link to={`/wardrobe?category_id=${category.id}`}
-                  className="grid min-h-11 min-w-0 flex-1 content-center gap-x-4 rounded-md px-1 py-1 text-sm hover:text-accent sm:grid-cols-[minmax(0,1fr)_5rem_minmax(5rem,9rem)] sm:items-baseline">
-                  <span className="min-w-0 font-semibold wrap-anywhere">{category.name}</span>
-                  <span className="hidden text-right text-dim sm:block">{number(category.count)} 件</span>
-                  <span className="hidden text-right text-dim wrap-anywhere sm:block">{money(category.total_price, currency)}</span>
-                  <span className="text-xs text-dim wrap-anywhere sm:hidden">{number(category.count)} 件　{money(category.total_price, currency)}</span>
-                </Link>
-                <Button variant="ghost" size="small" onClick={() => setEditor({ category })} aria-label={`编辑 ${category.name}`}>编辑</Button>
-                <Tooltip label={category.count ? '请先迁移关联衣物' : '删除品类'}>
-                  <Button variant="ghost" size="icon" aria-disabled={category.count > 0} className="text-danger aria-disabled:text-dim aria-disabled:opacity-55"
-                    onClick={() => { if (!category.count) setRemoval(category) }}
-                    aria-label={`删除 ${category.name}${category.count ? '，请先迁移关联衣物' : ''}`}>
-                    <Trash2 size={16} aria-hidden="true" />
-                  </Button>
-                </Tooltip>
-              </li>)}
+              {items.map((category) => {
+                const CategoryIcon = categoryIcons[category.icon as keyof typeof categoryIcons]?.icon ?? groupIcons[group]
+                return <li key={category.id} className="data-row flex min-w-0 items-center gap-1 py-1.5 sm:gap-3">
+                  <Link to={`/wardrobe?category_id=${category.id}`}
+                    className="grid min-h-11 min-w-0 flex-1 content-center gap-x-4 rounded-md px-1 py-1 text-sm hover:text-accent sm:grid-cols-[minmax(0,1fr)_5rem_minmax(5rem,9rem)] sm:items-baseline">
+                    <span className="flex min-w-0 items-start gap-2 font-semibold">
+                      <CategoryIcon size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+                      <span className="min-w-0 wrap-anywhere">{category.name}</span>
+                    </span>
+                    <span className="hidden text-right text-dim sm:block">{number(category.count)} 件</span>
+                    <span className="hidden text-right text-dim wrap-anywhere sm:block">{money(category.total_price, currency)}</span>
+                    <span className="text-xs text-dim wrap-anywhere sm:hidden">{number(category.count)} 件　{money(category.total_price, currency)}</span>
+                  </Link>
+                  <Button variant="ghost" size="small" onClick={() => setEditor({ category })} aria-label={`编辑 ${category.name}`}>编辑</Button>
+                  <Tooltip label={category.count ? '请先迁移关联衣物' : '删除品类'}>
+                    <Button variant="ghost" size="icon" aria-disabled={category.count > 0} className="text-danger aria-disabled:text-dim aria-disabled:opacity-55"
+                      onClick={() => { if (!category.count) setRemoval(category) }}
+                      aria-label={`删除 ${category.name}${category.count ? '，请先迁移关联衣物' : ''}`}>
+                      <Trash2 size={16} aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                </li>
+              })}
             </ul>
           </section>
         })}

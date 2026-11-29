@@ -1,6 +1,6 @@
 import { Check, ChevronDown, Save } from 'lucide-react'
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { errorMessage } from '@/api/client'
+import { ApiError, errorMessage } from '@/api/client'
 import { saveGarment, uploadGarmentImage } from '@/api/garments'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/Textarea'
 import { seasons, seasonInfo, statuses, statusLabels } from '@/lib/catalog'
 import { HEX_COLOR, today } from '@/lib/format'
 import type { DraftState } from '@/lib/useUnsavedChanges'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { usePrefsStore } from '@/stores/usePrefsStore'
 import { toast } from '@/stores/useToastStore'
 import type { Category, Garment, GarmentInput, GarmentStatus, Season } from '@/types/api'
@@ -52,7 +53,11 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const [fieldDirty, setFieldDirty] = useState(false)
   const { busy } = draft
   const timeZone = usePrefsStore((state) => state.preferences?.time_zone ?? 'Asia/Shanghai')
-  const [purchaseDate] = useState(() => garment?.purchase_date ?? today(timeZone))
+  const preferencesToday = usePrefsStore((state) => state.preferences?.today)
+  const authToday = useAuthStore((state) => state.today)
+  const serverToday = preferencesToday || authToday
+  const [editedPurchaseDate, setEditedPurchaseDate] = useState<string>()
+  const purchaseDate = editedPurchaseDate ?? saved?.purchase_date ?? garment?.purchase_date ?? (serverToday || today(timeZone))
   const extendedKeys = ['color', 'color_hex', 'care_notes', 'notes', ...attributes.map(({ key }) => key)] as const
   const [expanded, setExpanded] = useState(() => extendedKeys.some((key) => garment?.[key]?.trim()))
   const [error, setError] = useState('')
@@ -128,6 +133,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
       purchase_channel: text('purchase_channel'), care_notes: text('care_notes'), notes: text('notes'),
       // Omit an untouched count so an independent wear entry is preserved.
       wear_count: rawCount === countBaseline.current ? undefined : rawCount,
+      version: (saved ?? garment)?.version,
     }
     setInvalid(undefined)
     draft.update({ busy: true })
@@ -152,6 +158,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
       onSaved(result)
     } catch (error) {
       setError(uploading ? `衣物资料已保存，图片上传失败。\n${errorMessage(error)}` : errorMessage(error))
+      if (!uploading && error instanceof ApiError && error.status === 409) onChanged(true)
     } finally {
       draft.update({ busy: false })
     }
@@ -197,7 +204,8 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
               </div>
               <div>
                 <label className="form-label" htmlFor={id + '-purchase_date'}>购入日期 <span aria-hidden="true" className="text-danger">*</span></label>
-                <Input id={id + '-purchase_date'} name="purchase_date" type="date" defaultValue={purchaseDate} className="max-sm:px-2" min="0001-01-01" max="9999-12-31" required {...controlError('purchase_date')}
+                <Input id={id + '-purchase_date'} name="purchase_date" type="date" value={purchaseDate} onChange={(event) => setEditedPurchaseDate(event.target.value)}
+                  className="max-sm:px-2" min="0001-01-01" max="9999-12-31" required {...controlError('purchase_date')}
                   aria-describedby={invalid?.field === 'purchase_date' ? errorId : id + '-purchase-help'} />
                 {fieldError('purchase_date')}
                 <p id={id + '-purchase-help'} className="mt-1 text-xs text-dim">可用日历选择年、月、日。</p>

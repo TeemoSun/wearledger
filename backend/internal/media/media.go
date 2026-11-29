@@ -23,7 +23,8 @@ import (
 
 const (
 	MaxBytes     = 10 * 1024 * 1024
-	maxDimension = 12000
+	maxDimension = 8000
+	maxPixels    = 25_000_000
 	thumbnailMax = 640
 )
 
@@ -78,7 +79,7 @@ func (s *Storage) Save(reader io.Reader) (original, thumb string, err error) {
 	if err != nil || name != format.name || cfg.Width < 1 || cfg.Height < 1 {
 		return "", "", ErrFormat
 	}
-	if cfg.Width > maxDimension || cfg.Height > maxDimension {
+	if exceedsImageBudget(cfg.Width, cfg.Height) {
 		return "", "", ErrDimensions
 	}
 	if name == "webp" {
@@ -99,6 +100,13 @@ func (s *Storage) Save(reader io.Reader) (original, thumb string, err error) {
 		}
 	} else if bounds.Dx() != cfg.Width || bounds.Dy() != cfg.Height {
 		return "", "", ErrFormat
+	}
+	if name == "jpeg" {
+		if orientation := jpegOrientation(data); orientation != 1 {
+			if source, ok := img.(image.RGBA64Image); ok {
+				img = orientedJPEG{source, orientation}
+			}
+		}
 	}
 
 	var random [16]byte
@@ -123,6 +131,10 @@ func (s *Storage) Save(reader io.Reader) (original, thumb string, err error) {
 	return original, thumb, nil
 }
 
+func exceedsImageBudget(width, height int) bool {
+	return width > maxDimension || height > maxDimension || int64(width)*int64(height) > maxPixels
+}
+
 func thumbnail(img image.Image) image.Image {
 	width, height := img.Bounds().Dx(), img.Bounds().Dy()
 	if longest := max(width, height); longest > thumbnailMax {
@@ -135,15 +147,39 @@ func thumbnail(img image.Image) image.Image {
 	return dst
 }
 
-func (s *Storage) write(name string, write func(io.Writer) error) error {
-	path := filepath.Join(s.dir, name)
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+func (s *Storage) write(name string, write func(io.Writer) error) (err error) {
+	file, err := os.CreateTemp(s.dir, ".upload-*")
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(write(file), file.Close()); err != nil {
-		return errors.Join(err, os.Remove(path))
+	temp := file.Name()
+	closed, renamed := false, false
+	defer func() {
+		if !closed {
+			err = errors.Join(err, file.Close())
+		}
+		if !renamed {
+			err = errors.Join(err, os.Remove(temp))
+		}
+	}()
+	if err := write(file); err != nil {
+		return err
 	}
+	if err := file.Sync(); err != nil {
+		return err
+	}
+	err = file.Close()
+	closed = true
+	if err != nil {
+		return err
+	}
+	if err := os.Chmod(temp, 0600); err != nil {
+		return err
+	}
+	if err := os.Rename(temp, filepath.Join(s.dir, name)); err != nil {
+		return err
+	}
+	renamed = true
 	return nil
 }
 

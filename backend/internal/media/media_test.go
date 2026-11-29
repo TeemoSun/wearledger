@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -90,8 +91,12 @@ func TestRejectsInvalidImagesAndPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	oversized := bytes.Clone(valid.Bytes())
-	binary.BigEndian.PutUint32(oversized[16:20], 12001)
+	binary.BigEndian.PutUint32(oversized[16:20], maxDimension+1)
 	binary.BigEndian.PutUint32(oversized[29:33], crc32.ChecksumIEEE(oversized[12:29]))
+	tooManyPixels := bytes.Clone(valid.Bytes())
+	binary.BigEndian.PutUint32(tooManyPixels[16:20], 5001)
+	binary.BigEndian.PutUint32(tooManyPixels[20:24], 5000)
+	binary.BigEndian.PutUint32(tooManyPixels[29:33], crc32.ChecksumIEEE(tooManyPixels[12:29]))
 	for _, tc := range []struct {
 		data []byte
 		want error
@@ -99,6 +104,7 @@ func TestRejectsInvalidImagesAndPaths(t *testing.T) {
 		{[]byte("<svg xmlns='http://www.w3.org/2000/svg'/>"), ErrFormat},
 		{valid.Bytes()[:33], ErrFormat},
 		{oversized, ErrDimensions},
+		{tooManyPixels, ErrDimensions},
 		{make([]byte, MaxBytes+1), ErrTooLarge},
 	} {
 		if _, _, err := store.Save(bytes.NewReader(tc.data)); !errors.Is(err, tc.want) {
@@ -127,6 +133,149 @@ func TestRejectsInvalidImagesAndPaths(t *testing.T) {
 	}
 	if _, err := os.Stat(outside); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestJPEGEXIFThumbnailOrientation(t *testing.T) {
+	const width, height = 800, 400
+	img := image.NewGray(image.Rect(0, 0, width, height))
+	shades := [4]uint8{30, 80, 150, 230}
+	for y := range height {
+		for x := range width {
+			img.SetGray(x, y, color.Gray{Y: shades[(y/(height/2))*2+x/(width/2)]})
+		}
+	}
+	var encoded bytes.Buffer
+	if err := jpeg.Encode(&encoded, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		orientation uint16
+		quadrants   [4]int
+	}{
+		{1, [4]int{0, 1, 2, 3}},
+		{2, [4]int{1, 0, 3, 2}},
+		{3, [4]int{3, 2, 1, 0}},
+		{4, [4]int{2, 3, 0, 1}},
+		{5, [4]int{0, 2, 1, 3}},
+		{6, [4]int{2, 0, 3, 1}},
+		{7, [4]int{3, 1, 2, 0}},
+		{8, [4]int{1, 3, 0, 2}},
+	} {
+		t.Run(strconv.Itoa(int(tc.orientation)), func(t *testing.T) {
+			var order binary.ByteOrder = binary.LittleEndian
+			if tc.orientation%2 == 0 {
+				order = binary.BigEndian
+			}
+			data := jpegWithOrientation(encoded.Bytes(), tc.orientation, order)
+			store, err := New(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			original, thumb, err := store.Save(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(store.dir, original))
+			if err != nil || !bytes.Equal(raw, data) {
+				t.Fatalf("original JPEG changed: %v", err)
+			}
+			file, _, err := store.Open(thumb)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			thumbnail, err := jpeg.Decode(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w, h := 640, 320
+			if tc.orientation >= 5 {
+				w, h = h, w
+			}
+			if thumbnail.Bounds() != image.Rect(0, 0, w, h) {
+				t.Fatalf("thumbnail bounds = %v, want %dx%d", thumbnail.Bounds(), w, h)
+			}
+			for i, quadrant := range tc.quadrants {
+				x, y := w*(1+2*(i%2))/4, h*(1+2*(i/2))/4
+				got := int(color.GrayModel.Convert(thumbnail.At(x, y)).(color.Gray).Y)
+				want := int(shades[quadrant])
+				if got < want-4 || got > want+4 {
+					t.Errorf("quadrant %d brightness = %d, want %d", i, got, want)
+				}
+			}
+		})
+	}
+}
+
+func jpegWithOrientation(data []byte, orientation uint16, order binary.ByteOrder) []byte {
+	exif := make([]byte, 6+8+2+12+4)
+	copy(exif, "Exif\x00\x00")
+	tiff := exif[6:]
+	order.PutUint16(tiff[0:2], 0x4949)
+	if order == binary.BigEndian {
+		order.PutUint16(tiff[0:2], 0x4d4d)
+	}
+	order.PutUint16(tiff[2:4], 42)
+	order.PutUint32(tiff[4:8], 8)
+	order.PutUint16(tiff[8:10], 1)
+	order.PutUint16(tiff[10:12], 0x0112)
+	order.PutUint16(tiff[12:14], 3)
+	order.PutUint32(tiff[14:18], 1)
+	order.PutUint16(tiff[18:20], orientation)
+	out := append(bytes.Clone(data[:2]), 0xff, 0xe1)
+	out = binary.BigEndian.AppendUint16(out, uint16(len(exif)+2))
+	out = append(out, exif...)
+	return append(out, data[2:]...)
+}
+
+func TestStorageWriteIsAtomic(t *testing.T) {
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = "image.jpg"
+	path := filepath.Join(store.dir, name)
+	writeFailure := errors.New("write failed")
+	err = store.write(name, func(w io.Writer) error {
+		if _, err := io.WriteString(w, "partial"); err != nil {
+			return err
+		}
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("final image visible before commit: %v", err)
+		}
+		return writeFailure
+	})
+	if !errors.Is(err, writeFailure) {
+		t.Fatalf("write returned %v, want write failure", err)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.write(name, func(w io.Writer) error {
+		_, err := io.WriteString(w, "complete")
+		return err
+	}); err == nil {
+		t.Fatal("renamed image over a directory")
+	}
+	if entries, err := os.ReadDir(store.dir); err != nil || len(entries) != 1 || entries[0].Name() != name {
+		t.Fatalf("failed writes left temporary files: %v, %v", entries, err)
+	}
+	fileName := "saved.jpg"
+	if err := store.write(fileName, func(w io.Writer) error {
+		_, err := io.WriteString(w, "complete")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	file, info, err := store.Open(fileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil || string(data) != "complete" || info.Mode().Perm() != 0600 {
+		t.Fatalf("saved file contents or permissions incorrect: %q, %v, %v", data, info.Mode(), err)
 	}
 }
 

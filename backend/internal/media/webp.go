@@ -40,7 +40,7 @@ func checkWebPFrame(data []byte, canvas image.Config) error {
 		default:
 			continue
 		}
-		if width > maxDimension || height > maxDimension {
+		if exceedsImageBudget(width, height) {
 			return ErrDimensions
 		}
 		if width != canvas.Width || height != canvas.Height {

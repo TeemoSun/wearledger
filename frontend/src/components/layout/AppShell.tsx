@@ -13,9 +13,9 @@ const navigation = [
   { path: '/settings', name: '设置', icon: Settings },
 ]
 
-export function Brand() {
+export function Brand({ className }: { className?: string }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-2.5">
+    <span className={cn('inline-flex min-w-0 items-center gap-2.5', className)}>
       <img src="/favicon.svg" width={36} height={36} alt="" className="size-9 shrink-0" />
       <span translate="no" className="text-[1.05rem] font-bold tracking-[-0.025em]">WearLedger</span>
     </span>
@@ -66,8 +66,8 @@ export function AppShell() {
         <div className="mt-auto border-t border-line p-4"><ThemeToggle /></div>
       </aside>
       <header className="border-b border-line bg-rail pt-[env(safe-area-inset-top)] lg:hidden">
-        <div className="mx-auto flex max-w-360 items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
-          <Brand /><ThemeToggle />
+        <div className="mx-auto flex max-w-360 items-center justify-between gap-2 px-2.5 py-2.5 min-[360px]:px-4 sm:px-6">
+          <Brand className="max-[359px]:gap-1.5 max-[359px]:[&>img]:size-8" /><ThemeToggle />
         </div>
       </header>
       <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-360 px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-8 lg:px-8 lg:pb-10 xl:px-10">

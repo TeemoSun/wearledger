@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBlocker, type BlockerFunction } from 'react-router-dom'
+import { useAuthStore } from '@/stores/useAuthStore'
 
 export function useUnsavedChanges(dirty: boolean) {
   useEffect(() => {
@@ -32,13 +33,14 @@ export function useDraftState() {
 export type DraftState = ReturnType<typeof useDraftState>
 
 export function useDraftProtection(shouldBlock: BlockerFunction, active: boolean, busy: boolean, discardRoute: () => void) {
-  const blocker = useBlocker(shouldBlock)
+  const blocker = useBlocker((transition) => !!useAuthStore.getState().user && shouldBlock(transition))
+  const reauthRequired = useAuthStore((state) => state.reauthRequired)
   const [discardLocal, setDiscardLocal] = useState<(() => void)>()
   useUnsavedChanges(active)
 
   useEffect(() => {
-    if (blocker.state === 'blocked' && !active) blocker.reset()
-  }, [active, blocker])
+    if (blocker.state === 'blocked' && (!active || reauthRequired)) blocker.reset()
+  }, [active, blocker, reauthRequired])
 
   function requestClose(draft: DraftState, close: () => void) {
     if (draft.current.current.busy) return
@@ -49,7 +51,7 @@ export function useDraftProtection(shouldBlock: BlockerFunction, active: boolean
   const routeBlocked = blocker.state === 'blocked' && active
   return {
     requestClose,
-    confirmation: !busy && (routeBlocked || discardLocal) ? {
+    confirmation: !reauthRequired && !busy && (routeBlocked || discardLocal) ? {
       title: '放弃未保存的修改？',
       description: '放弃后，尚未保存的内容将丢失。',
       cancel: '继续编辑',

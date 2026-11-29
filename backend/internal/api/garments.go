@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +21,23 @@ type garmentPage struct {
 }
 
 func garmentFilter(w http.ResponseWriter, r *http.Request) (database.GarmentFilter, int, bool) {
-	q := r.URL.Query()
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		problem(w, http.StatusBadRequest, "查询参数无效")
+		return database.GarmentFilter{}, 0, false
+	}
+	for key, values := range q {
+		if !validText(key) {
+			problem(w, http.StatusBadRequest, invalidCharacters)
+			return database.GarmentFilter{}, 0, false
+		}
+		for _, value := range values {
+			if !validText(value) {
+				problem(w, http.StatusBadRequest, invalidCharacters)
+				return database.GarmentFilter{}, 0, false
+			}
+		}
+	}
 	filter := database.GarmentFilter{
 		Query: strings.TrimSpace(q.Get("q")), Status: q.Get("status"), Sort: q.Get("sort"),
 	}
@@ -65,7 +82,7 @@ func garmentFilter(w http.ResponseWriter, r *http.Request) (database.GarmentFilt
 	}
 	if value := q.Get("page_size"); value != "" {
 		size, err := strconv.Atoi(value)
-		if err != nil || size < 0 || (size == 0 && page != 1) {
+		if err != nil || size < 0 || size > 200 || (size == 0 && page != 1) {
 			problem(w, http.StatusBadRequest, "每页件数无效")
 			return filter, 0, false
 		}
@@ -163,6 +180,17 @@ func (s *server) updateGarment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	garment, err := s.db.UpdateGarment(r.Context(), id, input, now.Unix())
+	switch {
+	case errors.Is(err, database.ErrInvalidCategory):
+		problem(w, http.StatusBadRequest, "选择的品类不存在")
+		return
+	case errors.Is(err, database.ErrConflict):
+		problem(w, http.StatusConflict, "衣物资料已被其他页面修改，请刷新后重试")
+		return
+	case errors.Is(err, database.ErrWearCountBelowLogs):
+		problem(w, http.StatusBadRequest, "穿着次数不能少于已记录的打卡次数")
+		return
+	}
 	writeGarment(w, http.StatusOK, garment, now, err)
 }
 
@@ -268,6 +296,10 @@ func (s *server) addWear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	garment, log, err := s.db.AddWear(r.Context(), id, input.WornDate, input.Note, now.Unix())
+	if errors.Is(err, database.ErrWearCountLimit) {
+		problem(w, http.StatusBadRequest, "穿着次数不能超过 1000000")
+		return
+	}
 	if err != nil {
 		dataError(w, err)
 		return

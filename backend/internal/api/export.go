@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/csv"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -51,10 +52,16 @@ func (s *server) exportCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="wearledger.csv"`)
 	if _, err := w.Write([]byte{0xef, 0xbb, 0xbf}); err != nil {
+		slog.Warn("write CSV export", "error", err)
 		return
 	}
 	writer := csv.NewWriter(w)
-	defer writer.Flush()
+	defer func() {
+		writer.Flush()
+		if err := writer.Error(); err != nil {
+			slog.Warn("write CSV export", "error", err)
+		}
+	}()
 	if err := writer.Write([]string{
 		"id", "name", "category_id", "category_name", "seasons", "purchase_date", "purchase_price", "status",
 		"sold_date", "sold_price", "wear_count", "last_worn_at", "net_cost", "cpw", "holding_days", "daily_cost",

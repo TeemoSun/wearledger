@@ -1,18 +1,23 @@
 import { create } from 'zustand'
-import { ApiError, errorMessage, keepSessionFresh, login, logout, startSession, subscribeSession } from '@/api/client'
+import { ApiError, clearExpiredSession, errorMessage, keepSessionFresh, login, logout, startSession, subscribeSession } from '@/api/client'
 import type { User } from '@/types/api'
 
 interface AuthState {
   user: User | null
+  today: string
+  reauthRequired: boolean
   phase: 'loading' | 'ready' | 'error'
   error: string
   bootstrap: () => Promise<void>
   signIn: (username: string, password: string) => Promise<void>
   signOut: () => Promise<void>
+  clearExpiredSession: () => void
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
+  today: '',
+  reauthRequired: false,
   phase: 'loading',
   error: '',
   async bootstrap() {
@@ -22,7 +27,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       set({ phase: 'ready' })
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
-        set({ phase: 'ready', user: null })
+        set({ phase: 'ready' })
       } else {
         set({ phase: 'error', error: errorMessage(error) })
       }
@@ -30,11 +35,14 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
   async signIn(username, password) { await login(username, password) },
   async signOut() { await logout() },
+  clearExpiredSession,
 }))
 
-subscribeSession((session) => useAuthStore.setState((state) => ({
+subscribeSession((session, reauthRequired) => useAuthStore.setState((state) => ({
   user: session && state.user?.id === session.user.id && state.user.username === session.user.username
     ? state.user : session?.user ?? null,
+  today: session?.today ?? '',
+  reauthRequired,
 })))
 
 export function watchSession() {
