@@ -88,7 +88,8 @@ jobs:
           app_root="wearledger-ci-root"
           app_nonroot="wearledger-ci-nonroot"
           tmp_uploads="$(mktemp -d)"
-          trap 'docker rm -f "$app_root" "$app_nonroot" "$pg" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; rm -rf "$tmp_uploads"' EXIT
+          mkdir -p "$tmp_uploads/uploads"
+          trap 'docker rm -f "$app_root" "$app_nonroot" "$pg" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; docker run --rm -v "$tmp_uploads:/u" alpine:3.21 rm -rf /u/uploads >/dev/null 2>&1 || true; rm -rf "$tmp_uploads" >/dev/null 2>&1 || true' EXIT
           docker network create "$net"
           docker run -d --name "$pg" --network "$net" \
             -e POSTGRES_USER=wearledger -e POSTGRES_PASSWORD=ci_strong_pw -e POSTGRES_DB=wearledger \
@@ -98,7 +99,7 @@ jobs:
             sleep 1
           done
           docker run -d --name "$app_root" --network "$net" -p 127.0.0.1:18081:8080 \
-            -v "$tmp_uploads:/data/uploads" \
+            -v "$tmp_uploads/uploads:/data/uploads" \
             -e PGHOST="$pg" -e PGPORT=5432 -e PGUSER=wearledger -e PGPASSWORD=ci_strong_pw -e PGDATABASE=wearledger -e PGSSLMODE=disable \
             -e AUTH_USERNAME=ciadmin -e AUTH_PASSWORD=ciStrongPassword99 -e JWT_SECRET=ci-strong-jwt-secret-0123456789 \
             wearledger:ci-smoke
@@ -111,9 +112,9 @@ jobs:
           curl -fsS http://127.0.0.1:18081/ | grep -q "WearLedger"
           docker rm -f "$app_root"
 
-          docker run --rm -v "$tmp_uploads:/u" alpine:3.21 chown -R 1000:1000 /u
+          docker run --rm -v "$tmp_uploads/uploads:/u" alpine:3.21 chown -R 1000:1000 /u
           docker run -d --name "$app_nonroot" --user 1000:1000 --network "$net" -p 127.0.0.1:18082:8080 \
-            -v "$tmp_uploads:/data/uploads" \
+            -v "$tmp_uploads/uploads:/data/uploads" \
             -e PGHOST="$pg" -e PGPORT=5432 -e PGUSER=wearledger -e PGPASSWORD=ci_strong_pw -e PGDATABASE=wearledger -e PGSSLMODE=disable \
             -e AUTH_USERNAME=ciadmin -e AUTH_PASSWORD=ciStrongPassword99 -e JWT_SECRET=ci-strong-jwt-secret-0123456789 \
             wearledger:ci-smoke
@@ -123,6 +124,7 @@ jobs:
             sleep 1
           done
           [ "$(docker inspect -f '{{.State.Health.Status}}' "$app_nonroot")" = "healthy" ]
+          curl -fsS http://127.0.0.1:18082/ | grep -q "WearLedger"
 
   build-and-push:
     if: github.event_name != 'pull_request'
