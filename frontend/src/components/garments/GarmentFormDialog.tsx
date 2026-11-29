@@ -323,7 +323,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
                   <p className="form-label" id={id + '-swatches'}>常用颜色</p>
-                  <div role="group" aria-labelledby={id + '-swatches'} className="grid grid-cols-4 gap-1 min-[320px]:grid-cols-5 sm:flex sm:flex-wrap">
+                  <div role="group" aria-labelledby={id + '-swatches'} className="grid grid-cols-6 gap-1 sm:flex sm:flex-wrap sm:items-center">
                     {swatches.map(({ label, hex: value }) => <button key={value} type="button" aria-label={label} title={label}
                       aria-pressed={selectedSwatch?.hex === value} onClick={() => { setColor(label); setHex(value); fieldChanged(); if (invalid?.field === 'color_hex') setInvalid(undefined) }}
                       className="touch-square grid size-9 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail aria-pressed:border-accent/45 aria-pressed:bg-mark">
@@ -331,17 +331,23 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                         {selectedSwatch?.hex === value && <Check size={14} aria-hidden="true" className="rounded-full bg-panel text-ink" />}
                       </span>
                     </button>)}
+                    {/* 移动端：第二行色板右侧的图标入口；桌面端行尾完整按钮 */}
+                    <button type="button" aria-label="自定义颜色" aria-haspopup="dialog" aria-expanded={colorPickerOpen}
+                      onClick={() => setColorPickerOpen(true)}
+                      className="touch-square grid size-9 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail sm:hidden">
+                      {pickerColor
+                        ? <span aria-hidden="true" className="size-5 rounded-full border border-control/75" style={{ backgroundColor: pickerColor }} />
+                        : <Pipette size={16} aria-hidden="true" className="text-dim" />}
+                    </button>
+                    <button type="button" aria-haspopup="dialog" aria-expanded={colorPickerOpen}
+                      onClick={() => setColorPickerOpen(true)}
+                      className="ml-auto hidden min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm font-medium transition-colors hover:border-control/70 sm:inline-flex">
+                      {pickerColor
+                        ? <span aria-hidden="true" className="size-5 rounded-full border border-control/75" style={{ backgroundColor: pickerColor }} />
+                        : <Pipette size={16} aria-hidden="true" className="text-dim" />}
+                      自定义颜色
+                    </button>
                   </div>
-                </div>
-                <div className="col-span-2">
-                  <button type="button" aria-haspopup="dialog" aria-expanded={colorPickerOpen}
-                    onClick={() => setColorPickerOpen(true)}
-                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm font-medium transition-colors hover:border-control/70">
-                    {pickerColor
-                      ? <span aria-hidden="true" className="size-5 rounded-full border border-control/75" style={{ backgroundColor: pickerColor }} />
-                      : <Pipette size={16} aria-hidden="true" className="text-dim" />}
-                    自定义颜色
-                  </button>
                   {colorPickerOpen && <ColorPickerDialog color={pickerColor || '#5d709a'} onClose={() => setColorPickerOpen(false)}
                     onSelect={(next) => {
                       setColorPickerOpen(false)

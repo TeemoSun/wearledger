@@ -99,7 +99,7 @@ export function ColorPickerDialog({ color, onClose, onSelect }: ColorPickerDialo
   }
 
   return (
-    <Dialog title="自定义颜色" description="拖拽选色、吸取屏幕颜色或直接输入色值。" size="small" priority onClose={onClose} footer={
+    <Dialog title="自定义颜色" description="拖拽选色或直接输入色值。" size="small" priority onClose={onClose} footer={
       <div className="grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
         <Button variant="secondary" onClick={onClose}>取消</Button>
         <Button variant="primary" onClick={() => onSelect(previewHex)}>确定</Button>
@@ -136,7 +136,7 @@ export function ColorPickerDialog({ color, onClose, onSelect }: ColorPickerDialo
             onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); onSelect(previewHex) } }} />
           {EyeDropper && (
             <Button size="icon" variant="secondary" aria-label="从屏幕吸取颜色" title="从屏幕吸取颜色"
-              onClick={() => void pickFromScreen()}>
+              className="max-sm:hidden" onClick={() => void pickFromScreen()}>
               <Pipette size={18} aria-hidden="true" />
             </Button>
           )}
