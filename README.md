@@ -29,6 +29,7 @@ Browser ──▶ [反向代理（可选）] ──▶ wearledger 容器 (Go 1.2
 
 - **单容器交付**：多阶段 [Dockerfile](Dockerfile) 将 `frontend/dist` 与零 CGO 的 Go 二进制（`jackc/pgx/v5` + `golang.org/x/image`）打包为极简 Alpine 运行镜像，[scripts/docker-entrypoint.sh](scripts/docker-entrypoint.sh) 自动校验上传目录权限并以非 root（UID `1000`）运行。
 - **文档分工**：
+  - [`DESIGN.md`](DESIGN.md)：前端设计系统与 UI 视觉规范（色板 Token、排版、响应式布局、组件与动效约束）。
   - [`docs/DESIGN.md`](docs/DESIGN.md)：数据库 Schema、15 种预置分类、成本口径与 API 接口定义。
   - [`AGENTS.md`](AGENTS.md)：面向协作开发者与 AI Agent 的代码模块地图、开发测试工作流与工程不变量。
 
@@ -44,6 +45,7 @@ wearledger/
 ├── compose.cutout.gpu.yaml # 可选 Intel 核显 GPU 加速扩展编排
 ├── .env.example            # 环境变量模板
 ├── Dockerfile              # 主应用多阶段构建文件
+├── DESIGN.md               # 前端设计规范与视觉 Token 契约
 ├── AGENTS.md               # Agent / 开发者工程指南
 └── README.md
 ```
