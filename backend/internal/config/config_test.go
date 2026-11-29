@@ -6,14 +6,17 @@ import (
 	"testing"
 )
 
+const testDatabaseURL = "postgres://test-admin@localhost:5432/wearledger_test?sslmode=disable"
+
 func validEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"PORT", "DATA_DIR", "DB_PATH", "UPLOADS_DIR", "STATIC_DIR", "TZ", "TRUST_PROXY", "TRUSTED_PROXIES", "COOKIE_SECURE"} {
+	for _, name := range []string{"PORT", "DATA_DIR", "UPLOADS_DIR", "STATIC_DIR", "TZ", "TRUST_PROXY", "TRUSTED_PROXIES", "COOKIE_SECURE"} {
 		t.Setenv(name, "")
 	}
 	t.Setenv("AUTH_USERNAME", "test-admin")
 	t.Setenv("AUTH_PASSWORD", "test-only!pass")
 	t.Setenv("JWT_SECRET", "test-only-signing-key")
+	t.Setenv("DATABASE_URL", testDatabaseURL)
 }
 
 func TestDefaultsAndOverrides(t *testing.T) {
@@ -28,11 +31,12 @@ func TestDefaultsAndOverrides(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("DATA_DIR", dir)
 	cfg, err = Load()
-	if err != nil || cfg.DBPath != filepath.Join(dir, "wearledger.db") || cfg.UploadsDir != filepath.Join(dir, "uploads") {
-		t.Fatalf("data paths: db=%q uploads=%q err=%v", cfg.DBPath, cfg.UploadsDir, err)
+	if err != nil || cfg.DatabaseURL != testDatabaseURL || cfg.UploadsDir != filepath.Join(dir, "uploads") {
+		t.Fatalf("database URL or uploads default was not loaded: %v", err)
 	}
 
-	t.Setenv("DB_PATH", filepath.Join(dir, "custom.db"))
+	overrideURL := "postgresql://test-admin@db.example/wardrobe?sslmode=require"
+	t.Setenv("DATABASE_URL", overrideURL)
 	t.Setenv("UPLOADS_DIR", filepath.Join(dir, "images"))
 	t.Setenv("STATIC_DIR", filepath.Join(dir, "web"))
 	t.Setenv("PORT", "9090")
@@ -45,10 +49,51 @@ func TestDefaultsAndOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Port != "9090" || cfg.TZ != "America/New_York" || !cfg.TrustProxy || cfg.CookieSecure != "auto" ||
-		cfg.DBPath != filepath.Join(dir, "custom.db") || cfg.UploadsDir != filepath.Join(dir, "images") ||
+		cfg.DatabaseURL != overrideURL || cfg.UploadsDir != filepath.Join(dir, "images") ||
 		cfg.StaticDir != filepath.Join(dir, "web") || len(cfg.TrustedProxies) != 2 ||
 		cfg.TrustedProxies[1].String() != "192.0.2.0/24" {
 		t.Fatal("environment overrides failed")
+	}
+}
+
+func TestDatabaseURLValidation(t *testing.T) {
+	validEnv(t)
+	const missing = "DATABASE_URL 不能为空"
+	const invalid = "DATABASE_URL 必须是包含主机名的 PostgreSQL URL（postgres:// 或 postgresql://）"
+	for _, tc := range []struct{ name, value, wantError string }{
+		{"empty", "", missing},
+		{"whitespace", " \t ", missing},
+		{"postgres", testDatabaseURL, ""},
+		{"postgresql and escaped credentials", "postgresql://test-admin:test%40pw@db.example/wardrobe", ""},
+		{"IPv6 host", "postgres://test-admin@[::1]:5432/db", ""},
+		{"surrounding whitespace", "  " + testDatabaseURL + "  ", ""},
+		{"wrong scheme", "http://localhost/db", invalid},
+		{"keyword DSN", "host=localhost dbname=db", invalid},
+		{"bare host", "localhost:5432/db", invalid},
+		{"opaque URL", "postgres:localhost/db", invalid},
+		{"missing host", "postgres:///db", invalid},
+		{"user and port without host", "postgres://test-admin@:5432/db", invalid},
+		{"socket without URL host", "postgres:///db?host=%2Ftmp", invalid},
+		{"malformed IPv6", "postgres://[::1/db", invalid},
+		{"invalid port", "postgres://localhost:abc/db", invalid},
+		{"out of range port", "postgres://localhost:65536/db", invalid},
+		{"invalid escaping", "postgres://test-admin:test%GGpw@localhost/db", invalid},
+		{"invalid query escaping", "postgres://localhost/db?application_name=%GG", invalid},
+		{"invalid SSL mode", "postgres://localhost/db?sslmode=invalid", invalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", tc.value)
+			cfg, err := Load()
+			if tc.wantError != "" {
+				if err == nil || err.Error() != tc.wantError {
+					t.Fatalf("expected %q, got %v", tc.wantError, err)
+				}
+				return
+			}
+			if err != nil || cfg.DatabaseURL != strings.TrimSpace(tc.value) {
+				t.Fatalf("valid DATABASE_URL was not loaded: %v", err)
+			}
+		})
 	}
 }
 

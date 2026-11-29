@@ -1,6 +1,6 @@
 # AGENTS.md — WearLedger
 
-个人衣物资产管理系统（WearLedger）：React 19 前端 + Go 1.23+ (Chi + `modernc.org/sqlite`) 后端 + SQLite，单容器 Docker Compose 部署。
+个人衣物资产管理系统（WearLedger）：React 19 前端 + Go 1.23+ (Chi + `jackc/pgx/v5`) 后端 + PostgreSQL 16，Docker Compose 部署。
 完整架构与字段口径见 [`docs/DESIGN.md`](docs/DESIGN.md)。
 
 ## 常用命令
@@ -9,7 +9,7 @@
 # 后端（Go >= 1.23，CGO_ENABLED=0 纯静态）
 cd backend
 go vet ./...
-go test -v -count=1 ./...
+TEST_DATABASE_URL="postgres://wearledger:wearledger@127.0.0.1:5432/wearledger_test?sslmode=disable" go test -v -count=1 ./...
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o wearledger ./cmd/server
 ./wearledger -healthcheck
 
@@ -27,10 +27,10 @@ docker compose up -d --build
 ## 关键工程约定
 
 1. **公开仓库安全底线**：严禁提交 `.env`、`*.db`、`data/`、`uploads/`、`frontend/dist/`、`backend/wearledger` 或任何真实密码与密钥。
-2. **纯 Go 零 CGO**：SQLite 必须使用 `modernc.org/sqlite`，图片缩略图处理使用标准库 + `golang.org/x/image`，确保 `CGO_ENABLED=0` 静态编译通过。
-3. **SQLite 连接配置**：开启 `WAL`、`foreign_keys(1)`、`busy_timeout(5000)`、`SetMaxOpenConns(1)`；表结构与种子分类在 `internal/database/migrations.go` 幂等维护。
+2. **纯 Go 零 CGO**：PostgreSQL 驱动使用 `github.com/jackc/pgx/v5/stdlib`（纯 Go，零 CGO），图片缩略图处理使用标准库 + `golang.org/x/image`，确保 `CGO_ENABLED=0` 静态编译通过。
+3. **PostgreSQL 连接与迁移**：通过 `DATABASE_URL` 连接 PostgreSQL 16+，配置合理连接池（`SetMaxOpenConns(25)` / `SetMaxIdleConns(5)` / `SetConnMaxLifetime`）；表结构与预置种子分类在 `internal/database/migrations.go` 中通过事务与咨询锁幂等维护。
 4. **认证与安全**：
-   - `AUTH_USERNAME`、`AUTH_PASSWORD`（8-72 字节，禁止弱占位符）、`JWT_SECRET`（>=16 字节，禁止弱占位符）必须在启动时校验并同步到 SQLite `users` 表；凭据变更时自增 `token_version` 并吊销历史刷新令牌。
+   - `AUTH_USERNAME`、`AUTH_PASSWORD`（8-72 字节，禁止弱占位符）、`JWT_SECRET`（>=16 字节，禁止弱占位符）必须在启动时校验并同步到 `users` 表；凭据或 `JWT_SECRET` 指纹变更时自增 `token_version` 并吊销历史刷新令牌。
    - 双 Token HttpOnly Cookie + HMAC `X-CSRF-Token` + Auth 路由 `Origin` 同源校验 + IP 登录限流。
    - 上传图片仅允许 JPEG / PNG / WebP / GIF（禁止 SVG），随机文件名存储于 `$DATA_DIR/uploads/`，且通过受 `requireAuth` 保护的 `/api/uploads/{filename}` 提供服务。
    - 保持严格 CSP（`script-src 'self'`，禁止在 `index.html` 写入内联 `<script>`；允许 `img-src 'self' data: blob:` 以支持本地预览与加密加载）。

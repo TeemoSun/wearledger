@@ -1,6 +1,9 @@
 package database
 
-import "context"
+import (
+	"context"
+	"database/sql"
+)
 
 type Snapshot struct {
 	Categories  []Category
@@ -10,7 +13,7 @@ type Snapshot struct {
 }
 
 func (s *Store) Snapshot(ctx context.Context, includeLogs bool) (Snapshot, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return Snapshot{}, err
 	}

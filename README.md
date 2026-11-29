@@ -11,24 +11,24 @@
 - **穿着打卡与 CPW**：列表一键“今天穿过 +1”，详情支持自定义日期与备注打卡、查看时间线与撤回；自动按 `TZ`（默认 `Asia/Shanghai`）计算净投入、单次穿着成本（CPW）、持有天数与日均成本。
 - **多维统计看板**：概览 KPI、近 12 个月 / 年度购衣支出趋势、四季分布、品类分布、最低 CPW / 最高穿着次数排行及闲置未穿提醒。
 - **现代双视图与主题**：React 19 + Tailwind CSS v4 界面，支持画廊卡片与台账表格双视图、浅色 / 深色 / 跟随系统主题切换，桌面端与移动端响应式适配。
-- **单容器轻量部署**：Go 1.23+ (`CGO_ENABLED=0` + `modernc.org/sqlite`) 静态二进制集成前端构建产物，数据与图片统一挂载于 `/data`。
+- **PostgreSQL + 轻量后端**：Go 1.23+ (`CGO_ENABLED=0` + `jackc/pgx/v5`) 静态二进制集成前端构建产物，配套 PostgreSQL 16 数据库与本地上传目录持久化（`./data/pgdata` 与 `./data/uploads`）。
 - **认证与安全**：单管理员账号密码（由 `.env` 配置并同步）、HttpOnly 双 Token Cookie 轮换、HMAC `X-CSRF-Token`、Auth 同源校验、IP 登录限流与严格 CSP。
 
 ## 快速开始（Docker Compose）
 
-1. 准备配置目录与环境变量：
+1. 复制环境变量模板：
 
 ```bash
 cp .env.example .env
 ```
 
-2. 编辑 `.env`，填写强密码与随机 `JWT_SECRET`（可通过以下命令生成随机密钥）：
+2. 编辑 `.env`，配置数据库密码 `POSTGRES_PASSWORD`、管理员密码 `AUTH_PASSWORD` 与随机 `JWT_SECRET`（建议用以下方式生成）：
 
 ```bash
 openssl rand -hex 32
 ```
 
-3. 启动服务：
+3. 启动数据库与服务端：
 
 ```bash
 docker compose up -d
@@ -46,13 +46,13 @@ docker compose up -d --build
 
 仓库内置 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)：
 
-- 推送到 `main`、`v*.*.*` 标签或手动触发时，自动执行 Go `go vet` / `go test` 与前端 `npm run build` 检查。
+- 推送到 `main`、`v*.*.*` 标签或手动触发时，自动启动 PostgreSQL 16 服务执行 Go `go vet` / `go test` 与前端 `npm run build` 检查。
 - 检查通过后使用 Docker Buildx 构建 `linux/amd64` 与 `linux/arm64` 多架构镜像并推送至 `ghcr.io/teemosun/wearledger`。
 
 ## 本地开发
 
 ```bash
-# 1. 启动后端（需设置环境变量，例如通过本地 .env 导出）
+# 1. 启动 PostgreSQL 并设置 TEST_DATABASE_URL / DATABASE_URL
 cd backend
 go test -v -count=1 ./...
 go run ./cmd/server

@@ -3,11 +3,14 @@ package config
 import (
 	"fmt"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const defaultProxies = "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
@@ -15,7 +18,7 @@ const defaultProxies = "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.
 type Config struct {
 	Port           string
 	DataDir        string
-	DBPath         string
+	DatabaseURL    string
 	UploadsDir     string
 	StaticDir      string
 	TZ             string
@@ -41,11 +44,18 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	databaseURL := env("DATABASE_URL", "")
+	if databaseURL == "" {
+		return Config{}, fmt.Errorf("DATABASE_URL 不能为空")
+	}
+	if !validDatabaseURL(databaseURL) {
+		return Config{}, fmt.Errorf("DATABASE_URL 必须是包含主机名的 PostgreSQL URL（postgres:// 或 postgresql://）")
+	}
 	dataDir := env("DATA_DIR", "./data")
 	cfg := Config{
 		Port:         port,
 		DataDir:      dataDir,
-		DBPath:       env("DB_PATH", filepath.Join(dataDir, "wearledger.db")),
+		DatabaseURL:  databaseURL,
 		UploadsDir:   env("UPLOADS_DIR", filepath.Join(dataDir, "uploads")),
 		StaticDir:    env("STATIC_DIR", "../frontend/dist"),
 		TZ:           env("TZ", "Asia/Shanghai"),
@@ -83,6 +93,21 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("COOKIE_SECURE 必须为 false、true 或 auto")
 	}
 	return cfg, nil
+}
+
+func validDatabaseURL(value string) bool {
+	if !strings.HasPrefix(value, "postgres://") && !strings.HasPrefix(value, "postgresql://") {
+		return false
+	}
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Hostname() == "" {
+		return false
+	}
+	if _, err := url.ParseQuery(parsed.RawQuery); err != nil {
+		return false
+	}
+	_, err = pgconn.ParseConfig(value)
+	return err == nil
 }
 
 func (cfg Config) validateCredentials() error {

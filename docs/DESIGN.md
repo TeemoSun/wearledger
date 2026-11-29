@@ -10,11 +10,11 @@
 ## 2. 技术栈与部署拓扑
 
 - **源码组织**：前后端分离目录（`frontend/` + `backend/`）
-- **后端**：Go 1.23+（`CGO_ENABLED=0` 纯静态编译）、`github.com/go-chi/chi/v5`、`modernc.org/sqlite`、`github.com/golang-jwt/jwt/v5`、`golang.org/x/crypto`、`golang.org/x/image`
-- **数据库**：SQLite（单文件持久化于 `$DATA_DIR/wearledger.db`，开启 `WAL`、`foreign_keys(1)`、`busy_timeout(5000)`、`SetMaxOpenConns(1)`）
+- **后端**：Go 1.23+（`CGO_ENABLED=0` 纯静态编译）、`github.com/go-chi/chi/v5`、`github.com/jackc/pgx/v5`、`github.com/golang-jwt/jwt/v5`、`golang.org/x/crypto`、`golang.org/x/image`
+- **数据库**：PostgreSQL 16+（通过 `DATABASE_URL` 连接，`pgx/v5/stdlib` 连接池 `MaxOpenConns(25)` / `MaxIdleConns(5)`，表结构与预置品类在启动时幂等迁移）
 - **文件存储**：衣物原图与服务端生成的缩略图存放在 `$DATA_DIR/uploads/`，通过受认证保护的 `/api/uploads/{filename}` 提供访问
 - **前端**：React 19 + TypeScript + Vite + Tailwind CSS v4 + `@radix-ui/react-*`（Dialog / Select / Tabs / Tooltip 等现代无障碍原语，shadcn 风格设计）+ `lucide-react` + `recharts` + `zustand`
-- **交付形态**：多阶段 `Dockerfile`（Node 构建前端 -> Go 静态编译 -> Alpine 非 root 运行时），Go 后端同时服务 `/api/*` 与前端构建产物 `dist/`（SPA fallback）；通过 `compose.yaml` 单容器部署，GitHub Actions 自动构建并推送 `ghcr.io/teemosun/wearledger`。
+- **交付形态**：多阶段 `Dockerfile`（Node 构建前端 -> Go 静态编译 -> Alpine 非 root 运行时），Go 后端同时服务 `/api/*` 与前端构建产物 `dist/`（SPA fallback）；通过 `compose.yaml` 编排 `db`（`postgres:16-alpine`）与 `wearledger` 服务，GitHub Actions 自动构建并推送 `ghcr.io/teemosun/wearledger`。
 
 ---
 
@@ -29,7 +29,7 @@ wearledger/
 │   ├── cmd/server/main.go          # 程序入口、-healthcheck 探针、优雅退出
 │   ├── internal/
 │   │   ├── config/                 # 环境变量加载、秘钥与强密码校验
-│   │   ├── database/               # SQLite 连接、幂等迁移、预置品类种子、仓储层
+│   │   ├── database/               # PostgreSQL 连接池、幂等迁移、预置品类种子、仓储层
 │   │   ├── media/                  # 纯 Go 图片解码、魔数校验、缩略图生成与清理
 │   │   ├── security/               # JWT、CSRF、登录限流（支持 TRUST_PROXY）
 │   │   ├── service/                # 成本/CPW/统计计算（严格按 TZ 本地日历）
@@ -79,45 +79,45 @@ wearledger/
 ### 4.1 表结构
 
 1. `users`
-   - `id INTEGER PRIMARY KEY AUTOINCREMENT`
+   - `id BIGSERIAL PRIMARY KEY`
    - `username TEXT NOT NULL UNIQUE`
    - `password_hash TEXT NOT NULL`
-   - `token_version INTEGER NOT NULL DEFAULT 1`
-   - `created_at INTEGER NOT NULL`
-   - `updated_at INTEGER NOT NULL`
+   - `token_version BIGINT NOT NULL DEFAULT 1`
+   - `created_at BIGINT NOT NULL`
+   - `updated_at BIGINT NOT NULL`
 2. `refresh_tokens`
    - `id TEXT PRIMARY KEY`
    - `session_id TEXT NOT NULL DEFAULT ''`
-   - `user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE`
+   - `user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE`
    - `token_hash TEXT NOT NULL UNIQUE`
    - `user_agent TEXT NOT NULL DEFAULT ''`
    - `ip TEXT NOT NULL DEFAULT ''`
-   - `expires_at INTEGER NOT NULL`
-   - `revoked_at INTEGER`
-   - `created_at INTEGER NOT NULL`
+   - `expires_at BIGINT NOT NULL`
+   - `revoked_at BIGINT`
+   - `created_at BIGINT NOT NULL`
 3. `categories`（衣物类型）
-   - `id INTEGER PRIMARY KEY AUTOINCREMENT`
+   - `id BIGSERIAL PRIMARY KEY`
    - `name TEXT NOT NULL UNIQUE`
    - `group_name TEXT NOT NULL DEFAULT '上装'`（`上装` / `内搭` / `外套` / `下装` / `连身` / `运动` / `鞋履` / `配饰`）
    - `icon TEXT NOT NULL DEFAULT 'shirt'`
-   - `sort_order INTEGER NOT NULL DEFAULT 0`
-   - `is_builtin INTEGER NOT NULL DEFAULT 0`
-   - `created_at INTEGER NOT NULL`
-   - `updated_at INTEGER NOT NULL`
+   - `sort_order BIGINT NOT NULL DEFAULT 0`
+   - `is_builtin BOOLEAN NOT NULL DEFAULT FALSE`
+   - `created_at BIGINT NOT NULL`
+   - `updated_at BIGINT NOT NULL`
 4. `garments`（衣物资产主表）
-   - `id INTEGER PRIMARY KEY AUTOINCREMENT`
+   - `id BIGSERIAL PRIMARY KEY`
    - `name TEXT NOT NULL`
-   - `category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE RESTRICT`
-   - `season_spring INTEGER NOT NULL DEFAULT 0`
-   - `season_summer INTEGER NOT NULL DEFAULT 0`
-   - `season_autumn INTEGER NOT NULL DEFAULT 0`
-   - `season_winter INTEGER NOT NULL DEFAULT 0`
+   - `category_id BIGINT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT`
+   - `season_spring BOOLEAN NOT NULL DEFAULT FALSE`
+   - `season_summer BOOLEAN NOT NULL DEFAULT FALSE`
+   - `season_autumn BOOLEAN NOT NULL DEFAULT FALSE`
+   - `season_winter BOOLEAN NOT NULL DEFAULT FALSE`
    - `purchase_date TEXT NOT NULL`（`YYYY-MM-DD`）
-   - `purchase_price REAL NOT NULL DEFAULT 0`
+   - `purchase_price DOUBLE PRECISION NOT NULL DEFAULT 0`
    - `status TEXT NOT NULL DEFAULT 'active'`（`active` 在穿 / `stored` 换季收纳 / `idle` 闲置 / `sold` 已售出 / `donated` 已送人 / `discarded` 已淘汰）
    - `sold_date TEXT`（可空，`YYYY-MM-DD`）
-   - `sold_price REAL`（可空，回血金额）
-   - `wear_count INTEGER NOT NULL DEFAULT 0`
+   - `sold_price DOUBLE PRECISION`（可空，回血金额）
+   - `wear_count BIGINT NOT NULL DEFAULT 0`
    - `last_worn_at TEXT`（可空，`YYYY-MM-DD`）
    - `brand TEXT NOT NULL DEFAULT ''`
    - `size TEXT NOT NULL DEFAULT ''`
@@ -130,20 +130,20 @@ wearledger/
    - `notes TEXT NOT NULL DEFAULT ''`
    - `image_path TEXT NOT NULL DEFAULT ''`（仅文件名，实际位于 `$DATA_DIR/uploads/`）
    - `thumb_path TEXT NOT NULL DEFAULT ''`（仅文件名，实际位于 `$DATA_DIR/uploads/`）
-   - `created_at INTEGER NOT NULL`
-   - `updated_at INTEGER NOT NULL`
+   - `created_at BIGINT NOT NULL`
+   - `updated_at BIGINT NOT NULL`
 5. `wear_logs`（穿着打卡记录）
-   - `id INTEGER PRIMARY KEY AUTOINCREMENT`
-   - `garment_id INTEGER NOT NULL REFERENCES garments(id) ON DELETE CASCADE`
+   - `id BIGSERIAL PRIMARY KEY`
+   - `garment_id BIGINT NOT NULL REFERENCES garments(id) ON DELETE CASCADE`
    - `worn_date TEXT NOT NULL`（`YYYY-MM-DD`）
    - `note TEXT NOT NULL DEFAULT ''`
-   - `created_at INTEGER NOT NULL`
+   - `created_at BIGINT NOT NULL`
 6. `preferences`
    - `id INTEGER PRIMARY KEY CHECK (id = 1)`
    - `default_view TEXT NOT NULL DEFAULT 'gallery'`（`gallery` | `table`）
    - `currency_symbol TEXT NOT NULL DEFAULT '¥'`
-   - `idle_warn_days INTEGER NOT NULL DEFAULT 90`
-   - `updated_at INTEGER NOT NULL`
+   - `idle_warn_days BIGINT NOT NULL DEFAULT 90`
+   - `updated_at BIGINT NOT NULL`
 
 ### 4.2 预置衣物分类（首次启动幂等写入）
 
@@ -206,7 +206,7 @@ wearledger/
 
 ## 8. API 接口清单
 
-- `GET /api/health`：公开健康检查（执行 SQLite `SELECT 1` 与 uploads 目录可写探测）
+- `GET /api/health`：公开健康检查（执行 PostgreSQL `SELECT 1` 与 uploads 目录可写探测）
 - `POST /api/auth/login` / `POST /api/auth/refresh` / `POST /api/auth/logout` / `GET /api/auth/me`
 - `GET /api/preferences` / `PUT /api/preferences`
 - `GET /api/categories` / `POST /api/categories` / `PUT /api/categories/{id}` / `DELETE /api/categories/{id}`

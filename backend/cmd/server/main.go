@@ -65,7 +65,7 @@ func serve() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	store, err := database.Open(ctx, cfg.DBPath)
+	store, err := database.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}

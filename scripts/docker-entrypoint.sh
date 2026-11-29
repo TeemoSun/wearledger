@@ -1,22 +1,24 @@
 #!/bin/sh
 set -eu
 
-data_writable() {
+uploads_dir="${UPLOADS_DIR:-${DATA_DIR:-/data}/uploads}"
+
+uploads_writable() {
   su-exec appuser:appuser sh -c '
-    probe=$(mktemp /data/.wearledger-write-check.XXXXXX) && rm -- "$probe"
-  ' 2>/dev/null
+    probe=$(mktemp "$1/.wearledger-write-check.XXXXXX") && rm -- "$probe"
+  ' sh "$uploads_dir" 2>/dev/null
 }
 
 if [ "$(id -u)" -eq 0 ]; then
-  mkdir -p /data/uploads
-  if ! data_writable; then
-    if ! chown -R appuser:appuser /data || ! data_writable; then
-      echo 'Error: /data is not writable or traversable by appuser (UID 1000). Check the volume permissions and mount mode.' >&2
+  mkdir -p "$uploads_dir"
+  if ! uploads_writable; then
+    if ! chown -R appuser:appuser "$uploads_dir" || ! uploads_writable; then
+      echo "Error: $uploads_dir is not writable or traversable by appuser (UID 1000). Check the volume permissions and mount mode." >&2
       exit 1
     fi
   fi
   exec su-exec appuser:appuser "$@"
 fi
 
-mkdir -p /data/uploads
+mkdir -p "$uploads_dir"
 exec "$@"

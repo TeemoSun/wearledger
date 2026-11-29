@@ -1,6 +1,10 @@
 package database
 
-import "context"
+import (
+	"context"
+	"database/sql"
+	"fmt"
+)
 
 type WearLog struct {
 	ID        int64  `json:"id"`
@@ -24,12 +28,12 @@ func queryWearLogs(ctx context.Context, q querier, garmentID int64, limit, offse
 	query := "SELECT id, garment_id, worn_date, note, created_at FROM wear_logs"
 	var args []any
 	if garmentID > 0 {
-		query += " WHERE garment_id = ?"
+		query += " WHERE garment_id = $1"
 		args = append(args, garmentID)
 	}
 	query += " ORDER BY worn_date DESC, id DESC"
 	if limit > 0 {
-		query += " LIMIT ? OFFSET ?"
+		query += fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
 		args = append(args, limit, offset)
 	}
 	rows, err := q.QueryContext(ctx, query, args...)
@@ -40,20 +44,20 @@ func queryWearLogs(ctx context.Context, q querier, garmentID int64, limit, offse
 }
 
 func (s *Store) AddWear(ctx context.Context, id int64, date, note string, now int64) (Garment, WearLog, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return Garment{}, WearLog{}, err
 	}
 	defer tx.Rollback()
 
 	g, err := scanGarment(tx.QueryRowContext(ctx, `UPDATE garments SET wear_count = wear_count + 1,
-		last_worn_at = MAX(COALESCE(last_worn_at, ?), ?), updated_at = ? WHERE id = ? RETURNING `+garmentColumns,
-		date, date, now, id))
+		last_worn_at = GREATEST(last_worn_at, $1), updated_at = $2 WHERE id = $3 RETURNING `+garmentColumns,
+		date, now, id))
 	if err != nil {
 		return Garment{}, WearLog{}, err
 	}
 	log, err := scanWearLog(tx.QueryRowContext(ctx, `INSERT INTO wear_logs (garment_id, worn_date, note, created_at)
-		VALUES (?, ?, ?, ?) RETURNING id, garment_id, worn_date, note, created_at`, id, date, note, now))
+		VALUES ($1, $2, $3, $4) RETURNING id, garment_id, worn_date, note, created_at`, id, date, note, now))
 	if err != nil {
 		return Garment{}, WearLog{}, err
 	}
@@ -61,19 +65,24 @@ func (s *Store) AddWear(ctx context.Context, id int64, date, note string, now in
 }
 
 func (s *Store) DeleteWear(ctx context.Context, id, logID int64, now int64) (Garment, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return Garment{}, err
 	}
 	defer tx.Rollback()
 
-	err = tx.QueryRowContext(ctx, "DELETE FROM wear_logs WHERE id = ? AND garment_id = ? RETURNING id", logID, id).Scan(&logID)
+	// Lock the garment first, matching AddWear and garment deletion.
+	err = tx.QueryRowContext(ctx, "SELECT id FROM garments WHERE id = $1 FOR NO KEY UPDATE", id).Scan(&id)
 	if err != nil {
 		return Garment{}, recordError(err)
 	}
-	g, err := scanGarment(tx.QueryRowContext(ctx, `UPDATE garments SET wear_count = MAX(0, wear_count - 1),
-		last_worn_at = (SELECT MAX(worn_date) FROM wear_logs WHERE garment_id = ?),
-		updated_at = ? WHERE id = ? RETURNING `+garmentColumns, id, now, id))
+	err = tx.QueryRowContext(ctx, "DELETE FROM wear_logs WHERE id = $1 AND garment_id = $2 RETURNING id", logID, id).Scan(&logID)
+	if err != nil {
+		return Garment{}, recordError(err)
+	}
+	g, err := scanGarment(tx.QueryRowContext(ctx, `UPDATE garments SET wear_count = GREATEST(0, wear_count - 1),
+		last_worn_at = (SELECT MAX(worn_date) FROM wear_logs WHERE garment_id = $1),
+		updated_at = $2 WHERE id = $1 RETURNING `+garmentColumns, id, now))
 	if err != nil {
 		return Garment{}, err
 	}

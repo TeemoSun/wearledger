@@ -5,12 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
-	"os"
-	"path/filepath"
+	"time"
 
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
+	"github.com/jackc/pgx/v5/pgconn"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 var (
@@ -22,30 +20,22 @@ type Store struct {
 	db *sql.DB
 }
 
-func Open(ctx context.Context, path string) (*Store, error) {
-	abs, err := filepath.Abs(path)
+func Open(ctx context.Context, databaseURL string) (*Store, error) {
+	db, err := sql.Open("pgx", databaseURL)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open PostgreSQL: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(abs), 0700); err != nil {
-		return nil, err
+	db.SetMaxOpenConns(25)
+	db.SetMaxIdleConns(5)
+	db.SetConnMaxLifetime(5 * time.Minute)
+	if err := db.PingContext(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("ping PostgreSQL: %w", err)
 	}
-	uri := url.URL{Scheme: "file", Path: abs}
-	query := uri.Query()
-	for _, pragma := range []string{"busy_timeout(5000)", "journal_mode(WAL)", "foreign_keys(1)"} {
-		query.Add("_pragma", pragma)
-	}
-	uri.RawQuery = query.Encode()
-	db, err := sql.Open("sqlite", uri.String())
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
 	store := &Store{db: db}
 	if err := store.migrate(ctx); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("migrate SQLite: %w", err)
+		return nil, fmt.Errorf("migrate PostgreSQL: %w", err)
 	}
 	return store, nil
 }
@@ -72,25 +62,14 @@ func recordError(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
-	return err
-}
-
-func isConstraint(err error, codes ...int) bool {
-	var sqliteErr *sqlite.Error
-	if !errors.As(err, &sqliteErr) {
-		return false
-	}
-	for _, code := range codes {
-		if sqliteErr.Code() == code {
-			return true
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch pgErr.Code {
+		case "23505", "23503": // unique_violation, foreign_key_violation
+			return ErrConflict
 		}
 	}
-	return false
-}
-
-func isForeignKey(err error) bool {
-	// SQLite implements ON DELETE RESTRICT as a constraint trigger.
-	return isConstraint(err, sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY, sqlite3.SQLITE_CONSTRAINT_TRIGGER)
+	return err
 }
 
 func collect[T any](rows *sql.Rows, scan func(scanner) (T, error)) ([]T, error) {

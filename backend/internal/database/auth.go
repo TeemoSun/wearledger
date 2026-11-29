@@ -26,8 +26,23 @@ func scanUser(row scanner) (User, error) {
 
 const userColumns = "id, username, password_hash, token_version"
 
+const authWriteLockID int64 = 0x776561726c656468
+
+// Serialize credential changes, refresh rotation and revocation across servers.
+func (s *Store) beginAuthWrite(ctx context.Context) (*sql.Tx, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", authWriteLockID); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	return tx, nil
+}
+
 func (s *Store) SyncAdmin(ctx context.Context, username, password, jwtSecret string, now int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.beginAuthWrite(ctx)
 	if err != nil {
 		return err
 	}
@@ -57,18 +72,18 @@ func (s *Store) SyncAdmin(ctx context.Context, username, password, jwtSecret str
 
 	switch {
 	case user.ID == 0:
-		_, err = tx.ExecContext(ctx, "INSERT INTO users (username, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?)", username, hash, now, now)
+		_, err = tx.ExecContext(ctx, "INSERT INTO users (username, password_hash, created_at, updated_at) VALUES ($1, $2, $3, $4)", username, hash, now, now)
 	case user.Username != username || passwordChanged || (previousKey != "" && previousKey != fingerprint):
-		_, err = tx.ExecContext(ctx, "UPDATE users SET username = ?, password_hash = ?, token_version = token_version + 1, updated_at = ? WHERE id = ?", username, hash, now, user.ID)
+		_, err = tx.ExecContext(ctx, "UPDATE users SET username = $1, password_hash = $2, token_version = token_version + 1, updated_at = $3 WHERE id = $4", username, hash, now, user.ID)
 		if err == nil {
-			_, err = tx.ExecContext(ctx, "UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", now, user.ID)
+			_, err = tx.ExecContext(ctx, "UPDATE refresh_tokens SET revoked_at = $1 WHERE user_id = $2 AND revoked_at IS NULL", now, user.ID)
 		}
 	}
 	if err != nil {
 		return err
 	}
 	if previousKey != fingerprint {
-		_, err = tx.ExecContext(ctx, `INSERT INTO schema_meta (key, value) VALUES ('jwt_key_fingerprint', ?)
+		_, err = tx.ExecContext(ctx, `INSERT INTO schema_meta (key, value) VALUES ('jwt_key_fingerprint', $1)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value`, fingerprint)
 		if err != nil {
 			return err
@@ -78,13 +93,13 @@ func (s *Store) SyncAdmin(ctx context.Context, username, password, jwtSecret str
 }
 
 func (s *Store) UserByName(ctx context.Context, username string) (User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE username = ?", username))
+	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE username = $1", username))
 }
 
 func (s *Store) SessionUser(ctx context.Context, userID, version int64, sessionID string, now int64) (User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users
-		WHERE id = ? AND token_version = ? AND EXISTS (
-			SELECT 1 FROM refresh_tokens WHERE user_id = users.id AND session_id = ? AND revoked_at IS NULL AND expires_at > ?
+		WHERE id = $1 AND token_version = $2 AND EXISTS (
+			SELECT 1 FROM refresh_tokens WHERE user_id = users.id AND session_id = $3 AND revoked_at IS NULL AND expires_at > $4
 		)`, userID, version, sessionID, now))
 }
 
@@ -99,20 +114,20 @@ type RefreshToken struct {
 }
 
 func (s *Store) CreateSession(ctx context.Context, user User, token RefreshToken) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.beginAuthWrite(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.ExecContext(ctx, "DELETE FROM refresh_tokens WHERE expires_at <= ?", token.CreatedAt); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM refresh_tokens WHERE expires_at <= $1", token.CreatedAt); err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO refresh_tokens (id, session_id, user_id, token_hash, user_agent, ip, expires_at, created_at)
-		SELECT ?, ?, id, ?, ?, ?, ?, ? FROM users WHERE id = ? AND token_version = ?`,
+		SELECT $1, $2, id, $3, $4, $5, $6, $7 FROM users WHERE id = $8 AND token_version = $9`,
 		token.ID, token.SessionID, token.Hash, token.UserAgent, token.IP, token.ExpiresAt, token.CreatedAt, user.ID, user.TokenVersion)
 	if err != nil {
-		return err
+		return recordError(err)
 	}
 	count, err := result.RowsAffected()
 	if err != nil {
@@ -125,7 +140,7 @@ func (s *Store) CreateSession(ctx context.Context, user User, token RefreshToken
 }
 
 func (s *Store) RotateRefresh(ctx context.Context, oldHash string, next RefreshToken) (User, string, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.beginAuthWrite(ctx)
 	if err != nil {
 		return User{}, "", err
 	}
@@ -133,22 +148,22 @@ func (s *Store) RotateRefresh(ctx context.Context, oldHash string, next RefreshT
 
 	var userID int64
 	var sessionID string
-	err = tx.QueryRowContext(ctx, `UPDATE refresh_tokens SET revoked_at = ?
-		WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ? RETURNING user_id, session_id`,
+	err = tx.QueryRowContext(ctx, `UPDATE refresh_tokens SET revoked_at = $1
+		WHERE token_hash = $2 AND revoked_at IS NULL AND expires_at > $3 RETURNING user_id, session_id`,
 		next.CreatedAt, oldHash, next.CreatedAt).Scan(&userID, &sessionID)
 	if err != nil {
 		return User{}, "", recordError(err)
 	}
-	user, err := scanUser(tx.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE id = ?", userID))
+	user, err := scanUser(tx.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE id = $1", userID))
 	if err != nil {
 		return User{}, "", err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO refresh_tokens (id, session_id, user_id, token_hash, user_agent, ip, expires_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, next.ID, sessionID, user.ID, next.Hash, next.UserAgent, next.IP, next.ExpiresAt, next.CreatedAt)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, next.ID, sessionID, user.ID, next.Hash, next.UserAgent, next.IP, next.ExpiresAt, next.CreatedAt)
 	if err != nil {
-		return User{}, "", err
+		return User{}, "", recordError(err)
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM refresh_tokens WHERE expires_at <= ?", next.CreatedAt); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM refresh_tokens WHERE expires_at <= $1", next.CreatedAt); err != nil {
 		return User{}, "", err
 	}
 	if err := tx.Commit(); err != nil {
@@ -162,12 +177,20 @@ func (s *Store) RefreshUser(ctx context.Context, hash string, now int64) (User, 
 	var sessionID string
 	err := s.db.QueryRowContext(ctx, `SELECT users.id, users.username, users.token_version, refresh_tokens.session_id
 		FROM refresh_tokens JOIN users ON users.id = refresh_tokens.user_id
-		WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?`, hash, now).
+		WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2`, hash, now).
 		Scan(&user.ID, &user.Username, &user.TokenVersion, &sessionID)
 	return user, sessionID, recordError(err)
 }
 
 func (s *Store) RevokeSession(ctx context.Context, userID int64, sessionID string, now int64) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND session_id = ? AND revoked_at IS NULL", now, userID, sessionID)
-	return err
+	tx, err := s.beginAuthWrite(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, "UPDATE refresh_tokens SET revoked_at = $1 WHERE user_id = $2 AND session_id = $3 AND revoked_at IS NULL", now, userID, sessionID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

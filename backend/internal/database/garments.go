@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -90,33 +91,26 @@ func garmentArgs(input GarmentInput) []any {
 }
 
 func (s *Store) CreateGarment(ctx context.Context, input GarmentInput, now int64) (Garment, error) {
-	g, err := scanGarment(s.db.QueryRowContext(ctx, `INSERT INTO garments (
+	return scanGarment(s.db.QueryRowContext(ctx, `INSERT INTO garments (
 		name, category_id, season_spring, season_summer, season_autumn, season_winter, purchase_date, purchase_price,
 		status, sold_date, sold_price, wear_count, brand, size, color, color_hex, material, storage_location,
 		purchase_channel, care_notes, notes, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+garmentColumns,
-		append(garmentArgs(input), now, now)...))
-	if isForeignKey(err) {
-		err = ErrConflict
-	}
-	return g, err
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12::bigint, 0),
+		$13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $22) RETURNING `+garmentColumns,
+		append(garmentArgs(input), now)...))
 }
 
 func (s *Store) UpdateGarment(ctx context.Context, id int64, input GarmentInput, now int64) (Garment, error) {
-	g, err := scanGarment(s.db.QueryRowContext(ctx, `UPDATE garments SET
-		name = ?, category_id = ?, season_spring = ?, season_summer = ?, season_autumn = ?, season_winter = ?,
-		purchase_date = ?, purchase_price = ?, status = ?, sold_date = ?, sold_price = ?, wear_count = COALESCE(?, wear_count),
-		brand = ?, size = ?, color = ?, color_hex = ?, material = ?, storage_location = ?, purchase_channel = ?,
-		care_notes = ?, notes = ?, updated_at = ? WHERE id = ? RETURNING `+garmentColumns,
+	return scanGarment(s.db.QueryRowContext(ctx, `UPDATE garments SET
+		name = $1, category_id = $2, season_spring = $3, season_summer = $4, season_autumn = $5, season_winter = $6,
+		purchase_date = $7, purchase_price = $8, status = $9, sold_date = $10, sold_price = $11, wear_count = COALESCE($12, wear_count),
+		brand = $13, size = $14, color = $15, color_hex = $16, material = $17, storage_location = $18, purchase_channel = $19,
+		care_notes = $20, notes = $21, updated_at = $22 WHERE id = $23 RETURNING `+garmentColumns,
 		append(garmentArgs(input), now, id)...))
-	if isForeignKey(err) {
-		err = ErrConflict
-	}
-	return g, err
 }
 
 func getGarment(ctx context.Context, q querier, id int64) (Garment, error) {
-	return scanGarment(q.QueryRowContext(ctx, "SELECT "+garmentColumns+" FROM garments WHERE id = ?", id))
+	return scanGarment(q.QueryRowContext(ctx, "SELECT "+garmentColumns+" FROM garments WHERE id = $1", id))
 }
 
 func (s *Store) GarmentDetail(ctx context.Context, id int64) (Garment, []WearLog, error) {
@@ -125,7 +119,7 @@ func (s *Store) GarmentDetail(ctx context.Context, id int64) (Garment, []WearLog
 }
 
 func (s *Store) GarmentDetailPage(ctx context.Context, id int64, page, limit int) (Garment, []WearLog, int, int, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return Garment{}, nil, 0, 0, err
 	}
@@ -137,7 +131,7 @@ func (s *Store) GarmentDetailPage(ctx context.Context, id int64, page, limit int
 	}
 	var total int
 	if limit > 0 {
-		err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM wear_logs WHERE garment_id = ?", id).Scan(&total)
+		err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM wear_logs WHERE garment_id = $1", id).Scan(&total)
 		if err != nil {
 			return Garment{}, nil, 0, 0, err
 		}
@@ -152,24 +146,25 @@ func (s *Store) GarmentDetailPage(ctx context.Context, id int64, page, limit int
 
 func (s *Store) DeleteGarment(ctx context.Context, id int64) (Images, error) {
 	var images Images
-	err := s.db.QueryRowContext(ctx, "DELETE FROM garments WHERE id = ? RETURNING image_path, thumb_path", id).
+	err := s.db.QueryRowContext(ctx, "DELETE FROM garments WHERE id = $1 RETURNING image_path, thumb_path", id).
 		Scan(&images.ImagePath, &images.ThumbPath)
 	return images, recordError(err)
 }
 
 func (s *Store) SetImages(ctx context.Context, id int64, images Images, now int64) (Garment, Images, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return Garment{}, Images{}, err
 	}
 	defer tx.Rollback()
 
 	var old Images
-	err = tx.QueryRowContext(ctx, "SELECT image_path, thumb_path FROM garments WHERE id = ?", id).Scan(&old.ImagePath, &old.ThumbPath)
+	err = tx.QueryRowContext(ctx, "SELECT image_path, thumb_path FROM garments WHERE id = $1 FOR NO KEY UPDATE", id).
+		Scan(&old.ImagePath, &old.ThumbPath)
 	if err != nil {
 		return Garment{}, Images{}, recordError(err)
 	}
-	g, err := scanGarment(tx.QueryRowContext(ctx, "UPDATE garments SET image_path = ?, thumb_path = ?, updated_at = ? WHERE id = ? RETURNING "+garmentColumns,
+	g, err := scanGarment(tx.QueryRowContext(ctx, "UPDATE garments SET image_path = $1, thumb_path = $2, updated_at = $3 WHERE id = $4 RETURNING "+garmentColumns,
 		images.ImagePath, images.ThumbPath, now, id))
 	if err != nil {
 		return Garment{}, Images{}, err
@@ -192,35 +187,44 @@ type BatchStatus struct {
 }
 
 func (s *Store) SetBatchStatus(ctx context.Context, input BatchStatus, today string, now int64) (int64, error) {
-	ids, err := json.Marshal(input.IDs)
-	if err != nil {
-		return 0, err
-	}
-	var expectedSales any
+	var expectedSales []byte
 	if input.Status != "sold" && input.ExpectedSales != nil {
 		snapshot, err := json.Marshal(input.ExpectedSales)
 		if err != nil {
 			return 0, err
 		}
-		expectedSales = string(snapshot)
+		expectedSales = snapshot
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
 
-	result, err := tx.ExecContext(ctx, `UPDATE garments SET status = ?1, updated_at = ?2,
-		sold_date = CASE WHEN ?1 = 'sold' THEN COALESCE(?3, CASE WHEN status = 'sold' THEN sold_date END, ?4) END,
-		sold_price = CASE WHEN ?1 = 'sold' THEN COALESCE(?5, CASE WHEN status = 'sold' THEN sold_price END) END
-		WHERE id IN (SELECT value FROM json_each(?6))
-		  AND (?7 IS NULL OR COALESCE((
+	// Lock targets in ID order so overlapping batches can safely update the same rows.
+	var found int
+	err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM (
+		SELECT id FROM garments WHERE id = ANY($1::bigint[]) ORDER BY id FOR NO KEY UPDATE
+	) AS targets`, input.IDs).Scan(&found)
+	if err != nil {
+		return 0, err
+	}
+	if found != len(input.IDs) {
+		return 0, ErrNotFound
+	}
+
+	result, err := tx.ExecContext(ctx, `UPDATE garments SET status = $1, updated_at = $2,
+		sold_date = CASE WHEN $1 = 'sold' THEN COALESCE($3, CASE WHEN status = 'sold' THEN sold_date END, $4) END,
+		sold_price = CASE WHEN $1 = 'sold' THEN COALESCE($5, CASE WHEN status = 'sold' THEN sold_price END) END
+		WHERE id = ANY($6::bigint[])
+		  AND ($7::jsonb IS NULL OR COALESCE((
 		    SELECT garments.status = 'sold'
-		       AND garments.sold_date IS json_extract(value, '$.sold_date')
-		       AND garments.sold_price IS json_extract(value, '$.sold_price')
-		    FROM json_each(?7) WHERE json_extract(value, '$.id') = garments.id
+		       AND garments.sold_date IS NOT DISTINCT FROM expected.sold_date
+		       AND garments.sold_price IS NOT DISTINCT FROM expected.sold_price
+		    FROM jsonb_to_recordset($7::jsonb) AS expected(id bigint, sold_date text, sold_price double precision)
+		    WHERE expected.id = garments.id LIMIT 1
 		  ), garments.status <> 'sold'))`,
-		input.Status, now, input.SoldDate, today, input.SoldPrice, string(ids), expectedSales)
+		input.Status, now, input.SoldDate, today, input.SoldPrice, input.IDs, expectedSales)
 	if err != nil {
 		return 0, err
 	}
@@ -229,14 +233,6 @@ func (s *Store) SetBatchStatus(ctx context.Context, input BatchStatus, today str
 		return 0, err
 	}
 	if count != int64(len(input.IDs)) {
-		var found int
-		err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM garments WHERE id IN (SELECT value FROM json_each(?))", string(ids)).Scan(&found)
-		if err != nil {
-			return 0, err
-		}
-		if found != len(input.IDs) {
-			return 0, ErrNotFound
-		}
 		return 0, ErrConflict
 	}
 	return count, tx.Commit()
@@ -258,9 +254,9 @@ var garmentOrder = map[string]string{
 	"price_desc":         "purchase_price DESC",
 	"price_asc":          "purchase_price ASC",
 	"wear_desc":          "wear_count DESC",
-	"cpw_asc": `wear_count <= 0,
-		(CASE WHEN status = 'sold' AND sold_price IS NOT NULL THEN MAX(0.0, purchase_price - sold_price)
-		ELSE purchase_price END) / NULLIF(wear_count, 0) ASC`,
+	"cpw_asc": `CASE WHEN wear_count <= 0 THEN 1 ELSE 0 END ASC,
+		(CASE WHEN status = 'sold' AND sold_price IS NOT NULL THEN GREATEST(0.0, purchase_price - sold_price)
+		ELSE purchase_price END) / NULLIF(wear_count, 0) ASC NULLS FIRST`,
 	"updated_desc": "updated_at DESC",
 }
 
@@ -273,9 +269,9 @@ func (f GarmentFilter) conditions() (string, []any) {
 	var conditions []string
 	var args []any
 	if f.Query != "" {
-		conditions = append(conditions, `(instr(lower(name), lower(?1)) > 0 OR instr(lower(brand), lower(?1)) > 0
-			OR instr(lower(color), lower(?1)) > 0 OR instr(lower(storage_location), lower(?1)) > 0
-			OR instr(lower(notes), lower(?1)) > 0)`)
+		conditions = append(conditions, `(strpos(lower(name), lower($1)) > 0 OR strpos(lower(brand), lower($1)) > 0
+			OR strpos(lower(color), lower($1)) > 0 OR strpos(lower(storage_location), lower($1)) > 0
+			OR strpos(lower(notes), lower($1)) > 0)`)
 		args = append(args, f.Query)
 	}
 	if len(f.Seasons) > 0 {
@@ -283,7 +279,7 @@ func (f GarmentFilter) conditions() (string, []any) {
 		for _, season := range seasons {
 			for _, filter := range f.Seasons {
 				if filter == season {
-					matches = append(matches, "season_"+season+" = 1")
+					matches = append(matches, "season_"+season+" = TRUE")
 					break
 				}
 			}
@@ -293,11 +289,11 @@ func (f GarmentFilter) conditions() (string, []any) {
 		}
 	}
 	if f.CategoryID != 0 {
-		conditions = append(conditions, "category_id = ?")
+		conditions = append(conditions, fmt.Sprintf("category_id = $%d", len(args)+1))
 		args = append(args, f.CategoryID)
 	}
 	if f.Status != "" {
-		conditions = append(conditions, "status = ?")
+		conditions = append(conditions, fmt.Sprintf("status = $%d", len(args)+1))
 		args = append(args, f.Status)
 	}
 	if len(conditions) == 0 {
@@ -312,7 +308,7 @@ func (s *Store) Garments(ctx context.Context, filter GarmentFilter) ([]Garment, 
 		return nil, 0, fmt.Errorf("invalid garment sort: %q", filter.Sort)
 	}
 	where, args := filter.conditions()
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -324,7 +320,7 @@ func (s *Store) Garments(ctx context.Context, filter GarmentFilter) ([]Garment, 
 	}
 	query := "SELECT " + garmentColumns + " FROM garments" + where + " ORDER BY " + order + ", id DESC"
 	if filter.Limit > 0 {
-		query += " LIMIT ? OFFSET ?"
+		query += fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
 		args = append(args, filter.Limit, filter.Offset)
 	}
 	garments, err := listGarments(ctx, tx, query, args...)

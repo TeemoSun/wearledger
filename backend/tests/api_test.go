@@ -25,6 +25,7 @@ import (
 	"github.com/TeemoSun/wearledger/internal/database"
 	"github.com/TeemoSun/wearledger/internal/media"
 	"github.com/TeemoSun/wearledger/internal/service"
+	"github.com/TeemoSun/wearledger/internal/testdb"
 )
 
 const (
@@ -44,7 +45,7 @@ func setup(t *testing.T, behindProxy bool) *fixture {
 	t.Helper()
 	dir := t.TempDir()
 	cfg := config.Config{
-		DBPath: filepath.Join(dir, "test.db"), UploadsDir: filepath.Join(dir, "uploads"),
+		DatabaseURL: testdb.NewSchema(t), UploadsDir: filepath.Join(dir, "uploads"),
 		StaticDir: filepath.Join(dir, "static"), TZ: "Pacific/Kiritimati",
 		AuthUsername: username, AuthPassword: password, JWTSecret: secret, CookieSecure: "false",
 	}
@@ -67,7 +68,7 @@ func setup(t *testing.T, behindProxy bool) *fixture {
 		t.Fatal(err)
 	}
 
-	store, err := database.Open(context.Background(), cfg.DBPath)
+	store, err := database.Open(context.Background(), cfg.DatabaseURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -433,6 +434,9 @@ func TestGarmentCRUDFilteringBatchAndSale(t *testing.T) {
 	if page := garments(t, f, auth, "?q=%E4%B8%8A%E5%B1%82&season=summer"); page.Total != 1 || page.Items[0].ID != summer.ID {
 		t.Fatalf("location search: %+v", page)
 	}
+	if page := garments(t, f, auth, "?q=%25"); page.Total != 0 {
+		t.Fatalf("search treated an encoded percent sign as a wildcard: %+v", page)
+	}
 	if page := garments(t, f, auth, "?sort=price_desc&page=2&page_size=1"); page.Total != 2 ||
 		page.Page != 2 || page.PageSize != 1 || len(page.Items) != 1 || page.Items[0].ID != summer.ID {
 		t.Fatalf("pagination: %+v", page)
@@ -476,13 +480,22 @@ func TestGarmentCRUDFilteringBatchAndSale(t *testing.T) {
 	}
 	batch.IDs = []int64{winter.ID, summer.ID, winter.ID}
 	batch.ExpectedSales = []database.BatchSaleSnapshot{}
-	check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 409)
+	conflict := check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 409)
+	if string(conflict.body) != "{\"error\":\"所选衣物的售出信息已变化，请刷新后重新确认\"}\n" {
+		t.Fatalf("unexpected batch conflict response: %s", conflict.body)
+	}
 	if page := garments(t, f, auth, "?status=stored"); page.Total != 0 {
 		t.Fatal("an unconfirmed sale partially applied the batch")
 	}
 	stalePrice := soldPrice - 1
 	batch.ExpectedSales = []database.BatchSaleSnapshot{{ID: winter.ID, SoldDate: &soldDate, SoldPrice: &stalePrice}}
 	check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 409)
+	batch.IDs = []int64{winter.ID, 9999}
+	missing := check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 404)
+	if string(missing.body) != "{\"error\":\"记录不存在\"}\n" {
+		t.Fatalf("unexpected batch not found response: %s", missing.body)
+	}
+	batch.IDs = []int64{winter.ID, summer.ID, winter.ID}
 	batch.ExpectedSales[0].SoldPrice = &soldPrice
 	result := decode[map[string]int](t, check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 200))
 	if result["updated"] != 2 {
@@ -502,6 +515,12 @@ func TestGarmentCRUDFilteringBatchAndSale(t *testing.T) {
 	sold = decode[service.Garment](t, check(t, send(t, f, auth, "GET", idPath, nil, nil), 200))
 	if sold.SoldDate == nil || (*sold.SoldDate != before && *sold.SoldDate != after) {
 		t.Fatalf("batch sale date did not default to today: %v", sold.SoldDate)
+	}
+	batch.Status = "active"
+	batch.ExpectedSales = []database.BatchSaleSnapshot{{ID: winter.ID, SoldDate: sold.SoldDate}}
+	result = decode[map[string]int](t, check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 200))
+	if result["updated"] != 1 {
+		t.Fatal("matching null sale price did not confirm the status change")
 	}
 	check(t, send(t, f, auth, "DELETE", idPath, nil, nil), 204)
 	check(t, send(t, f, auth, "GET", idPath, nil, nil), 404)

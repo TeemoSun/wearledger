@@ -1,10 +1,6 @@
 package database
 
-import (
-	"context"
-
-	sqlite3 "modernc.org/sqlite/lib"
-)
+import "context"
 
 type CategoryInput struct {
 	Name      string `json:"name"`
@@ -49,31 +45,20 @@ func (s *Store) Categories(ctx context.Context) ([]Category, error) {
 }
 
 func (s *Store) CreateCategory(ctx context.Context, input CategoryInput, now int64) (Category, error) {
-	category, err := scanCategory(s.db.QueryRowContext(ctx, `INSERT INTO categories (name, group_name, icon, sort_order, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?) RETURNING `+categoryColumns+`, 0, 0`,
+	return scanCategory(s.db.QueryRowContext(ctx, `INSERT INTO categories (name, group_name, icon, sort_order, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6) RETURNING `+categoryColumns+`, 0, 0`,
 		input.Name, input.GroupName, input.Icon, input.SortOrder, now, now))
-	if isConstraint(err, sqlite3.SQLITE_CONSTRAINT_UNIQUE) {
-		err = ErrConflict
-	}
-	return category, err
 }
 
 func (s *Store) UpdateCategory(ctx context.Context, id int64, input CategoryInput, now int64) (Category, error) {
-	category, err := scanCategory(s.db.QueryRowContext(ctx, `UPDATE categories SET name = ?, group_name = ?, icon = ?, sort_order = ?, updated_at = ? WHERE id = ?
+	return scanCategory(s.db.QueryRowContext(ctx, `UPDATE categories SET name = $1, group_name = $2, icon = $3, sort_order = $4, updated_at = $5 WHERE id = $6
 		RETURNING `+categoryColumns+`, (SELECT COUNT(*) FROM garments WHERE category_id = categories.id),
 		(SELECT COALESCE(SUM(purchase_price), 0) FROM garments WHERE category_id = categories.id)`,
 		input.Name, input.GroupName, input.Icon, input.SortOrder, now, id))
-	if isConstraint(err, sqlite3.SQLITE_CONSTRAINT_UNIQUE) {
-		err = ErrConflict
-	}
-	return category, err
 }
 
 func (s *Store) DeleteCategory(ctx context.Context, id int64) error {
-	err := s.db.QueryRowContext(ctx, "DELETE FROM categories WHERE id = ? RETURNING id", id).Scan(&id)
-	if isForeignKey(err) {
-		return ErrConflict
-	}
+	err := s.db.QueryRowContext(ctx, "DELETE FROM categories WHERE id = $1 RETURNING id", id).Scan(&id)
 	return recordError(err)
 }
 
@@ -101,6 +86,6 @@ func (s *Store) Preferences(ctx context.Context) (Preferences, error) {
 }
 
 func (s *Store) UpdatePreferences(ctx context.Context, prefs Preferences, now int64) (Preferences, error) {
-	return scanPreferences(s.db.QueryRowContext(ctx, `UPDATE preferences SET default_view = ?, currency_symbol = ?, idle_warn_days = ?, updated_at = ?
+	return scanPreferences(s.db.QueryRowContext(ctx, `UPDATE preferences SET default_view = $1, currency_symbol = $2, idle_warn_days = $3, updated_at = $4
 		WHERE id = 1 RETURNING `+preferenceColumns, prefs.DefaultView, prefs.CurrencySymbol, prefs.IdleWarnDays, now))
 }
