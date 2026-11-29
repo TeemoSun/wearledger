@@ -102,6 +102,17 @@ docker build -t wearledger-cutout:local cutout
 WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local docker compose -f compose.yaml -f compose.cutout.yaml up -d --no-build
 ```
 
+### 前端视觉自检约定（禁用临时装 Playwright）
+
+1. **禁止临时安装重型浏览器依赖**：严禁在仓库或 `/tmp` 中临时 `npm install playwright`、`playwright-core` 或 `puppeteer`，避免依赖安装、超时等待与脆弱选择器调试拖慢交付。
+2. **使用本机 Chrome + Node 原生 CDP 轻量截图**：
+   - 如本地无专用 E2E 套件，统一起 `vite`（可通过 `VITE_API_TARGET` 代理到已运行的后端），调用系统 Chrome（`google-chrome --headless=new --no-sandbox --no-proxy-server --remote-debugging-port=<port> --user-data-dir=/tmp/...`）+ Node 原生 `fetch` / `WebSocket` 直连 CDP，通过 `Emulation.setDeviceMetricsOverride`（桌面 `1280×900`、移动 `390×844`）与 `Page.captureScreenshot` 输出 PNG 后直接看图检查布局与对比度。
+   - 若环境存在系统 `http_proxy`，启动本地 Chrome 与请求 `127.0.0.1` 时务必带 `--no-proxy-server` 或清空代理环境变量。
+3. **避开脆弱的长链路点击与遮罩冲突**：
+   - 校验浅/深色模式时，**不要在 `Dialog` 全屏遮罩打开期间去点底层页面的 `ThemeToggle`**；直接在评估脚本中切换 `document.documentElement.classList.toggle('dark', ...)` 或预先设置 `localStorage['wearledger-theme']` 后刷新页面。
+   - 校验多状态/多组件变体时，优先使用临时预览页铺开一次截全图；操作弹窗内重名控件时必须先把作用域限定到目标 `[role="dialog"]`。
+4. **验证后彻底清理**：截图确认后立即终止后台进程并删除临时预览文件、截图与 Chrome 临时 profile。
+
 ---
 
 ## 3. 关键工程约定与不变量（接手必读）
@@ -132,5 +143,5 @@ WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local docker compose -f compose.yaml -
 
 提交代码前确保满足：
 1. 涉及后端改动：`cd backend && CGO_ENABLED=0 go vet ./... && TEST_DATABASE_URL=... go test -race -count=1 ./...` 全部通过。
-2. 涉及前端改动：`cd frontend && npm run build`（`tsc -b` + Vite）零报错，并在真实桌面/移动端尺寸（含浅色/深色主题）确认无布局错位或类型警告。
+2. 涉及前端改动：`cd frontend && npm run build`（`tsc -b` + Vite）零报错，并按上方「前端视觉自检约定」在真实桌面/移动端尺寸（含浅色/深色主题）确认无布局错位、遮罩冲突或类型警告。
 3. 涉及路由、字段、环境变量或容器入口变更：同步更新 [`README.md`](README.md)、[`.env.example`](.env.example) 与 [`docs/DESIGN.md`](docs/DESIGN.md)，确认与 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml) 的 CI 流程兼容。
