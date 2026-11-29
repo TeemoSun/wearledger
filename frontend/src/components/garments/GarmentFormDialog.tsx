@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Save } from 'lucide-react'
+import { Check, ChevronDown, Pipette, Save } from 'lucide-react'
 import { useId, useRef, useState, type ComponentProps, type FormEvent } from 'react'
 import { ApiError, errorMessage } from '@/api/client'
 import { saveGarment, uploadGarmentImage } from '@/api/garments'
@@ -15,7 +15,7 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { usePrefsStore } from '@/stores/usePrefsStore'
 import { toast } from '@/stores/useToastStore'
 import type { Category, Garment, GarmentInput, GarmentStatus, Season } from '@/types/api'
-import { categoryOptions } from './categoryOptions'
+import { GarmentCategoryPicker } from './GarmentCategoryPicker'
 import { GarmentImage } from './GarmentImage'
 import { GarmentSilhouette } from './GarmentSilhouette'
 import { ImagePicker } from './ImagePicker'
@@ -86,9 +86,20 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const categoryTrigger = useRef<HTMLButtonElement>(null)
   const firstSeason = useRef<HTMLButtonElement>(null)
   const selectedCategory = categories.find((category) => String(category.id) === categoryId)
+  const validHex = HEX_COLOR.test(hex.trim()) ? hex.trim().toLowerCase() : ''
+  const pickerColor = validHex.length === 4 ? validHex.replace(/([\da-f])/g, '$1$1') : validHex
+  const selectedSwatch = swatches.find((swatch) => swatch.hex === pickerColor)
+
   function fieldChanged() {
     setFieldDirty(true)
     draft.update({ dirty: true })
+  }
+
+  function changeCustomColor(next: string) {
+    if (selectedSwatch && color === selectedSwatch.label && next.trim().toLowerCase() !== validHex) setColor('')
+    setHex(next)
+    fieldChanged()
+    if (invalid?.field === 'color_hex') setInvalid(undefined)
   }
 
   function changeFile(next: File | null) {
@@ -216,10 +227,13 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
             <div className="grid grid-cols-2 gap-3">
               <div className="min-w-0">
                 <label className="form-label" htmlFor={id + '-category'}>品类 <span aria-hidden="true" className="text-danger">*</span></label>
-                <Select ref={categoryTrigger} id={id + '-category'} label="品类" value={categoryId}
-                  onChange={(value) => { setCategoryId(value); fieldChanged(); if (invalid?.field === 'category') setInvalid(undefined) }}
-                  options={categoryOptions(categories)} disabled={busy || categories.length === 0} placeholder="选择品类"
-                  required invalid={invalid?.field === 'category'} describedBy={invalid?.field === 'category' ? errorId : undefined} />
+                <GarmentCategoryPicker ref={categoryTrigger} id={id + '-category'} selected={selectedCategory}
+                  onSelect={(category) => {
+                    if (category.id !== selectedCategory?.id) { setCategoryId(String(category.id)); fieldChanged() }
+                    if (invalid?.field === 'category') setInvalid(undefined)
+                  }}
+                  categories={categories} disabled={busy || categories.length === 0}
+                  invalid={invalid?.field === 'category'} describedBy={invalid?.field === 'category' ? errorId : undefined} />
                 {fieldError('category')}
               </div>
               <div className="min-w-0">
@@ -309,13 +323,23 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                   <p className="form-label" id={id + '-swatches'}>常用颜色</p>
                   <div role="group" aria-labelledby={id + '-swatches'} className="grid grid-cols-4 gap-1 min-[320px]:grid-cols-5 sm:flex sm:flex-wrap">
                     {swatches.map(({ label, hex: value }) => <button key={value} type="button" aria-label={label} title={label}
-                      aria-pressed={hex.toLowerCase() === value} onClick={() => { setColor(label); setHex(value); fieldChanged(); if (invalid?.field === 'color_hex') setInvalid(undefined) }}
+                      aria-pressed={selectedSwatch?.hex === value} onClick={() => { setColor(label); setHex(value); fieldChanged(); if (invalid?.field === 'color_hex') setInvalid(undefined) }}
                       className="touch-square grid size-9 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail aria-pressed:border-accent/45 aria-pressed:bg-mark">
                       <span className="grid size-5 place-items-center rounded-full border border-control/75" style={{ backgroundColor: value }}>
-                        {hex.toLowerCase() === value && <Check size={14} aria-hidden="true" className="rounded-full bg-panel text-ink" />}
+                        {selectedSwatch?.hex === value && <Check size={14} aria-hidden="true" className="rounded-full bg-panel text-ink" />}
                       </span>
                     </button>)}
                   </div>
+                </div>
+                <div className="col-span-2">
+                  <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm font-medium hover:border-control/70 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+                    {pickerColor
+                      ? <span aria-hidden="true" className="size-5 rounded-full border border-control/75" style={{ backgroundColor: pickerColor }} />
+                      : <Pipette size={16} aria-hidden="true" className="text-dim" />}
+                    自定义颜色
+                    <input type="color" className="absolute inset-0 size-full cursor-pointer opacity-0"
+                      value={pickerColor || '#5d709a'} onInput={(event) => changeCustomColor(event.currentTarget.value)} />
+                  </label>
                 </div>
                 <div>
                   <label className="form-label" htmlFor={id + '-color'}>颜色名称</label>
@@ -324,7 +348,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                 <div>
                   <label className="form-label" htmlFor={id + '-hex'}>十六进制色值</label>
                   <Input id={id + '-hex'} name="color_hex" spellCheck={false} placeholder="#5D709A" value={hex}
-                    {...controlError('color_hex')} onChange={(event) => setHex(event.target.value)} />
+                    {...controlError('color_hex')} onChange={(event) => changeCustomColor(event.target.value)} />
                   {fieldError('color_hex')}
                 </div>
                 {attributes.map(({ key, label }) => <div key={key}>
