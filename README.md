@@ -53,7 +53,7 @@ docker compose up -d --build
 使用发布版时，确保当前目录有同一版本的 Compose 文件，然后运行。
 
 ```bash
-docker compose -f compose.yaml -f compose.cutout.yaml pull
+docker compose -f compose.yaml -f compose.cutout.yaml pull wearledger cutout
 docker compose -f compose.yaml -f compose.cutout.yaml up -d --no-build
 ```
 
@@ -66,9 +66,9 @@ CPU 模式使用 ONNX Runtime 的低内存配置，独立进程同时处理一�
 ```bash
 export CUTOUT_RENDER_DEVICE=/dev/dri/renderD128
 export CUTOUT_RENDER_GID="$(stat -c '%g' "$CUTOUT_RENDER_DEVICE")"
-docker compose -f compose.yaml -f compose.cutout.yaml -f compose.cutout.gpu.yaml pull
+docker compose -f compose.yaml -f compose.cutout.yaml -f compose.cutout.gpu.yaml pull wearledger cutout
 docker compose -f compose.yaml -f compose.cutout.yaml -f compose.cutout.gpu.yaml up -d --no-build
-docker compose logs --tail=50 cutout
+docker compose -f compose.yaml -f compose.cutout.yaml logs --tail=50 cutout
 ```
 
 日志应出现 `cutout service ready: OpenVINO GPU` 和 Intel 设备名称。GPU 初始化失败时查看该容器的日志。测试时用同一批照片分别跑 CPU 和 GPU，记录日志里的 `elapsed_ms`、部署主机 报告的内存和功耗。耗时包含抠图服务读取输入、推理、PNG 编码和响应写入。要切回 CPU，用 CPU 小节的命令重建抠图容器。
