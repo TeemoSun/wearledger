@@ -22,16 +22,17 @@ export function Dialog({ title, description, children, footer, onClose, size = '
   const returnFocus = useRef<HTMLElement | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const layer = priority ? 'z-[80]' : 'z-50'
+  const sheet = size !== 'small'
 
   return (
     <Radix.Root open onOpenChange={(open) => { if (!open && !busy) onClose?.() }}>
       <Radix.Portal>
-        <Radix.Overlay className={cn('fixed inset-0 bg-overlay', layer)} />
-        <div className={cn('pointer-events-none fixed inset-0 grid place-items-center px-3 py-[max(0.75rem,env(safe-area-inset-top),env(safe-area-inset-bottom))] sm:p-6', layer)}>
+        <Radix.Overlay className={cn('fixed inset-0 bg-overlay', sheet && 'max-sm:backdrop-blur-xs', layer)} />
+        <div className={cn('pointer-events-none fixed inset-0 grid place-items-center px-3 py-[max(0.75rem,env(safe-area-inset-top),env(safe-area-inset-bottom))] sm:p-6', sheet && 'max-sm:items-end max-sm:px-0 max-sm:pt-6 max-sm:pb-0', layer)}>
           <Radix.Content
             role={role}
             aria-busy={busy}
-            className={cn('dialog-enter pointer-events-auto flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-float', sizes[size])}
+            className={cn('dialog-enter pointer-events-auto flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-float sm:rounded-2xl', sizes[size], sheet && 'dialog-sheet max-sm:max-h-[92dvh] max-sm:rounded-t-2xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0')}
             {...(!description ? { 'aria-describedby': undefined } : {})}
             onEscapeKeyDown={(event) => { if (!onClose || busy) event.preventDefault() }}
             onInteractOutside={(event) => { if (!onClose || busy) event.preventDefault() }}
@@ -51,9 +52,10 @@ export function Dialog({ title, description, children, footer, onClose, size = '
               }
             }}
           >
-            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-panel px-4 py-3 sm:px-6 sm:py-4">
+            {sheet && <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-line sm:hidden" />}
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-panel px-4 py-3.5 sm:px-6 sm:py-4">
               <div className="min-w-0 self-center">
-                <Radix.Title ref={heading} tabIndex={-1} className="line-clamp-2 text-xl leading-tight font-semibold wrap-anywhere outline-none">{title}</Radix.Title>
+                <Radix.Title ref={heading} tabIndex={-1} className="line-clamp-2 text-lg leading-tight font-bold tracking-[-0.02em] wrap-anywhere outline-none sm:text-xl">{title}</Radix.Title>
                 {description && <Radix.Description className="mt-1.5 text-sm leading-6 text-dim">{description}</Radix.Description>}
               </div>
               {onClose && <Radix.Close asChild>
@@ -63,7 +65,7 @@ export function Dialog({ title, description, children, footer, onClose, size = '
             <div className="min-h-0 overflow-y-auto overscroll-contain scroll-py-3">
               {children}
             </div>
-            {footer && <div className="shrink-0 border-t border-line bg-panel px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+            {footer && <div className="shrink-0 border-t border-line bg-panel px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6">
               {footer}
             </div>}
           </Radix.Content>

@@ -1,12 +1,12 @@
-import { useEffect, useId, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 
 const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 
-export function ImagePicker({ file, onChange, disabled, label = '选择衣物图片', previewSize = 'small', className }: {
-  file: File | null; onChange: (file: File | null) => void; disabled?: boolean; label?: string; previewSize?: 'small' | 'large'; className?: string
+export function ImagePicker({ file, onChange, disabled, existingPreview, previewSize = 'small' }: {
+  file: File | null; onChange: (file: File | null) => void; disabled?: boolean; existingPreview?: ReactNode; previewSize?: 'small' | 'large'
 }) {
   const input = useRef<HTMLInputElement>(null)
   const hint = useId()
@@ -42,22 +42,31 @@ export function ImagePicker({ file, onChange, disabled, label = '选择衣物图
   }
 
   const url = preview?.file === file ? preview?.url : undefined
+  const label = file || existingPreview ? '更换图片' : '选择图片'
   return (
-    <div onDragOver={(event) => { event.preventDefault(); if (!disabled) setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={drop}
-      className={cn('rounded-lg border border-dashed border-control bg-canvas p-3', dragging && 'border-accent bg-mark', className)}>
+    <div onDragOver={(event) => { event.preventDefault(); if (!disabled) setDragging(true) }}
+      onDragLeave={(event) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragging(false) }} onDrop={drop}
+      className={cn('rounded-xl border border-dashed border-control/45 bg-rail/55 p-3 transition-colors',
+        !disabled && (dragging ? 'border-accent bg-mark' : 'hover:border-accent/60 hover:bg-rail'))}>
       <input ref={input} hidden name="file" type="file" accept={allowed.join(',')} disabled={disabled} aria-label={label} onChange={(event) => {
         select(event.currentTarget.files)
         event.currentTarget.value = ''
       }} />
-      <div className="flex flex-wrap items-center gap-3">
-        {url && <img src={url} width={56} height={68} alt="待上传图片预览" className={cn('rounded-md object-contain', previewSize === 'large' ? 'h-36 w-full bg-rail md:h-48' : 'h-[68px] w-14')} />}
-        <div className="min-w-0 flex-1">
-          <Button size="small" disabled={disabled} onClick={() => input.current?.click()} aria-invalid={Boolean(error)} aria-describedby={error ? hint + ' ' + errorId : hint}>
-            <ImagePlus size={16} aria-hidden="true" />{file ? '重新选择' : label}
-          </Button>
-          <p id={hint} className="mt-2 text-xs leading-5 text-dim wrap-anywhere">{file?.name ?? '可拖放一张 JPEG、PNG、WebP 或 GIF，最大 10 MB。'}</p>
+      <div className="relative flex items-center gap-3">
+        <div className={cn('grid aspect-[4/5] shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-panel', previewSize === 'large' ? 'w-20 sm:w-24' : 'w-14')}>
+          {url ? <img src={url} alt="待上传图片预览" className="size-full object-contain" />
+            : existingPreview || <ImagePlus size={22} strokeWidth={1.5} aria-hidden="true" className="text-dim" />}
         </div>
-        {file && <Button variant="ghost" size="icon" aria-label="移除待上传图片" disabled={disabled} onClick={() => { setError(''); onChange(null) }}><X size={17} aria-hidden="true" /></Button>}
+        <div className="min-w-0 flex-1">
+          <button type="button" disabled={disabled} onClick={() => input.current?.click()} aria-invalid={Boolean(error)}
+            aria-describedby={error ? hint + ' ' + errorId : hint}
+            className="rounded text-left text-sm font-semibold text-accent after:absolute after:inset-0 disabled:opacity-55">{label}</button>
+          <p id={hint} title={file?.name} className={cn('mt-0.5 text-xs leading-5 text-dim', file && 'truncate')}>
+            {file?.name ?? 'JPG · PNG · WebP · GIF，10 MB 内'}
+          </p>
+        </div>
+        {file && <Button variant="ghost" size="icon" className="relative z-10" aria-label="移除待上传图片" disabled={disabled}
+          onClick={() => { setError(''); onChange(null) }}><X size={17} aria-hidden="true" /></Button>}
       </div>
       {error && <p id={errorId} className="mt-2 text-sm text-danger" role="alert">{error}</p>}
     </div>

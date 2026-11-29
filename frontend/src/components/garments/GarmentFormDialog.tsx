@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Save } from 'lucide-react'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type ComponentProps, type FormEvent } from 'react'
 import { ApiError, errorMessage } from '@/api/client'
 import { saveGarment, uploadGarmentImage } from '@/api/garments'
 import { Button } from '@/components/ui/Button'
@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { seasons, seasonInfo, statuses, statusLabels } from '@/lib/catalog'
+import { cn } from '@/lib/cn'
 import { HEX_COLOR, today } from '@/lib/format'
 import type { DraftState } from '@/lib/useUnsavedChanges'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -32,6 +33,21 @@ const attributes = [
   { key: 'purchase_channel', label: '购入渠道' },
 ] as const
 
+const dateControlClass = 'max-sm:px-2 max-[359px]:px-1 max-[359px]:text-sm'
+
+function PriceInput({ currency, 'aria-describedby': describedBy, ...props }: ComponentProps<typeof Input> & { currency: string }) {
+  const currencyId = useId()
+  const prefixWidth = `min(38%, calc(0.75rem + ${[...currency].length}em))`
+  return (
+    <div className="relative">
+      <span id={currencyId} className="pointer-events-none absolute inset-y-0 left-3 grid content-center overflow-hidden text-sm text-dim"
+        style={{ maxWidth: `calc(${prefixWidth} - 1rem)` }}><span className="truncate">{currency}</span></span>
+      <Input type="number" min="0" step="any" inputMode="decimal" style={{ paddingInlineStart: prefixWidth }}
+        aria-describedby={describedBy ? `${currencyId} ${describedBy}` : currencyId} {...props} />
+    </div>
+  )
+}
+
 interface GarmentFormProps {
   garment?: Garment
   categories: Category[]
@@ -53,6 +69,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const [fieldDirty, setFieldDirty] = useState(false)
   const { busy } = draft
   const timeZone = usePrefsStore((state) => state.preferences?.time_zone ?? 'Asia/Shanghai')
+  const currency = usePrefsStore((state) => state.preferences?.currency_symbol ?? '¥')
   const preferencesToday = usePrefsStore((state) => state.preferences?.today)
   const authToday = useAuthStore((state) => state.today)
   const serverToday = preferencesToday || authToday
@@ -169,8 +186,8 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
       <div className="space-y-2">
         {invalid && <p className="text-sm text-danger">请检查表单中标记的字段。</p>}
         {error && <p role="alert" className="rounded-lg bg-danger-bg p-2.5 text-sm whitespace-pre-line text-danger">{error}</p>}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button onClick={onClose} disabled={busy}>取消</Button>
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
+          <Button variant="secondary" onClick={onClose} disabled={busy}>取消</Button>
           <Button type="submit" form={formId} variant="primary" busy={busy}>
             {!busy && <Save size={16} aria-hidden="true" />}{busy ? '保存中…' : saved && file && !fieldDirty ? '重试上传' : '保存衣物'}
           </Button>
@@ -182,97 +199,116 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
         fieldChanged()
         if (event.target instanceof HTMLInputElement && invalid?.field === event.target.name) setInvalid(undefined)
       }}>
-        <fieldset disabled={busy} className="space-y-6 px-4 py-5 sm:px-6">
-          <div className="grid gap-5 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.6fr)]">
-            <div className="min-w-0 space-y-2">
-              <p className="form-label">衣物图片 <span className="text-xs font-normal text-dim">（选填）</span></p>
-              {garment?.image_url && !file && <GarmentImage garment={garment} category={selectedCategory} variant="contain" className="h-40 rounded-lg border border-line md:h-56" />}
-              <ImagePicker file={file} onChange={changeFile} disabled={busy} previewSize="large" className={!garment?.image_url && !file ? "md:min-h-56 md:content-center" : undefined} label={garment?.image_url ? '选择替换图片' : '选择衣物图片'} />
+        <fieldset disabled={busy} className="min-w-0 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
+          <ImagePicker file={file} onChange={changeFile} disabled={busy} previewSize="large"
+            existingPreview={garment?.image_url && <GarmentImage garment={garment} category={selectedCategory} variant="contain" decorative className="size-full" />} />
+
+          <section aria-labelledby={id + '-basics'} className="space-y-3.5">
+            <h3 id={id + '-basics'} className="text-sm font-semibold">基本信息</h3>
+            <div>
+              <label className="form-label" htmlFor={id + '-name'}>衣物名称 <span aria-hidden="true" className="text-danger">*</span></label>
+              <Input id={id + '-name'} name="name" defaultValue={garment?.name} placeholder="例如：米色防风风衣" required {...controlError('name')} />
+              {fieldError('name')}
             </div>
-            <div className="grid content-start gap-x-3 gap-y-3.5 min-[380px]:grid-cols-2 sm:gap-x-4">
-              <div className="min-w-0 min-[380px]:max-sm:col-span-2">
-                <label className="form-label" htmlFor={id + '-name'}>衣物名称 <span aria-hidden="true" className="text-danger">*</span></label>
-                <Input id={id + '-name'} name="name" defaultValue={garment?.name} placeholder="例如，米色风衣…" required {...controlError('name')} />
-                {fieldError('name')}
-              </div>
-              <div className="min-w-0 min-[380px]:max-sm:col-span-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0">
                 <label className="form-label" htmlFor={id + '-category'}>品类 <span aria-hidden="true" className="text-danger">*</span></label>
-                <Select ref={categoryTrigger} id={id + '-category'} label="品类" value={categoryId} onChange={(value) => { setCategoryId(value); fieldChanged(); if (invalid?.field === 'category') setInvalid(undefined) }}
+                <Select ref={categoryTrigger} id={id + '-category'} label="品类" value={categoryId}
+                  onChange={(value) => { setCategoryId(value); fieldChanged(); if (invalid?.field === 'category') setInvalid(undefined) }}
                   options={categoryOptions(categories)} disabled={busy || categories.length === 0} placeholder="选择品类"
                   required invalid={invalid?.field === 'category'} describedBy={invalid?.field === 'category' ? errorId : undefined} />
                 {fieldError('category')}
               </div>
-              <div>
-                <label className="form-label" htmlFor={id + '-purchase_date'}>购入日期 <span aria-hidden="true" className="text-danger">*</span></label>
-                <Input id={id + '-purchase_date'} name="purchase_date" type="date" value={purchaseDate} onChange={(event) => setEditedPurchaseDate(event.target.value)}
-                  className="max-sm:px-2" min="0001-01-01" max="9999-12-31" required {...controlError('purchase_date')}
-                  aria-describedby={invalid?.field === 'purchase_date' ? errorId : id + '-purchase-help'} />
-                {fieldError('purchase_date')}
-                <p id={id + '-purchase-help'} className="mt-1 text-xs text-dim">可用日历选择年、月、日。</p>
-              </div>
-              <div>
-                <label className="form-label" htmlFor={id + '-purchase_price'}>购入金额 <span aria-hidden="true" className="text-danger">*</span></label>
-                <Input id={id + '-purchase_price'} name="purchase_price" type="number" min="0" step="any" inputMode="decimal" defaultValue={garment?.purchase_price ?? 0} required {...controlError('purchase_price')} />
-                {fieldError('purchase_price')}
-              </div>
-              <div>
+              <div className="min-w-0">
                 <label className="form-label" htmlFor={id + '-status'}>状态 <span aria-hidden="true" className="text-danger">*</span></label>
-                <Select id={id + '-status'} label="状态" value={status} onChange={(value) => { setStatus(value as GarmentStatus); fieldChanged(); if (invalid?.field.startsWith('sold_')) setInvalid(undefined) }}
+                <Select id={id + '-status'} label="状态" value={status}
+                  onChange={(value) => { setStatus(value as GarmentStatus); fieldChanged(); if (invalid?.field.startsWith('sold_')) setInvalid(undefined) }}
                   required options={statuses.map((value) => ({ value, label: statusLabels[value] }))} disabled={busy} />
               </div>
-              <div>
+            </div>
+            <fieldset aria-labelledby={id + '-season-label'} className="min-w-0" {...controlError('season')}>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span id={id + '-season-label'} className="text-sm font-medium text-ink">适穿季节 <span aria-hidden="true" className="text-danger">*</span></span>
+                <button type="button" aria-pressed={selectedSeasons.length === seasons.length}
+                  onClick={() => { setSelectedSeasons([...seasons]); fieldChanged(); if (invalid?.field === 'season') setInvalid(undefined) }}
+                  className="relative min-h-7 rounded-full border border-line px-2.5 py-1 text-xs font-medium text-dim transition-colors after:absolute after:-inset-y-2 after:inset-x-0 hover:border-control hover:text-ink aria-pressed:border-accent/45 aria-pressed:bg-mark aria-pressed:text-accent">
+                  四季通用
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {seasons.map((season, index) => {
+                  const { icon: Icon, short } = seasonInfo[season]
+                  return <button type="button" key={season} ref={index === 0 ? firstSeason : undefined}
+                    {...(index === 0 ? controlError('season') : {})} aria-pressed={selectedSeasons.includes(season)} onClick={() => toggleSeason(season)}
+                    className="choice touch-target border border-line px-1.5 aria-pressed:border-accent/45">
+                    <Icon size={14} className="shrink-0" aria-hidden="true" />{short}
+                  </button>
+                })}
+              </div>
+              {fieldError('season')}
+            </fieldset>
+          </section>
+
+          <section aria-labelledby={id + '-purchase'} className="space-y-3 rounded-xl border border-line bg-rail/45 p-3.5 sm:p-4">
+            <h3 id={id + '-purchase'} className="text-xs font-semibold tracking-wide text-dim">入手与穿着</h3>
+            <div className="grid grid-cols-1 gap-3 min-[320px]:grid-cols-2">
+              <div className="min-w-0">
+                <label className="form-label" htmlFor={id + '-purchase_date'}>购入日期 <span aria-hidden="true" className="text-danger">*</span></label>
+                <Input id={id + '-purchase_date'} name="purchase_date" type="date" value={purchaseDate} onChange={(event) => setEditedPurchaseDate(event.target.value)}
+                  className={dateControlClass} min="0001-01-01" max="9999-12-31" required {...controlError('purchase_date')} />
+                {fieldError('purchase_date')}
+              </div>
+              <div className="min-w-0">
+                <label className="form-label" htmlFor={id + '-purchase_price'}>购入金额 <span aria-hidden="true" className="text-danger">*</span></label>
+                <PriceInput id={id + '-purchase_price'} name="purchase_price" currency={currency}
+                  defaultValue={garment?.purchase_price ?? 0} required {...controlError('purchase_price')} />
+                {fieldError('purchase_price')}
+              </div>
+              <div className="col-start-1 min-w-0">
                 <label className="form-label" htmlFor={id + '-wear_count'}>{garment ? '校准穿着次数' : '初始穿着次数'} <span aria-hidden="true" className="text-danger">*</span></label>
-                <Input id={id + '-wear_count'} name="wear_count" type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" inputMode="numeric" defaultValue={garment?.wear_count ?? 0} required {...controlError('wear_count')} />
+                <div className="relative">
+                  <Input id={id + '-wear_count'} name="wear_count" type="number" min="0" max={Number.MAX_SAFE_INTEGER}
+                    step="1" inputMode="numeric" defaultValue={garment?.wear_count ?? 0} className="pr-8" required {...controlError('wear_count')} />
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 grid content-center text-sm text-dim">次</span>
+                </div>
                 {fieldError('wear_count')}
               </div>
-              <div hidden={status !== 'sold'}>
-                <label className="form-label" htmlFor={id + '-sold_date'}>售出日期</label>
-                <Input id={id + '-sold_date'} name="sold_date" type="date" min="0001-01-01" max="9999-12-31" defaultValue={garment?.sold_date ?? ''} disabled={status !== 'sold'} {...controlError('sold_date')} />
+              <div hidden={status !== 'sold'} className="col-start-1 min-w-0">
+                <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-1">
+                  <label className="text-sm font-medium text-ink" htmlFor={id + '-sold_date'}>售出日期</label>
+                  <span id={id + '-sold-hint'} className="text-xs text-dim">留空今天</span>
+                </div>
+                <Input id={id + '-sold_date'} name="sold_date" type="date" min="0001-01-01" max="9999-12-31" className={dateControlClass}
+                  defaultValue={garment?.sold_date ?? ''} disabled={status !== 'sold'} {...controlError('sold_date')}
+                  aria-describedby={invalid?.field === 'sold_date' ? id + '-sold-hint ' + errorId : id + '-sold-hint'} />
                 {fieldError('sold_date')}
-                <p className="mt-1 text-xs text-dim">留空时使用今天。</p>
               </div>
-              <div hidden={status !== 'sold'}>
+              <div hidden={status !== 'sold'} className="min-w-0 min-[320px]:col-start-2">
                 <label className="form-label" htmlFor={id + '-sold_price'}>售出金额</label>
-                <Input id={id + '-sold_price'} name="sold_price" type="number" min="0" step="any" inputMode="decimal" defaultValue={garment?.sold_price ?? ''} disabled={status !== 'sold'} {...controlError('sold_price')} />
+                <PriceInput id={id + '-sold_price'} name="sold_price" currency={currency}
+                  defaultValue={garment?.sold_price ?? ''} disabled={status !== 'sold'} {...controlError('sold_price')} />
                 {fieldError('sold_price')}
               </div>
-              <fieldset className="min-[380px]:col-span-2" {...controlError('season')}>
-                <legend className="form-label">适穿季节 <span aria-hidden="true" className="text-danger">*</span></legend>
-                <div className="flex flex-wrap gap-1.5">
-                  {seasons.map((season, index) => {
-                    const { icon: Icon, short } = seasonInfo[season]
-                    return <button type="button" key={season} ref={index === 0 ? firstSeason : undefined} {...(index === 0 ? controlError('season') : {})} aria-pressed={selectedSeasons.includes(season)} onClick={() => toggleSeason(season)} className="choice border border-line">
-                      <Icon size={14} aria-hidden="true" />{short}
-                    </button>
-                  })}
-                  <button type="button" aria-pressed={selectedSeasons.length === seasons.length}
-                    onClick={() => { setSelectedSeasons([...seasons]); fieldChanged(); if (invalid?.field === 'season') setInvalid(undefined) }}
-                    className="choice border border-line">
-                    四季通用
-                  </button>
-                </div>
-                {fieldError('season')}
-              </fieldset>
             </div>
-          </div>
+          </section>
 
-          <section className="border-t border-line pt-2">
+          <section className="overflow-hidden rounded-xl border border-line bg-panel">
             <h3>
-              <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md text-left font-semibold hover:text-accent"
+              <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-semibold hover:bg-rail/55 focus-visible:-outline-offset-2 sm:px-4"
                 aria-controls={id + '-attributes'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-                扩展属性 <span className="ml-auto text-xs font-normal text-dim">{extendedKeys.length} 项选填</span>
-                <ChevronDown size={16} aria-hidden="true" className={expanded ? 'rotate-180' : undefined} />
+                扩展属性 <span className="ml-auto text-xs font-normal text-dim">选填</span>
+                <ChevronDown size={16} aria-hidden="true" className={cn('shrink-0 text-dim', expanded && 'rotate-180')} />
               </button>
             </h3>
-            <div id={id + '-attributes'} hidden={!expanded}>
-              <div className="grid pt-3 gap-x-4 gap-y-3.5 sm:grid-cols-2 md:grid-cols-3">
-                <div className="sm:col-span-2 md:col-span-3">
+            <div id={id + '-attributes'} hidden={!expanded} className="border-t border-line px-3.5 py-3.5 sm:px-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
                   <p className="form-label" id={id + '-swatches'}>常用颜色</p>
-                  <div role="group" aria-labelledby={id + '-swatches'} className="flex flex-wrap gap-1.5">
+                  <div role="group" aria-labelledby={id + '-swatches'} className="grid grid-cols-4 gap-1 min-[320px]:grid-cols-5 sm:flex sm:flex-wrap">
                     {swatches.map(({ label, hex: value }) => <button key={value} type="button" aria-label={label} title={label}
                       aria-pressed={hex.toLowerCase() === value} onClick={() => { setColor(label); setHex(value); fieldChanged(); if (invalid?.field === 'color_hex') setInvalid(undefined) }}
-                      className="touch-square grid size-10 place-items-center rounded-lg border border-line hover:border-accent aria-pressed:border-accent aria-pressed:bg-mark">
-                      <span className="grid size-6 place-items-center rounded-full border border-zinc-500/45" style={{ backgroundColor: value }}>
+                      className="touch-square grid size-9 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail aria-pressed:border-accent/45 aria-pressed:bg-mark">
+                      <span className="grid size-5 place-items-center rounded-full border border-control/75" style={{ backgroundColor: value }}>
                         {hex.toLowerCase() === value && <Check size={14} aria-hidden="true" className="rounded-full bg-panel text-ink" />}
                       </span>
                     </button>)}
@@ -284,7 +320,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                 </div>
                 <div>
                   <label className="form-label" htmlFor={id + '-hex'}>十六进制色值</label>
-                  <Input id={id + '-hex'} name="color_hex" spellCheck={false} placeholder="#5D709A…" value={hex}
+                  <Input id={id + '-hex'} name="color_hex" spellCheck={false} placeholder="#5D709A" value={hex}
                     {...controlError('color_hex')} onChange={(event) => setHex(event.target.value)} />
                   {fieldError('color_hex')}
                 </div>
@@ -292,7 +328,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                   <label className="form-label" htmlFor={id + '-' + key}>{label}</label>
                   <Input id={id + '-' + key} name={key} defaultValue={garment?.[key]} />
                 </div>)}
-                <div className="sm:col-span-2 md:col-span-3 grid gap-3.5 sm:grid-cols-2">
+                <div className="col-span-2 grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className="form-label" htmlFor={id + '-care'}>护理说明</label>
                     <Textarea id={id + '-care'} name="care_notes" defaultValue={garment?.care_notes} />

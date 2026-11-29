@@ -29,7 +29,7 @@ export function Select({ value, onChange, options, label, id, ref, name, placeho
   const selected = options.flatMap((option) => 'group' in option ? option.options : [option]).find((option) => option.value === value)
   return (
     <Radix.Root value={value} onValueChange={onChange} name={name} disabled={disabled} required={required}>
-      <Radix.Trigger id={id} ref={ref} title={selected?.label} aria-label={label} aria-required={required} aria-invalid={invalid} aria-describedby={describedBy} className={cn(controlClass, 'flex items-center justify-between gap-2 text-left [&>span]:truncate', className)}>
+      <Radix.Trigger id={id} ref={ref} title={selected?.label} aria-label={label} aria-required={required} aria-invalid={invalid} aria-describedby={describedBy} className={cn(controlClass, 'flex items-center justify-between gap-2 text-left data-placeholder:text-dim [&>span]:truncate', className)}>
         <Radix.Value placeholder={placeholder} />
         <Radix.Icon asChild><ChevronDown aria-hidden="true" className="size-4 shrink-0 text-dim" /></Radix.Icon>
       </Radix.Trigger>
