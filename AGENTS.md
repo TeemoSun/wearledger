@@ -1,38 +1,135 @@
 # AGENTS.md — WearLedger
 
-个人衣物资产管理系统（WearLedger）：React 19 前端 + Go 1.26 (Chi + `jackc/pgx/v5`) 后端 + PostgreSQL 16，Docker Compose 部署。
-完整架构与字段口径见 [`docs/DESIGN.md`](docs/DESIGN.md)。
+个人衣物资产管理系统（**WearLedger**）：React 19 前端 + Go 1.26 (`Chi` + `jackc/pgx/v5`) 后端 + PostgreSQL 16 + 可选 Python (`u2netp.onnx`) 自动抠图 sidecar。
 
-## 常用命令
+- 产品字段、Schema 与完整接口定义见 [`docs/DESIGN.md`](docs/DESIGN.md)
+- 部署、反代、抠图与用户手册见 [`README.md`](README.md)
+
+---
+
+## 1. 架构与目录地图
+
+### 运行时拓扑
+
+```text
+Browser ──(HTTPS/HTTP)──▶ [Reverse Proxy] ──▶ wearledger (Go 1.26, :8080)
+                                                 ├── Static SPA (frontend/dist)
+                                                 ├── /api/* (Chi + JWT/CSRF)
+                                                 ├── pgx/v5 ──▶ PostgreSQL 16 (wearledger-db)
+                                                 ├── Local FS ──▶ $DATA_DIR/uploads/
+                                                 └── Worker (CUTOUT_URL) ──▶ cutout (:7000)
+```
+
+- 生产容器通过多阶段 `Dockerfile` 将 `frontend/dist` 与零 CGO Go 二进制打包在一起，由 Go `static.go` 直接托管静态资源并提供 SPA fallback（非 `/api`、非 `assets/` 且无扩展名路径回落至 `index.html`）。
+
+### 代码模块职责
+
+| 路径 | 职责与核心文件 |
+| --- | --- |
+| `backend/cmd/server/main.go` | CLI 入口、`serve()`、`-healthcheck` 探针、信号优雅停机、启动阶段 `database.Open` 与 `SyncAdmin`，有 `CUTOUT_URL` 时拉起后台抠图协程 |
+| `backend/internal/config/` | `config.go` 环境变量加载与校验（凭证长度/弱口令黑名单、目录防重叠、`DATABASE_URL`/`PG*`、`TRUST_PROXY`/`TRUSTED_PROXIES`/`COOKIE_SECURE`/`CUTOUT_URL`） |
+| `backend/internal/database/` | `database.go` 连接池（`MaxOpen=25`, `MaxIdle=5`, `ConnMaxLifetime=5m`, `lock_timeout=5s`, `statement_timeout=60s`）；`migrations.go` 事务 + 咨询锁幂等建表与 15 个内置分类种子；`auth.go`/`catalog.go`/`garments.go`/`wear.go`/`cutout.go`/`snapshot.go` 仓储层 |
+| `backend/internal/service/` | `garments.go` 与 `stats.go` 核心业务指标计算（`net_cost`、`cpw`、`holding_days`、`daily_cost`、`days_since_last_worn` 与看板聚合，全部按 `TZ` 日历计算） |
+| `backend/internal/media/` | `media.go` / `exif.go` / `webp.go`：基于文件魔数与真实解码校验图片格式（仅允许 JPEG/PNG/WebP/GIF），EXIF 方向校正，`golang.org/x/image` 生成 640px 缩略图、保存抠图结果及清理旧文件 |
+| `backend/internal/cutout/` | `worker.go`：轮询租约待处理抠图任务（`ClaimCutout` / `FinishCutout`），通过 HTTP POST 流式发往 `CUTOUT_URL` 并回存透明展示图与透明缩略图 |
+| `backend/internal/security/` | `tokens.go`（HS256 Access JWT + 随机 Refresh + HMAC CSRF）、`network.go`（`SameOrigin`、代理链尾解析 `X-Forwarded-*`、`ClientIP`）、`limiter.go`（按 IP 登录失败限流） |
+| `backend/internal/api/` | `api.go` Chi 路由与统一响应/CSP 头；`auth.go`、`catalog.go`、`garments.go`、`uploads.go`、`export.go`、`static.go` |
+| `backend/internal/testdb/` & `backend/tests/` | `testdb/postgres.go` 按测试用例动态创建独立 PostgreSQL Schema（`TEST_DATABASE_URL`），隔离并行集成测试；`tests/api_test.go`、`tests/cutout_test.go` |
+| `frontend/src/api/` | `client.ts`（统一 fetch、自动加 `X-CSRF-Token`、`401` 并发锁内自动续期重试、`navigator.locks` 跨标签页防刷新冲突）；`garments.ts` |
+| `frontend/src/stores/` | `useAuthStore.ts`（启动会先查 `/api/auth/me`，401 则静默走 `/api/auth/refresh`；遇到 `403` 等非 401 错误进 `phase='error'`）、`usePrefsStore.ts`（主题/偏好）、`useToastStore.ts` |
+| `frontend/src/pages/` | `LoginPage.tsx`、`OverviewPage.tsx`、`WardrobePage.tsx`、`CategoriesPage.tsx`、`SettingsPage.tsx` |
+| `frontend/src/components/` | `layout/`（`AppShell` / `PageHeading`）、`ui/`（Radix 无障碍原语封装）、`garments/`（画廊/台账收集视图、筛选抽屉、详情与表单弹窗、分类选择器、拍照/相册选择器 `ImagePicker`、16 品类染色预览 `GarmentSilhouette`）、`charts/`（Recharts 统计图） |
+| `frontend/src/assets/garment-previews/` | 16 套去色透明 WebP 服饰预览底图，由 `GarmentSilhouette.tsx` 通过 SVG `feComponentTransfer` 实时按衣物 `color_hex` 着色 |
+| `frontend/public/theme-init.js` | CSP 安全的独立脚本，在首屏渲染前读取 `localStorage['wearledger-theme']` 切换 `html.dark` 与 `<meta name="theme-color">` 防闪烁 |
+| `cutout/` | 可选 AI 抠图服务（`u2netp.onnx`），`server.py` 暴露 `/health` 与 `POST /cutout`，支持 `CUTOUT_MODE=cpu` (ONNX Runtime) 与 `gpu` (Intel OpenVINO GPU) |
+| `scripts/docker-entrypoint.sh` | 启动时探测 `/data/uploads` 可写性，若以 root 启动则修正属主并用 `su-exec appuser:appuser`（UID/GID 1000）降权运行 |
+
+---
+
+## 2. 开发模式与常用命令
+
+### 模式 A：前后端分离热更新（日常功能开发）
+
+1. **启动本地 PostgreSQL 16**（测试与开发建议建独立库 `wearledger` 与 `wearledger_test`）。
+2. **启动 Go 后端**（监听 `:8080`）：
 
 ```bash
-# 后端（Go >= 1.26，CGO_ENABLED=0 纯静态）
+export DATABASE_URL="postgres://wearledger:wearledger@127.0.0.1:5432/wearledger?sslmode=disable"
+export AUTH_USERNAME="admin"
+export AUTH_PASSWORD="YourDevPassword123"
+export JWT_SECRET="dev-only-jwt-secret-at-least-16-bytes"
+export DATA_DIR="./data"
+# 可选：联调本地抠图服务时加上 export CUTOUT_URL="http://127.0.0.1:7000/cutout"
+
+cd backend
+go run ./cmd/server
+```
+
+3. **启动 Vite 前端**（监听 `http://localhost:5173`，默认将 `/api` 代理至 `127.0.0.1:8080`，可通过 `VITE_API_TARGET` 指向局域网/远程实例）：
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+### 模式 B：纯测试与静态校验
+
+```bash
+# 后端：TEST_DATABASE_URL 为必填环境变量，每个测试自动隔离 Schema
 cd backend
 go vet ./...
 TEST_DATABASE_URL="postgres://wearledger:wearledger@127.0.0.1:5432/wearledger_test?sslmode=disable" go test -v -count=1 ./...
+TEST_DATABASE_URL="postgres://wearledger:wearledger@127.0.0.1:5432/wearledger_test?sslmode=disable" go test -race -count=1 ./...
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o wearledger ./cmd/server
 ./wearledger -healthcheck
 
-# 前端（Node 20+）
+# 前端：严格 TypeScript + Vite 构建，必须零报错
 cd frontend
-npm ci
-npm run dev       # http://localhost:5173，/api 代理到 127.0.0.1:8080
-npm run build     # tsc -b && vite build（严格模式，必须零错误）
-
-# Docker 构建与运行
-docker build -t wearledger:local .
-docker compose up -d --build
+npm run build
 ```
 
-## 关键工程约定
+### 模式 C：容器与可选抠图服务联调
 
-1. **公开仓库安全底线**：严禁提交 `.env`、`*.db`、`data/`、`uploads/`、`frontend/dist/`、`backend/wearledger` 或任何真实密码与密钥。
-2. **纯 Go 零 CGO**：PostgreSQL 驱动使用 `github.com/jackc/pgx/v5/stdlib`（纯 Go，零 CGO），图片缩略图处理使用标准库 + `golang.org/x/image`，确保 `CGO_ENABLED=0` 静态编译通过。
-3. **PostgreSQL 连接与迁移**：通过 `DATABASE_URL` 连接 PostgreSQL 16+，配置合理连接池（`SetMaxOpenConns(25)` / `SetMaxIdleConns(5)` / `SetConnMaxLifetime`）；表结构与预置种子分类在 `internal/database/migrations.go` 中通过事务与咨询锁幂等维护。
-4. **认证与安全**：
-   - `AUTH_USERNAME`、`AUTH_PASSWORD`（8-72 字节，禁止弱占位符）、`JWT_SECRET`（>=16 字节，禁止弱占位符）必须在启动时校验并同步到 `users` 表；凭据或 `JWT_SECRET` 指纹变更时自增 `token_version` 并吊销历史刷新令牌。
-   - 双 Token HttpOnly Cookie + HMAC `X-CSRF-Token` + Auth 路由 `Origin` 同源校验 + IP 登录限流。
-   - 上传图片仅允许 JPEG / PNG / WebP / GIF（禁止 SVG），随机文件名存储于 `$DATA_DIR/uploads/`，且通过受 `requireAuth` 保护的 `/api/uploads/{filename}` 提供服务。
-   - 保持严格 CSP（`script-src 'self'`，禁止在 `index.html` 写入内联 `<script>`；允许 `img-src 'self' data: blob:` 以支持本地预览与加密加载）。
-5. **时区一致性**：所有“今天”、穿衣打卡默认日期、持有天数、CPW 与月/年统计均基于 `TZ`（默认 `Asia/Shanghai`）本地日历。
-6. **UI 语言与规范**：全站界面使用简体中文，支持浅色/深色/跟随系统主题切换，支持画廊卡片与表格双视图，响应桌面与移动端屏幕。
+```bash
+# 仅核心应用（http://127.0.0.1:18090）
+docker build -t wearledger:local .
+docker compose up -d --build
+
+# 带 CPU 抠图（内网隔离 network: cutout）
+docker build -t wearledger-cutout:local cutout
+WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local docker compose -f compose.yaml -f compose.cutout.yaml up -d --no-build
+```
+
+---
+
+## 3. 关键工程约定与不变量（接手必读）
+
+1. **仓库安全底线**：严禁提交 `.env`、`*.db`、`data/`、`uploads/`、`frontend/dist/`、`backend/wearledger` 或任何真实凭据。Docker 部署时若 `.env` 密码含 `$`，需提示用户用单引号包裹或写 `$$` 防止 Compose 展开吞字。
+2. **纯 Go 零 CGO**：数据库驱动使用 `github.com/jackc/pgx/v5/stdlib`，图片处理使用标准库 + `golang.org/x/image`，任何改动不得引入 CGO 依赖，`CGO_ENABLED=0 go build` 必须通过。
+3. **PostgreSQL 迁移与并发冲突**：
+   - 表结构变更必须以幂等 `IF NOT EXISTS` / 迁移逻辑写入 `internal/database/migrations.go`，在事务与咨询锁（`migrationLockID`）内执行。
+   - 衣物编辑采用乐观锁（`garments.version`），更新不匹配时返回 `409 Conflict`；分类删除仅在无关联衣物时允许。
+   - 穿着记录（`wear_logs`）与 `garments.wear_count` / `last_worn_at` 必须保持原子一致性，`wear_count` 不得低于现存 `wear_logs` 条数。
+4. **认证、CSRF 与反向代理边界**：
+   - 凭据在启动时通过 `SyncAdmin` 校验并同步至 `users` 表；用户名、密码或 `JWT_SECRET` 变更会自增 `token_version` 并吊销历史刷新令牌。
+   - 双 Token Cookie（`wearledger_access` 30 分钟、`wearledger_refresh` 30 天随 `/api/auth/refresh` 轮换）+ HMAC `X-CSRF-Token` + `/api/auth/*` 同源校验（`network.SameOrigin`）+ IP 限流 + `bcryptSlot`/`uploadSlot` 并发限制。
+   - **反代逻辑注意**：`TRUST_PROXY=true` 且直连 peer IP 命中 `TRUSTED_PROXIES` 时，才会读取 `X-Forwarded-Proto` 与 `X-Forwarded-Host` 链尾值，并在 `SameOrigin` 中严格校对 **协议 + Hostname + 有效端口**。`COOKIE_SECURE` 支持 `false` / `true` / `auto`（反代推荐 `auto`）。
+5. **图片上传与异步抠图机制**：
+   - 上传仅允许 JPEG / PNG / WebP / GIF（严禁 SVG），10 MB 上限；真实存储使用随机文件名并由受 `requireAuth` 保护的 `/api/uploads/{filename}` 分发（`X-Content-Type-Options: nosniff`、`Content-Security-Policy: default-src 'none'`）。
+   - `cutout` 队列使用 `cutout_status`（`'' | pending | ready | failed`）与租约时间戳 `cutout_claim_until`，任务回写通过上传版本号原子匹配，防止用户更换或删除原图后被旧抠图结果覆盖。`cutout/server.py` 单线程顺序推理并调用 `malloc_trim(0)` 控制堆内存水位。
+6. **CSP 与前端规范**：
+   - 后端统一返回严格 CSP（`script-src 'self'`），**禁止**在 `frontend/index.html` 写入内联 `<script>`；允许 `img-src 'self' data: blob:` 以支持本地预览。
+   - 全站界面使用简体中文；维护好 `index.css` 浅色/深色/系统三态变量（由 `theme-init.js` 零闪烁初始化）；画廊/表格双视图与桌面端/移动端交互一致。
+   - `GarmentSilhouette.tsx` 中每个 `<svg>` `<filter>` 必须通过 React `useId()` 隔离 ID，防止多卡片同屏渲染时滤镜 ID 冲突。
+   - 涉及表单编辑路由守卫时保持与 `useUnsavedChanges.ts` 和会话失效重认证 `ReauthDialog` 的协同（避免切走/失效时丢失表单状态）。
+7. **时区一致性**：所有“今日”、穿衣打卡默认日期、持有天数、CPW 及月度/年度统计一律以 `TZ`（默认 `Asia/Shanghai`）本地日历计算，禁止混用 UTC。
+
+---
+
+## 4. 变更验收清单
+
+提交代码前确保满足：
+1. 涉及后端改动：`cd backend && CGO_ENABLED=0 go vet ./... && TEST_DATABASE_URL=... go test -race -count=1 ./...` 全部通过。
+2. 涉及前端改动：`cd frontend && npm run build`（`tsc -b` + Vite）零报错，并在真实桌面/移动端尺寸（含浅色/深色主题）确认无布局错位或类型警告。
+3. 涉及路由、字段、环境变量或容器入口变更：同步更新 [`README.md`](README.md)、[`.env.example`](.env.example) 与 [`docs/DESIGN.md`](docs/DESIGN.md)，确认与 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml) 的 CI 流程兼容。
