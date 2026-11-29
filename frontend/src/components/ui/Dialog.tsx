@@ -1,0 +1,63 @@
+import * as Radix from '@radix-ui/react-dialog'
+import { X } from 'lucide-react'
+import { useRef, type ReactNode } from 'react'
+import { cn } from '@/lib/cn'
+import { Button } from './Button'
+
+interface DialogProps {
+  title: string
+  description?: string
+  children: ReactNode
+  onClose: () => void
+  size?: 'small' | 'normal' | 'large'
+  busy?: boolean
+  role?: 'dialog' | 'alertdialog'
+}
+
+const sizes = { small: 'max-w-md', normal: 'max-w-2xl', large: 'max-w-4xl' }
+
+export function Dialog({ title, description, children, onClose, size = 'normal', busy, role = 'dialog' }: DialogProps) {
+  const returnFocus = useRef<HTMLElement | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  return (
+    <Radix.Root open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
+      <Radix.Portal>
+        <Radix.Overlay className="fixed inset-0 z-50 bg-zinc-950/55" />
+        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center px-3 py-[max(0.75rem,env(safe-area-inset-top),env(safe-area-inset-bottom))] sm:p-6">
+          <Radix.Content
+            role={role}
+            aria-busy={busy}
+            className={cn('dialog-enter pointer-events-auto max-h-full w-full min-w-0 overflow-y-auto overscroll-contain scroll-pt-24 rounded-xl border border-line bg-panel shadow-float', sizes[size])}
+            {...(!description ? { 'aria-describedby': undefined } : {})}
+            onOpenAutoFocus={(event) => {
+              returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+              event.preventDefault()
+              heading.current?.focus({ preventScroll: true })
+            }}
+            onCloseAutoFocus={(event) => {
+              if (returnFocus.current?.isConnected) {
+                event.preventDefault()
+                returnFocus.current.focus()
+              } else {
+                const main = document.getElementById('main')
+                main?.focus({ preventScroll: true })
+              }
+            }}
+          >
+            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-panel px-4 py-3 sm:px-6 sm:py-4">
+              <div className="min-w-0 self-center">
+                <Radix.Title ref={heading} tabIndex={-1} className="text-xl leading-tight font-semibold wrap-anywhere outline-none">{title}</Radix.Title>
+                {description && <Radix.Description className="mt-1.5 text-sm leading-6 text-dim">{description}</Radix.Description>}
+              </div>
+              <Radix.Close asChild>
+                <Button variant="ghost" size="icon" disabled={busy} aria-label="关闭窗口"><X size={19} aria-hidden="true" /></Button>
+              </Radix.Close>
+            </div>
+            {children}
+          </Radix.Content>
+        </div>
+      </Radix.Portal>
+    </Radix.Root>
+  )
+}

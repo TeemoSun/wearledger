@@ -1,0 +1,78 @@
+import { LayoutDashboard, Settings, Shirt, Tags } from 'lucide-react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { ThemeToggle } from '@/components/ui/ThemeToggle'
+import { usePrefsStore } from '@/stores/usePrefsStore'
+import { cn } from '@/lib/cn'
+
+const navigation = [
+  { path: '/', name: '概览', icon: LayoutDashboard },
+  { path: '/wardrobe', name: '衣橱', icon: Shirt },
+  { path: '/categories', name: '品类', icon: Tags },
+  { path: '/settings', name: '设置', icon: Settings },
+]
+
+export function Brand() {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2.5">
+      <img src="/favicon.svg" width={36} height={36} alt="" className="size-9 shrink-0" />
+      <span translate="no" className="text-[1.05rem] font-bold tracking-[-0.025em]">WearLedger</span>
+    </span>
+  )
+}
+
+function Navigation({ mobile = false }: { mobile?: boolean }) {
+  return (
+    <nav aria-label={mobile ? '底部导航' : '主导航'} className={mobile ? 'grid grid-cols-4 gap-1 px-2 py-1' : 'grid gap-1 px-3'}>
+      {navigation.map(({ path, name, icon: Icon }) => (
+        <NavLink end={path === '/'} key={path} to={path} className={({ isActive }) => cn(
+          'flex min-h-11 items-center gap-2 rounded-lg font-semibold hover:bg-subtle hover:text-ink',
+          mobile ? 'flex-col justify-center gap-1 py-1 text-xs' : 'px-3 text-sm',
+          isActive ? 'bg-mark text-accent hover:bg-mark hover:text-accent' : 'text-dim',
+        )}>
+          <Icon size={17} strokeWidth={1.8} aria-hidden="true" />{name}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
+
+export function AppShell() {
+  const { pathname } = useLocation()
+  const main = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const label = navigation.find(({ path }) => pathname === path)?.name
+    document.title = label ? label + ' · WearLedger' : 'WearLedger'
+    main.current?.focus({ preventScroll: true })
+  }, [pathname])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void usePrefsStore.getState().load(controller.signal)
+    return () => {
+      controller.abort()
+      usePrefsStore.setState({ preferences: null, loadError: '' })
+    }
+  }, [])
+
+  return (
+    <div className="min-h-dvh lg:pl-[220px]">
+      <a href="#main" className="sr-only z-[85] rounded-lg bg-panel p-3 text-accent focus:fixed focus:top-2 focus:left-2 focus:not-sr-only">跳到主内容</a>
+      <aside className="fixed inset-y-0 left-0 hidden w-[220px] flex-col border-r border-line bg-rail lg:flex">
+        <div className="px-5 pt-7 pb-8"><Brand /></div>
+        <Navigation />
+        <div className="mt-auto border-t border-line p-4"><ThemeToggle /></div>
+      </aside>
+      <header className="border-b border-line bg-rail pt-[env(safe-area-inset-top)] lg:hidden">
+        <div className="mx-auto flex max-w-360 items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+          <Brand /><ThemeToggle />
+        </div>
+      </header>
+      <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-360 px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-8 lg:px-8 lg:pb-10 xl:px-10">
+        <Outlet />
+      </main>
+      <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel lg:hidden"><Navigation mobile /></div>
+    </div>
+  )
+}
