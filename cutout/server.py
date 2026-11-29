@@ -42,7 +42,8 @@ def load_model(mode):
         raise RuntimeError("Intel GPU unavailable. Check the render device, group permissions and OpenCL driver.")
     if requested != "GPU" and not (requested.startswith("GPU.") and requested in devices):
         raise ValueError(f"CUTOUT_GPU_DEVICE does not identify an available GPU: {requested}")
-    model = core.compile_model(str(MODEL), requested, {"PERFORMANCE_HINT": "LATENCY", "NUM_STREAMS": 1})
+    # Let the GPU plugin select streams for its device and driver.
+    model = core.compile_model(str(MODEL), requested, {"PERFORMANCE_HINT": "LATENCY"})
     executed_on = model.get_property("EXECUTION_DEVICES")
     if not executed_on or any(not device.startswith("GPU") for device in executed_on):
         raise RuntimeError(f"Expected GPU-only inference, got {executed_on}")
