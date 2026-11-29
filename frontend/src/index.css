@@ -31,35 +31,35 @@
 
 :root {
   color-scheme: light;
-  --canvas: #fafaf9;
-  --rail: #f2f2f0;
-  --panel: #fff;
-  --line: #e4e4e0;
-  --control: #8d8c95;
-  --ink: #20202a;
-  --dim: #5c5b68;
-  --subtle: #f2f2f6;
-  --accent: #4845a8;
-  --mark: #eeedf9;
-  --key: #4743a4;
-  --key-hover: #373386;
-  --key-ink: #fff;
-  --overlay: rgb(9 9 11 / 0.55);
+  --canvas: #f6f4ef;
+  --rail: #edeae2;
+  --panel: #ffffff;
+  --line: #e4dfd5;
+  --control: #9d9689;
+  --ink: #1c1a17;
+  --dim: #635e56;
+  --subtle: #eae6dd;
+  --accent: #9a4e31;
+  --mark: #f5e8e1;
+  --key: #1c1a17;
+  --key-hover: #35312b;
+  --key-ink: #faf8f4;
+  --overlay: rgb(20 18 15 / 0.52);
   --danger: #9c303d;
   --danger-bg: #fdf0f0;
   --positive: #28664f;
   --positive-bg: #eaf5ee;
   --caution: #85511d;
   --caution-bg: #fbf2e3;
-  --spring: #497660;
-  --summer: #90632b;
-  --autumn: #a2584d;
-  --winter: #5961a1;
-  --series: #625db5;
-  --series-alt: #786e95;
-  --focus: #6058b5;
-  --silhouette: #625c76;
-  --category-0: #7771b9;
+  --spring: #3f6e58;
+  --summer: #966428;
+  --autumn: #9f523b;
+  --winter: #4e5b7c;
+  --series: #9a4e31;
+  --series-alt: #5c6d63;
+  --focus: #9a4e31;
+  --silhouette: #5f5951;
+  --category-0: #9a4e31;
   --category-1: #557f79;
   --category-2: #a96f68;
   --category-3: #898154;
@@ -79,18 +79,19 @@
 
 .dark {
   color-scheme: dark;
-  --canvas: #09090b;
-  --rail: #111115;
-  --panel: #15151b;
-  --line: #303038;
-  --control: #757483;
-  --ink: #f1f0f5;
-  --dim: #b0adbf;
-  --subtle: #22222a;
-  --accent: #c3baff;
-  --mark: #2a2547;
-  --key: #5048a9;
-  --key-hover: #5c52bb;
+  --canvas: #111110;
+  --rail: #191815;
+  --panel: #1f1e1b;
+  --line: #302d28;
+  --control: #736d63;
+  --ink: #f3efe7;
+  --dim: #aba498;
+  --subtle: #282622;
+  --accent: #de9879;
+  --mark: #2f221b;
+  --key: #efece4;
+  --key-hover: #e0dcd3;
+  --key-ink: #191815;
   --danger: #ffadb5;
   --danger-bg: #351d26;
   --positive: #a1d4ba;
@@ -101,10 +102,10 @@
   --summer: #d6aa65;
   --autumn: #d49183;
   --winter: #9da5e7;
-  --series: #a99be9;
-  --series-alt: #b4a0c9;
-  --focus: #b5aaff;
-  --silhouette: #a9a0bd;
+  --series: #de9879;
+  --series-alt: #8ba395;
+  --focus: #de9879;
+  --silhouette: #a8a095;
 }
 
 @layer base {

@@ -199,12 +199,12 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
         fieldChanged()
         if (event.target instanceof HTMLInputElement && invalid?.field === event.target.name) setInvalid(undefined)
       }}>
-        <fieldset disabled={busy} className="min-w-0 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
+        <fieldset disabled={busy} className="min-w-0 space-y-5 px-4 py-4 sm:px-6 sm:py-5">
           <ImagePicker file={file} onChange={changeFile} disabled={busy} previewSize="large"
             existingPreview={garment?.image_url && <GarmentImage garment={garment} category={selectedCategory} variant="contain" decorative className="size-full" />} />
 
           <section aria-labelledby={id + '-basics'} className="space-y-3.5">
-            <h3 id={id + '-basics'} className="text-sm font-semibold">基本信息</h3>
+            <h3 id={id + '-basics'} className="text-xs font-semibold tracking-wide text-dim">基本信息</h3>
             <div>
               <label className="form-label" htmlFor={id + '-name'}>衣物名称 <span aria-hidden="true" className="text-danger">*</span></label>
               <Input id={id + '-name'} name="name" defaultValue={garment?.name} placeholder="例如：米色防风风衣" required {...controlError('name')} />
@@ -231,7 +231,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                 <span id={id + '-season-label'} className="text-sm font-medium text-ink">适穿季节 <span aria-hidden="true" className="text-danger">*</span></span>
                 <button type="button" aria-pressed={selectedSeasons.length === seasons.length}
                   onClick={() => { setSelectedSeasons([...seasons]); fieldChanged(); if (invalid?.field === 'season') setInvalid(undefined) }}
-                  className="relative min-h-7 rounded-full border border-line px-2.5 py-1 text-xs font-medium text-dim transition-colors after:absolute after:-inset-y-2 after:inset-x-0 hover:border-control hover:text-ink aria-pressed:border-accent/45 aria-pressed:bg-mark aria-pressed:text-accent">
+                  className="relative min-h-7 rounded-full px-2 py-0.5 text-xs font-medium text-dim transition-colors after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-subtle hover:text-ink aria-pressed:bg-mark aria-pressed:text-accent">
                   四季通用
                 </button>
               </div>
@@ -240,7 +240,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                   const { icon: Icon, short } = seasonInfo[season]
                   return <button type="button" key={season} ref={index === 0 ? firstSeason : undefined}
                     {...(index === 0 ? controlError('season') : {})} aria-pressed={selectedSeasons.includes(season)} onClick={() => toggleSeason(season)}
-                    className="choice touch-target border border-line px-1.5 aria-pressed:border-accent/45">
+                    className="choice touch-target border border-line bg-panel px-1.5 aria-pressed:border-accent/40 aria-pressed:bg-mark">
                     <Icon size={14} className="shrink-0" aria-hidden="true" />{short}
                   </button>
                 })}
@@ -249,8 +249,8 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
             </fieldset>
           </section>
 
-          <section aria-labelledby={id + '-purchase'} className="space-y-3 rounded-xl border border-line bg-rail/45 p-3.5 sm:p-4">
-            <h3 id={id + '-purchase'} className="text-xs font-semibold tracking-wide text-dim">入手与穿着</h3>
+          <section aria-labelledby={id + '-purchase'} className="space-y-3.5 border-t border-line pt-5">
+            <h3 id={id + '-purchase'} className="text-xs font-semibold tracking-wide text-dim">购入与穿着</h3>
             <div className="grid grid-cols-1 gap-3 min-[320px]:grid-cols-2">
               <div className="min-w-0">
                 <label className="form-label" htmlFor={id + '-purchase_date'}>购入日期 <span aria-hidden="true" className="text-danger">*</span></label>
@@ -292,15 +292,15 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-xl border border-line bg-panel">
+          <section className="border-t border-line pt-3">
             <h3>
-              <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-semibold hover:bg-rail/55 focus-visible:-outline-offset-2 sm:px-4"
+              <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg py-1 text-left text-sm font-semibold text-ink hover:text-accent"
                 aria-controls={id + '-attributes'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-                扩展属性 <span className="ml-auto text-xs font-normal text-dim">选填</span>
-                <ChevronDown size={16} aria-hidden="true" className={cn('shrink-0 text-dim', expanded && 'rotate-180')} />
+                <span>扩展属性 <span className="ml-1.5 text-xs font-normal text-dim">品牌、颜色、材质与备注</span></span>
+                <ChevronDown size={16} aria-hidden="true" className={cn('shrink-0 text-dim transition-transform', expanded && 'rotate-180')} />
               </button>
             </h3>
-            <div id={id + '-attributes'} hidden={!expanded} className="border-t border-line px-3.5 py-3.5 sm:px-4">
+            <div id={id + '-attributes'} hidden={!expanded} className="pt-3">
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
                   <p className="form-label" id={id + '-swatches'}>常用颜色</p>

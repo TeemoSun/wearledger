@@ -42,27 +42,27 @@ export function ImagePicker({ file, onChange, disabled, existingPreview, preview
   }
 
   const url = preview?.file === file ? preview?.url : undefined
-  const label = file || existingPreview ? '更换图片' : '选择图片'
+  const label = file || existingPreview ? '更换照片' : '添加衣物照片'
   return (
     <div onDragOver={(event) => { event.preventDefault(); if (!disabled) setDragging(true) }}
       onDragLeave={(event) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragging(false) }} onDrop={drop}
-      className={cn('rounded-xl border border-dashed border-control/45 bg-rail/55 p-3 transition-colors',
-        !disabled && (dragging ? 'border-accent bg-mark' : 'hover:border-accent/60 hover:bg-rail'))}>
+      className={cn('rounded-2xl bg-rail/80 p-3 ring-1 ring-inset ring-transparent transition-colors',
+        !disabled && (dragging ? 'bg-mark ring-accent/60' : 'hover:bg-rail'))}>
       <input ref={input} hidden name="file" type="file" accept={allowed.join(',')} disabled={disabled} aria-label={label} onChange={(event) => {
         select(event.currentTarget.files)
         event.currentTarget.value = ''
       }} />
-      <div className="relative flex items-center gap-3">
-        <div className={cn('grid aspect-[4/5] shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-panel', previewSize === 'large' ? 'w-20 sm:w-24' : 'w-14')}>
+      <div className="relative flex items-center gap-3.5">
+        <div className={cn('grid aspect-[4/5] shrink-0 place-items-center overflow-hidden rounded-xl bg-panel shadow-panel ring-1 ring-inset ring-line/80', previewSize === 'large' ? 'w-16 sm:w-20' : 'w-14')}>
           {url ? <img src={url} alt="待上传图片预览" className="size-full object-contain" />
-            : existingPreview || <ImagePlus size={22} strokeWidth={1.5} aria-hidden="true" className="text-dim" />}
+            : existingPreview || <ImagePlus size={20} strokeWidth={1.6} aria-hidden="true" className="text-dim" />}
         </div>
         <div className="min-w-0 flex-1">
           <button type="button" disabled={disabled} onClick={() => input.current?.click()} aria-invalid={Boolean(error)}
             aria-describedby={error ? hint + ' ' + errorId : hint}
-            className="rounded text-left text-sm font-semibold text-accent after:absolute after:inset-0 disabled:opacity-55">{label}</button>
+            className="rounded text-left text-sm font-semibold text-ink transition-colors after:absolute after:inset-0 hover:text-accent disabled:opacity-55">{label}</button>
           <p id={hint} title={file?.name} className={cn('mt-0.5 text-xs leading-5 text-dim', file && 'truncate')}>
-            {file?.name ?? 'JPG · PNG · WebP · GIF，10 MB 内'}
+            {file?.name ?? 'JPG、PNG、WebP 或 GIF · 最大 10 MB'}
           </p>
         </div>
         {file && <Button variant="ghost" size="icon" className="relative z-10" aria-label="移除待上传图片" disabled={disabled}

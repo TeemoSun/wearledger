@@ -52,20 +52,20 @@ export function Dialog({ title, description, children, footer, onClose, size = '
               }
             }}
           >
-            {sheet && <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-line sm:hidden" />}
-            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-panel px-4 py-3.5 sm:px-6 sm:py-4">
-              <div className="min-w-0 self-center">
-                <Radix.Title ref={heading} tabIndex={-1} className="line-clamp-2 text-lg leading-tight font-bold tracking-[-0.02em] wrap-anywhere outline-none sm:text-xl">{title}</Radix.Title>
-                {description && <Radix.Description className="mt-1.5 text-sm leading-6 text-dim">{description}</Radix.Description>}
+            {sheet && <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-control/35 sm:hidden" />}
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line/80 bg-panel px-4 py-3 sm:px-6 sm:py-4">
+              <div className="min-w-0">
+                <Radix.Title ref={heading} tabIndex={-1} className="line-clamp-2 text-[1.0625rem] leading-snug font-bold tracking-[-0.02em] wrap-anywhere outline-none sm:text-xl">{title}</Radix.Title>
+                {description && <Radix.Description className="mt-1 text-sm leading-6 text-dim">{description}</Radix.Description>}
               </div>
               {onClose && <Radix.Close asChild>
-                <Button variant="ghost" size="icon" disabled={busy} aria-label="关闭窗口"><X size={19} aria-hidden="true" /></Button>
+                <Button variant="ghost" size="icon" disabled={busy} aria-label="关闭窗口"><X size={18} aria-hidden="true" /></Button>
               </Radix.Close>}
             </div>
             <div className="min-h-0 overflow-y-auto overscroll-contain scroll-py-3">
               {children}
             </div>
-            {footer && <div className="shrink-0 border-t border-line bg-panel px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6">
+            {footer && <div className="shrink-0 border-t border-line/80 bg-panel px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6">
               {footer}
             </div>}
           </Radix.Content>

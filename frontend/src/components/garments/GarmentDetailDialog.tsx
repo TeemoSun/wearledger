@@ -26,8 +26,8 @@ const fields = [
 ] as const
 
 const notes = [['care_notes', '护理说明'], ['notes', '备注']] as const
-const sectionTitle = 'text-sm font-semibold text-ink'
-const tabClass = 'touch-target min-h-9 rounded-lg px-3 py-1.5 text-sm font-medium text-dim transition-colors hover:text-ink data-[state=active]:bg-panel data-[state=active]:font-semibold data-[state=active]:text-ink data-[state=active]:shadow-panel'
+const sectionTitle = 'text-xs font-semibold tracking-wide text-dim'
+const tabClass = 'touch-target relative -mb-px min-h-10 border-b-2 border-transparent px-1 pb-2.5 pt-2 text-sm font-medium text-dim transition-colors hover:text-ink focus-visible:rounded-t-md focus-visible:-outline-offset-2 data-[state=active]:border-ink data-[state=active]:font-semibold data-[state=active]:text-ink'
 
 interface DetailProps {
   id: number
@@ -154,44 +154,49 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
         {error && <ErrorState message={error} retry={reload} />}
         {!data && !error && <LoadingState />}
         {data && <>
-          <div className="border-b border-line bg-rail/45 px-4 py-4 sm:px-6 sm:py-5">
-            <div className="flex items-stretch gap-3.5 sm:gap-6">
-              <div className="relative aspect-[4/5] w-24 shrink-0 rounded-xl border border-line bg-panel shadow-panel sm:aspect-[3/4] sm:w-40">
-                <GarmentImage garment={data} category={category} variant="contain" priority="high" className="size-full rounded-[inherit]" />
+          <div className="px-4 pt-4 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
+            <div className="flex items-center gap-4 sm:gap-6">
+              <div className="relative aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-xl bg-rail ring-1 ring-inset ring-line/80 sm:aspect-[3/4] sm:w-36">
+                <GarmentImage garment={data} category={category} variant="contain" priority="high" className="size-full" />
                 {data.image_url && <button type="button" aria-label="查看原图" disabled={busy} onClick={() => setZoom(true)}
                   className="group absolute inset-0 rounded-[inherit]">
-                  <span className="absolute right-1.5 bottom-1.5 grid size-7 place-items-center rounded-full border border-line bg-panel text-ink shadow-panel transition-colors group-hover:text-accent sm:right-2 sm:bottom-2 sm:size-8">
-                    <ZoomIn size={15} aria-hidden="true" />
+                  <span className="absolute right-1.5 bottom-1.5 grid size-7 place-items-center rounded-full bg-panel/90 text-ink shadow-panel ring-1 ring-line/80 backdrop-blur-xs transition-colors group-hover:text-accent sm:right-2 sm:bottom-2 sm:size-8">
+                    <ZoomIn size={14} aria-hidden="true" />
                   </span>
                 </button>}
               </div>
-              <div className="flex min-w-0 flex-1 flex-col justify-center gap-3 sm:gap-4">
+              <div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <StatusBadge status={data.status} />{category && <Badge className="wrap-anywhere">{category.name}</Badge>}<SeasonBadges seasons={data.seasons} />
                 </div>
-                <Metrics values={[
-                  ['单次成本', money(data.cpw, currency)], ['累计穿着', number(data.wear_count) + ' 次'],
-                ]} className="grid grid-cols-2 gap-2.5 rounded-xl border border-line/80 bg-panel p-2.5 shadow-panel sm:max-w-[34rem] sm:p-3.5"
-                  valueClassName="text-base leading-tight font-bold sm:text-lg" />
-                <p className="hidden text-xs leading-5 wrap-anywhere text-dim sm:block">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                  <div className="min-w-0">
+                    <p className="text-xs leading-5 text-dim">单次成本</p>
+                    <p className="text-xl leading-tight font-bold tracking-[-0.02em] text-ink tabular-nums sm:text-2xl">{money(data.cpw, currency)}</p>
+                  </div>
+                  <div aria-hidden="true" className="h-8 w-px bg-line" />
+                  <div className="min-w-0">
+                    <p className="text-xs leading-5 text-dim">累计穿着</p>
+                    <p className="text-xl leading-tight font-bold tracking-[-0.02em] text-ink tabular-nums sm:text-2xl">{number(data.wear_count)} <span className="text-sm font-medium text-dim">次</span></p>
+                  </div>
+                </div>
+                <p className="text-xs leading-5 wrap-anywhere text-dim">
                   购入 <span className="font-medium text-ink">{money(data.purchase_price, currency)}</span>
-                  <span aria-hidden="true" className="mx-2">·</span>持有 <span className="font-medium text-ink">{number(data.holding_days)} 天</span>
-                  <span aria-hidden="true" className="mx-2">·</span>日均 <span className="font-medium text-ink">{money(data.daily_cost, currency)}</span>
+                  <span aria-hidden="true" className="mx-1.5">·</span>持有 <span className="font-medium text-ink">{number(data.holding_days)} 天</span>
+                  <span aria-hidden="true" className="mx-1.5 hidden sm:inline">·</span><span className="hidden sm:inline">日均 <span className="font-medium text-ink">{money(data.daily_cost, currency)}</span></span>
                 </p>
               </div>
             </div>
           </div>
 
           <Tabs defaultValue="wear">
-            <div className="px-4 pt-3 sm:px-6">
-              <TabList aria-label="衣物详情" className="grid w-full grid-cols-2 gap-1 rounded-xl bg-rail p-1">
-                <Tab value="wear" className={tabClass}>穿着打卡</Tab>
-                <Tab value="info" className={tabClass}>衣物档案</Tab>
-              </TabList>
-            </div>
-            {actionError && <p role="alert" className="mx-4 mt-3 rounded-lg bg-danger-bg p-3 text-sm text-danger sm:mx-6">{actionError}</p>}
-            <TabPanel value="wear" className="space-y-4 px-4 py-4 sm:space-y-5 sm:px-6">
-              <form className="grid gap-3 rounded-xl border border-line bg-rail/45 p-3.5 sm:grid-cols-[10.5rem_minmax(0,1fr)_auto] sm:items-end sm:p-4"
+            <TabList aria-label="衣物详情" className="flex gap-6 border-b border-line px-4 sm:px-6">
+              <Tab value="wear" className={tabClass}>穿着打卡</Tab>
+              <Tab value="info" className={tabClass}>衣物档案</Tab>
+            </TabList>
+            {actionError && <p role="alert" className="mx-4 mt-4 rounded-xl bg-danger-bg p-3 text-sm text-danger sm:mx-6">{actionError}</p>}
+            <TabPanel value="wear" className="space-y-5 px-4 py-4 sm:px-6 sm:py-5">
+              <form className="grid gap-3 rounded-2xl bg-rail/75 p-3.5 sm:grid-cols-[10.5rem_minmax(0,1fr)_auto] sm:items-end sm:p-4"
                 onSubmit={(event) => void recordWear(event)}>
                 <div className="min-w-0">
                   <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2">
@@ -204,7 +209,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                 </div>
                 <div className="min-w-0">
                   <label htmlFor={formId + '-note'} className="form-label">备注</label>
-                  <Input id={formId + '-note'} name="note" value={note} disabled={disabled} placeholder="例如：日常通勤、户外徒步（选填）"
+                  <Input id={formId + '-note'} name="note" value={note} disabled={disabled} placeholder="日常通勤、户外徒步（选填）"
                     onChange={(event) => { setNote(event.target.value); draft.update({ dirty: Boolean(file || wearDate || event.target.value) }) }} />
                 </div>
                 <Button type="submit" variant="primary" disabled={disabled} busy={action === 'wear'} className="w-full sm:w-auto">
@@ -216,13 +221,13 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                   <h3 id={formId + '-timeline'} className={sectionTitle}>穿着记录</h3>
                   <p className="text-xs text-dim">共 {number(data.wear_total)} 条记录</p>
                 </div>
-                {logs.length === 0 ? <p className="rounded-xl border border-line bg-panel px-3.5 py-3 text-sm text-dim">还没有穿着记录。</p> :
-                  <ol className="divide-y divide-line rounded-xl border border-line bg-panel">
-                    {logs.map((log) => <li key={log.id} className="flex items-center justify-between gap-2 py-2 pr-2 pl-3.5 sm:pr-3 sm:pl-4">
-                      <div className="flex min-w-0 items-start gap-2.5 py-1">
+                {logs.length === 0 ? <p className="border-t border-line py-4 text-sm text-dim">还没有穿着记录。</p> :
+                  <ol className="divide-y divide-line border-t border-line">
+                    {logs.map((log) => <li key={log.id} className="flex items-center justify-between gap-2 py-2.5">
+                      <div className="flex min-w-0 items-start gap-2.5">
                         <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-accent" />
                         <div className="min-w-0">
-                          <time dateTime={log.worn_date} className="block text-sm leading-5 font-semibold">{date(log.worn_date)}</time>
+                          <time dateTime={log.worn_date} className="block text-sm leading-5 font-semibold text-ink">{date(log.worn_date)}</time>
                           {log.note && <p className="mt-0.5 text-sm leading-5 whitespace-pre-wrap text-dim wrap-anywhere">{log.note}</p>}
                         </div>
                       </div>
@@ -230,49 +235,49 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                         aria-label={`撤回 ${date(log.worn_date)} 的穿着记录`} onClick={() => setConfirmation({ type: 'wear', log })}>撤回</Button>
                     </li>)}
                   </ol>}
-                {visiblePages > 1 && <div className="mt-3 flex flex-wrap items-center gap-2">
+                {visiblePages > 1 && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
                   <Button size="small" disabled={loading || currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</Button>
                   <p className="text-xs text-dim">第 {number(currentPage)} 页，共 {number(visiblePages)} 页</p>
                   <Button size="small" disabled={loading || currentPage >= visiblePages} onClick={() => setPage(currentPage + 1)}>下一页</Button>
                 </div>}
               </section>
             </TabPanel>
-            <TabPanel value="info" className="space-y-4 px-4 py-4 sm:space-y-5 sm:px-6">
-              <section className="space-y-2">
-                <h3 className={sectionTitle}>资产与持有表现</h3>
-                <Metrics values={costs} className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-line/80 bg-rail/55 p-3.5 sm:grid-cols-3 sm:p-4"
+            <TabPanel value="info" className="space-y-5 px-4 py-4 sm:px-6 sm:py-5">
+              <section className="space-y-2.5">
+                <h3 className={sectionTitle}>资产与持有</h3>
+                <Metrics values={costs} className="grid grid-cols-2 gap-x-4 gap-y-3.5 sm:grid-cols-3"
                   valueClassName="text-sm leading-5" />
               </section>
-              <section className="space-y-2">
-                <h3 className={sectionTitle}>材质与存放规格</h3>
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-line bg-panel p-3.5 sm:p-4">
+              <section className="space-y-2.5 border-t border-line pt-4">
+                <h3 className={sectionTitle}>规格与收纳</h3>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5">
                   {fields.map(([key, label]) => {
                     const value = data[key].trim() || (key === 'color' ? data.color_hex : '')
                     return <div key={key} className="min-w-0">
                       <dt className="text-xs leading-5 text-dim">{label}</dt>
-                      <dd className={cn('text-sm leading-5 whitespace-pre-wrap wrap-anywhere', !value && 'text-dim')}>
-                        {key === 'color' && HEX_COLOR.test(data.color_hex) && <span className="mr-1.5 inline-block size-3 rounded-full border border-control align-middle"
+                      <dd className={cn('text-sm leading-5 font-medium whitespace-pre-wrap wrap-anywhere', !value && 'font-normal text-dim/70')}>
+                        {key === 'color' && HEX_COLOR.test(data.color_hex) && <span className="mr-1.5 inline-block size-3 rounded-full border border-control/70 align-middle"
                           style={{ backgroundColor: data.color_hex }} aria-hidden="true" />}
-                        {value || '未填写'}
+                        {value || '—'}
                       </dd>
                     </div>
                   })}
                 </dl>
               </section>
-              <section className="space-y-2">
+              <section className="space-y-2.5 border-t border-line pt-4">
                 <h3 className={sectionTitle}>护理与备注</h3>
                 {notes.some(([key]) => data[key].trim()) ?
-                  <dl className="grid gap-2 sm:grid-cols-2">
+                  <dl className="grid gap-2.5 sm:grid-cols-2">
                     {notes.filter(([key]) => data[key].trim()).map(([key, label]) => (
-                      <div key={key} className="min-w-0 rounded-xl border border-line bg-rail/40 px-3.5 py-2.5 sm:only:col-span-2">
+                      <div key={key} className="min-w-0 rounded-xl bg-rail/75 px-3.5 py-2.5 sm:only:col-span-2">
                         <dt className="text-xs leading-5 font-medium text-dim">{label}</dt>
-                        <dd className="text-sm leading-6 whitespace-pre-wrap wrap-anywhere">{data[key]}</dd>
+                        <dd className="mt-0.5 text-sm leading-6 whitespace-pre-wrap wrap-anywhere text-ink">{data[key]}</dd>
                       </div>
                     ))}
-                  </dl> : <p className="rounded-xl border border-line bg-rail/40 px-3.5 py-2.5 text-sm text-dim">尚未填写护理说明或备注。</p>}
+                  </dl> : <p className="text-sm text-dim/80">暂无护理说明与备注。</p>}
               </section>
-              <section className="space-y-2">
-                <h3 className={sectionTitle}>图片管理</h3>
+              <section className="space-y-2.5 border-t border-line pt-4">
+                <h3 className={sectionTitle}>照片管理</h3>
                 <ImagePicker file={file} onChange={changeFile} disabled={disabled} existingPreview={data.image_url &&
                   <GarmentImage garment={data} category={category} variant="contain" decorative className="size-full" />} />
                 {(file || data.image_url) && <div className="flex flex-wrap items-center gap-2">
