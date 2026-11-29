@@ -1,67 +1,153 @@
 # WearLedger
 
-个人衣物资产管理系统（Personal Clothing Asset Management System）。
+个人衣物资产管理系统（**Personal Clothing Asset Management System**）。
 
-用于记录与管理个人衣橱中的服饰资产：明确有什么衣服、什么时候买的、适用春/夏/秋/冬哪个季节及细分类别（含卫衣、秋衣/保暖内衣、冲锋衣、羽绒服等），并结合衣物照片、穿着频次、单次穿着成本（CPW）与多维统计看板掌握衣橱资产结构与利用率。
+用于管理与追踪个人衣橱中的所有服饰资产：明确有什么衣服、什么时候购入、适穿春/夏/秋/冬哪个季节及 15 种细分类别（含卫衣、秋衣/保暖内衣、冲锋衣、羽绒服等），并结合照片管理（支持可选 AI 抠图）、穿着频次、单次穿着成本（CPW）与多维统计看板全面掌握衣橱利用率。
+
+---
 
 ## 核心特性
 
-- **衣橱资产管理**：记录购入日期、购入价格、适穿季节（春/夏/秋/冬多选与四季通用）、细分类别、状态（在穿 / 换季收纳 / 闲置 / 已售出含回血价 / 已送人 / 已淘汰）、颜色色卡、品牌、尺码、材质、存放位置、购买渠道、护理说明与备注；内置乐观并发版本控制，防止多标签页覆盖编辑。
-- **图片上传与纯 Go 缩略图**：支持 JPEG / PNG / WebP / GIF 上传与 EXIF 方向自适应缩略图生成（无图时显示随品类与颜色更新的女装占位图），受认证保护访问。
-- **穿着打卡与 CPW**：列表一键“今天穿过 +1”，详情支持自定义日期与备注打卡、查看时间线与撤回；自动按 `TZ`（默认 `Asia/Shanghai`）计算净投入、单次穿着成本（CPW）、持有天数与日均成本。
-- **多维统计看板**：概览 KPI、近 12 个月 / 年度购衣支出趋势、四季分布、品类分布、最低 CPW / 最高穿着次数排行及闲置未穿提醒。
-- **现代双视图与主题**：React 19 + Tailwind CSS v4 界面，支持画廊卡片与台账表格双视图、浅色 / 深色 / 跟随系统主题切换，桌面端与移动端响应式适配。
-- **PostgreSQL + 轻量后端**：Go 1.26 (`CGO_ENABLED=0` + `jackc/pgx/v5`) 静态二进制集成前端构建产物，配套 PostgreSQL 16 数据库与本地上传目录持久化（`./data/pgdata` 与 `./data/uploads`）。
-- **认证与安全**：单管理员账号密码（由 `.env` 配置并同步）、HttpOnly 双 Token Cookie 轮换、HMAC `X-CSRF-Token`、Auth 同源校验、IP 登录限流与严格 CSP。
+- **衣橱资产台账**：记录购入日期、购入金额、适穿季节（春/夏/秋/冬多选与“四季通用”）、细分类别、穿着状态（在穿 / 换季收纳 / 闲置 / 已售出含回血价 / 已送人 / 已淘汰）、颜色色卡、品牌、尺码、材质、存放位置、购买渠道与护理说明；基于乐观锁（`version`）防止多标签页编辑互相覆盖。
+- **照片上传、纯 Go 缩略图与智能占位图**：支持拖拽、相册选择或移动端直接拍照上传 JPEG / PNG / WebP / GIF（禁止 SVG），自动依据 EXIF 校正方向并生成 640px 缩略图；无照片时按 16 种细分品类与衣物色值实时着色展示服饰预览图。
+- **可选 AI 自动抠图（x86-64）**：可挂载独立 `cutout` 容器（U²-NetP 模型），支持 CPU 与 Intel 核显 OpenVINO GPU 加速，后台自动去背并保存 1600px 透明展示图与透明缩略图，失败时自动保留原图并支持详情页重试。
+- **穿着打卡与 CPW 计算**：画廊与台账列表支持一键“今天穿过 +1”，详情抽屉支持补录日期/备注及查看时间线与撤回；严格基于 `TZ`（默认 `Asia/Shanghai`）计算净投入、单次穿着成本（CPW）、持有天数与日均成本。
+- **多维统计看板**：汇总总件数、在穿件数、累计净投入、综合 CPW、四季与品类分布、近 12 个月 / 年度购衣支出趋势、最值 CPW / 最高穿着排行及长期闲置提醒。
+- **安全与认证设计**：单管理员账号密码同步、双 Token HttpOnly Cookie（`wearledger_access` + 轮换制 `wearledger_refresh`）、HMAC `X-CSRF-Token`、Auth 路由 `Origin` 同源校验、按 IP 登录限流与严格 CSP；支持浅色 / 深色 / 跟随系统主题与画廊/表格双视图。
+
+---
+
+## 架构概览与仓库结构
+
+```text
+Browser ──▶ [反向代理（可选）] ──▶ wearledger 容器 (Go 1.26 + React 19, :8080)
+                                                 ├── 静态 SPA 托管 + /api/* 路由
+                                                 ├── PostgreSQL 16 (wearledger-db)
+                                                 ├── 本地挂载存储 (./data/uploads)
+                                                 └── 后台协程 ──▶ cutout 容器 (U²-NetP, :7000, 可选)
+```
+
+- **单容器交付**：多阶段 [Dockerfile](Dockerfile) 将 `frontend/dist` 与零 CGO 的 Go 二进制（`jackc/pgx/v5` + `golang.org/x/image`）打包为极简 Alpine 运行镜像，[scripts/docker-entrypoint.sh](scripts/docker-entrypoint.sh) 自动校验上传目录权限并以非 root（UID `1000`）运行。
+- **文档分工**：
+  - [`docs/DESIGN.md`](docs/DESIGN.md)：数据库 Schema、15 种预置分类、成本口径与 API 接口定义。
+  - [`AGENTS.md`](AGENTS.md)：面向协作开发者与 AI Agent 的代码模块地图、开发测试工作流与工程不变量。
+
+```text
+wearledger/
+├── backend/                # Go 1.26 后端（cmd/server、config、database、service、media、cutout、security、api、tests）
+├── frontend/               # React 19 + TypeScript + Tailwind CSS v4 前端 SPA 与预览图资源
+├── cutout/                 # 可选 Python 自动抠图 sidecar 服务（CPU / Intel GPU）
+├── docs/DESIGN.md          # 产品设计与接口规格文档
+├── scripts/                # 容器启动入口与权限脚本
+├── compose.yaml            # 核心部署编排（db + wearledger）
+├── compose.cutout.yaml     # 可选 CPU 抠图扩展编排
+├── compose.cutout.gpu.yaml # 可选 Intel 核显 GPU 加速扩展编排
+├── .env.example            # 环境变量模板
+├── Dockerfile              # 主应用多阶段构建文件
+├── AGENTS.md               # Agent / 开发者工程指南
+└── README.md
+```
+
+---
 
 ## 快速开始（Docker Compose）
 
-1. 复制环境变量模板：
+适合在服务器或 部署主机 上直接拉取镜像运行，无需本地源码编译（管理 Docker 如需 root 权限请在命令前加 `sudo`）：
+
+1. 准备目录、Compose 编排与环境变量模板：
 
 ```bash
 cp .env.example .env
+mkdir -p data/pgdata data/uploads
 ```
 
-2. 编辑 `.env`，配置数据库密码 `POSTGRES_PASSWORD`、管理员密码 `AUTH_PASSWORD` 与随机 `JWT_SECRET`（建议用以下方式生成）：
+> [!TIP]
+> 如果你仅打算在 部署主机 某目录纯镜像运行而不克隆整个仓库，至少保留 [compose.yaml](compose.yaml)（去掉其中的 `build:` 段或直接拉取镜像）与 `.env`，并保证 `./data/pgdata` 与 `./data/uploads` 位于 部署主机 本地磁盘，不要挂载至 SMB/NFS 网络共享目录（避免 PostgreSQL 文件锁异常）。
 
-```bash
-openssl rand -hex 32
+2. 编辑 `.env`，填写数据库密码 `POSTGRES_PASSWORD`、登录凭据 `AUTH_USERNAME` / `AUTH_PASSWORD`（**8~72 字节强密码**，禁止 `admin`、`123456`、`changeme` 等常见弱占位符）与随机 `JWT_SECRET`（建议至少 16 字节，可用 `openssl rand -hex 32` 生成）：
+
+```env
+# 仅本机访问用 127.0.0.1；若需局域网 / 部署主机 IP 直接访问改为 0.0.0.0
+HOST_BIND=0.0.0.0
+HOST_PORT=18090
+
+POSTGRES_USER=wearledger
+POSTGRES_PASSWORD=请替换为随机强密码
+POSTGRES_DB=wearledger
+
+TZ=Asia/Shanghai
+
+AUTH_USERNAME=admin
+AUTH_PASSWORD=请替换为8到72位强密码
+JWT_SECRET=请替换为至少16位随机密钥
+
+# 反代 / Cookie 配置见下一节说明
+TRUST_PROXY=false
+COOKIE_SECURE=false
 ```
 
-> 说明：Compose 通过 `PGHOST`、`PGUSER`、`PGPASSWORD`、`PGDATABASE` 结构化传递连接参数，密码中包含 `%`、`@` 等特殊字符也可正常使用；如需改接外部 PostgreSQL，建议启用 TLS 后直接设置 `DATABASE_URL`。
+> [!IMPORTANT]
+> **Compose `.env` 转义提示**：若密码中包含 `$` 符号，Docker Compose 会将其解析为变量插值导致密码被截断；请使用单引号包裹（如 `AUTH_PASSWORD='My$Pass'`）或写成 `$$`，或改用字母数字及其他符号。
+> 请**直接修改 `.env`**，不要去改动 `compose.yaml` 中的 `${VAR:-default}` 占位符语法。
 
-3. 拉取镜像并启动数据库与服务端：
+3. 拉取镜像并启动服务：
 
 ```bash
+docker compose pull
 docker compose up -d
+docker compose ps
 ```
 
-服务默认监听 `http://127.0.0.1:18090`（可在 `.env` 中通过 `HOST_BIND` / `HOST_PORT` 调整）。
+看到 `wearledger-db` 与 `wearledger` 状态均变为 `healthy` 后，浏览器访问 `http://你的IP:18090` 即可使用。若需从本地源码构建镜像，执行 `docker compose up -d --build`。
 
-如需从源码本地构建镜像：
+---
+
+## 反向代理与 HTTPS 配置
+
+WearLedger 在登录、刷新会话和退出接口上启用了严格的 `Origin` 同源校验，会比对请求来源的 **协议 + 域名 + 端口**。
+
+如果你通过反向代理以 `https://你的域名` 或自定义外网端口（如 `https://wear.example.com:8443`）访问，请在 `.env` 中开启代理信任：
+
+```env
+TRUST_PROXY=true
+# auto：HTTPS 请求下发 Secure Cookie，同时允许局域网 HTTP 正常登录
+COOKIE_SECURE=auto
+TRUSTED_PROXIES=127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10
+```
+
+修改后执行重建使环境变量生效：
 
 ```bash
-docker compose up -d --build
+docker compose up -d --force-recreate
 ```
+
+若启用后仍提示 **「加载失败：请求来源与本站不一致」**，请在反向代理的请求头配置中核对：
+- **必须透传 `X-Forwarded-Proto: https`**；
+- **必须保留带外网端口号的 `Host` / `X-Forwarded-Host`**（例如外网带 `:8443` 时，不可只传不带端口的域名或内部地址 `127.0.0.1:18090`）；
+- 反代与容器通信的来源 IP（Docker 网桥、宿主机或 受信任的虚拟网络 `100.64.0.0/10`）需包含在 `TRUSTED_PROXIES` 中。
+
+> 若仅在局域网使用 `http://HOST-IP:18090` 直连，保持 `COOKIE_SECURE=false` 或 `auto` 即可；切勿在纯 HTTP 下将 `COOKIE_SECURE` 设为 `true`，否则浏览器会拒绝发送 Cookie。
+
+---
 
 ## 自动抠图（可选，x86-64）
 
-启用后，新上传的衣物图片会在后台用 U²-NetP 抠图。原图始终可以在衣物详情里查看。画廊使用透明缩略图，失败时会保留原来的显示并在详情里提供重试。已有照片可以重新上传来触发抠图。
+启用后，新上传的衣物图片会在后台使用 U²-NetP 抠图（单独内网隔离容器通信，未暴露公网端口）。原图始终可在衣物详情里查看，画廊优先显示透明缩略图，失败时保留原图显示并在详情页提供手动重试入口。
 
-### CPU
+### CPU 模式
 
-使用发布版时，确保当前目录有同一版本的 Compose 文件，然后运行。
+确保当前目录有同一版本的 Compose 文件（`compose.yaml` + `compose.cutout.yaml`），执行：
 
 ```bash
 docker compose -f compose.yaml -f compose.cutout.yaml pull wearledger cutout
 docker compose -f compose.yaml -f compose.cutout.yaml up -d --no-build
 ```
 
-CPU 模式使用 ONNX Runtime 的低内存配置，独立进程同时处理一张图片。开发时可运行 `docker build -t wearledger-cutout:local cutout`，再设置 `WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local`。
+CPU 模式使用 ONNX Runtime 的低内存配置，独立进程串行处理每张图片。本地构建可用 `docker build -t wearledger-cutout:local cutout`，并通过 `WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local` 覆盖镜像名。
 
-### Intel 核显
+### Intel 核显（OpenVINO GPU）
 
-在 部署主机 上确认实际 Intel 渲染设备路径。有多个渲染设备时，可以先用 `ls -l /dev/dri/by-path` 核对关联的 PCI 设备，再修改下面的路径。GPU 支持取决于 部署主机 内核和镜像里的 Intel OpenCL 驱动。
+在 部署主机 上先确认 Intel 渲染设备路径（存在多张显卡时可通过 `ls -l /dev/dri/by-path` 核对设备映射）：
 
 ```bash
 export CUTOUT_RENDER_DEVICE=/dev/dri/renderD128
@@ -71,50 +157,99 @@ docker compose -f compose.yaml -f compose.cutout.yaml -f compose.cutout.gpu.yaml
 docker compose -f compose.yaml -f compose.cutout.yaml logs --tail=50 cutout
 ```
 
-日志应出现 `cutout service ready: OpenVINO GPU` 和 Intel 设备名称。GPU 初始化失败时查看该容器的日志。测试时用同一批照片分别跑 CPU 和 GPU，记录日志里的 `elapsed_ms`、部署主机 报告的内存和功耗。耗时包含抠图服务读取输入、推理、PNG 编码和响应写入。要切回 CPU，用 CPU 小节的命令重建抠图容器。
+日志中出现 `cutout service ready: OpenVINO GPU` 及对应 Intel 设备名称即说明启用成功；如遇设备/驱动异常可通过日志中的 `elapsed_ms` 与报错信息排查，切回 CPU 时使用上一小节的命令重建即可。
 
-抠图镜像和主应用可以通过 `WEARLEDGER_CUTOUT_IMAGE` 和 `WEARLEDGER_IMAGE` 指定同一版本的镜像标签。抠图镜像内置按校验和固定的 [U²-NetP ONNX 权重](https://github.com/danielgatis/rembg/releases/tag/v0.0.0) 和 [模型许可证](cutout/U2NET-LICENSE.txt)。
+抠图镜像和主应用分别支持通过 `WEARLEDGER_CUTOUT_IMAGE` 与 `WEARLEDGER_IMAGE` 指定固定标签。抠图模型采用固定校验和的 [U²-NetP ONNX 权重](https://github.com/danielgatis/rembg/releases/tag/v0.0.0)，许可证见 [cutout/U2NET-LICENSE.txt](cutout/U2NET-LICENSE.txt)。
 
-## 备份与恢复
+---
 
-设置页中的 CSV 与 JSON 导出仅用于数据清单与文本记录导出（**不包含已上传的衣物图片文件**）。完整可恢复备份需同时保留 PostgreSQL 数据与上传图片目录：
+## 常用环境变量速查
+
+| 变量名 | 默认值 / 示例 | 说明 |
+| --- | --- | --- |
+| `HOST_BIND` / `HOST_PORT` | `127.0.0.1` / `18090` | Compose 宿主机监听地址与端口（部署主机 直连建议设 `0.0.0.0`） |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `wearledger` / **必填** / `wearledger` | Compose 拉起的 PostgreSQL 16 连接凭据 |
+| `DATABASE_URL` | `""` | 若设置则会覆盖 `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD`/`PGDATABASE`/`PGSSLMODE`，适合外接托管数据库并启用 TLS |
+| `AUTH_USERNAME` / `AUTH_PASSWORD` | `admin` / **必填（8~72 字节）** | 管理员登录账号与密码，每次容器启动同步写入数据库并使旧刷新令牌失效 |
+| `JWT_SECRET` | **必填（>=16 字节）** | JWT 与 CSRF HMAC 签名密钥，变更时会使所有旧会话失效 |
+| `TZ` | `Asia/Shanghai` | 本地日历时区，决定今日打卡日期、持有天数与月/年统计边界 |
+| `TRUST_PROXY` | `false` | 是否信任反代头 `X-Forwarded-*`（开启反代时设为 `true`） |
+| `TRUSTED_PROXIES` | 内网与本地回环 CIDR | 仅当直连来源 IP 命中该白名单时才解析代理请求头 |
+| `COOKIE_SECURE` | `false` | Cookie `Secure` 属性策略：`false` / `true` / `auto` |
+| `CUTOUT_URL` | `""` | 启用异步自动抠图时指向 `http://cutout:7000/cutout` |
+| `DATA_DIR` / `UPLOADS_DIR` / `STATIC_DIR` | `./data` / `$DATA_DIR/uploads` / `../frontend/dist` | 本地裸跑后端时的数据、图片上传目录与静态前端目录（Compose 内已固定） |
+
+---
+
+## 备份、恢复与版本更新
+
+### 备份与恢复
+
+设置页中的 CSV 与 JSON 导出仅用于账单清单与记录分析（**不包含已上传的衣物原图与抠图文件**）。完整可恢复备份需同时保留 PostgreSQL 数据与上传目录：
 
 ```bash
 # 1. 导出数据库逻辑备份
 docker compose exec -T db pg_dump -U "${POSTGRES_USER:-wearledger}" -Fc "${POSTGRES_DB:-wearledger}" > wearledger.dump
 
-# 2. 备份图片目录
+# 2. 打包上传图片与衍生缩略图
 tar -czf wearledger-uploads.tar.gz -C data uploads
 ```
 
-恢复时先启动数据库服务、使用 `pg_restore` 还原 `wearledger.dump` 并解压 `uploads` 至 `./data/uploads`，再按当前 `.env` 凭据启动 `wearledger` 容器。
+恢复时先启动空数据库并执行 `pg_restore` 还原 `wearledger.dump`，再解压 `uploads` 至 `./data/uploads`，最后按 `.env` 启动 `wearledger`。
 
-## GitHub Actions 自动构建
-
-仓库内置 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)：
-
-- 推送到 `main`、`v*.*.*` 标签或手动触发时，自动启动 PostgreSQL 16 服务执行 Go `go vet` / `go test`（含 `-race`）、前端 `npm run build` 及容器冒烟检查（覆盖默认入口与 `--user 1000:1000` 非 root 启动）。
-- 检查通过后使用 Docker Buildx 构建 `linux/amd64` 与 `linux/arm64` 多架构镜像并推送至 `ghcr.io/teemosun/wearledger`，同时以 `cutout-` 标签前缀发布独立的 `linux/amd64` 抠图镜像。
-
-## 本地开发
+### 版本更新
 
 ```bash
-# 1. 准备 PostgreSQL 16 并设置必需环境变量（以下端口按本地实例调整）
-export DATABASE_URL="postgres://wearledger:your_db_pass@127.0.0.1:5432/wearledger?sslmode=disable"
+docker compose pull && docker compose up -d
+# 若同时启用了抠图服务，请按对应 overlay 组合命令拉取并重启 wearledger 与 cutout
+```
+
+---
+
+## 本地开发与测试
+
+推荐在开发机采用“本地 PostgreSQL 16 + Go 后端热启动 + Vite 前端热更新”模式：
+
+```bash
+# 1. 启动后端（默认监听 :8080，若不想托管编译产物可将 STATIC_DIR 置空）
+export DATABASE_URL="postgres://wearledger:wearledger@127.0.0.1:5432/wearledger?sslmode=disable"
 export AUTH_USERNAME="admin"
-export AUTH_PASSWORD="YourStrongPassword123"
-export JWT_SECRET="$(openssl rand -hex 32)"
+export AUTH_PASSWORD="YourDevPassword123"
+export JWT_SECRET="dev-only-jwt-secret-at-least-16-bytes"
 export DATA_DIR="./data"
 export STATIC_DIR="../frontend/dist"
 
 cd backend
-TEST_DATABASE_URL="$DATABASE_URL" go test -v -count=1 ./...
 go run ./cmd/server
+```
 
-# 2. 启动前端开发服务器（Node 20+，/api 默认代理到 127.0.0.1:8080，可通过 VITE_API_TARGET 覆盖）
+```bash
+# 2. 启动前端开发服务器（Node 20+，监听 http://localhost:5173，/api 代理到 127.0.0.1:8080）
+# 如需让前端直接调试远端或另一端口后端，可设置：export VITE_API_TARGET="http://127.0.0.1:18090"
 cd frontend
 npm ci
 npm run dev
 ```
 
-更多架构细节与接口说明见 [`docs/DESIGN.md`](docs/DESIGN.md)。
+```bash
+# 3. 提交前检验（后端按用例自动在 TEST_DATABASE_URL 下隔离建 Schema）
+cd backend
+CGO_ENABLED=0 go vet ./...
+TEST_DATABASE_URL="postgres://wearledger:wearledger@127.0.0.1:5432/wearledger_test?sslmode=disable" go test -v -race -count=1 ./...
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o wearledger ./cmd/server
+
+cd ../frontend
+npm run build   # tsc -b 严格模式类型检查 + Vite 构建，必须零错误
+```
+
+更多模块职责、并发约束与前后端开发细节请参阅 [`AGENTS.md`](AGENTS.md) 与 [`docs/DESIGN.md`](docs/DESIGN.md)。
+
+---
+
+## GitHub Actions CI/CD
+
+仓库工作流 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml) 在每次推送到 `main`、`v*.*.*` 标签或提 PR 时自动运行：
+
+1. 拉起 PostgreSQL 16 测试服务，运行 `CGO_ENABLED=0 go vet ./...`、`CGO_ENABLED=0 go test`、`go test -race` 与 `npm run build`。
+2. 构建主镜像与 `cutout` CPU 镜像并执行容器冒烟测试（验证 `-healthcheck`、默认与非 root `--user 1000:1000` 运行以及真实图片去背输出）。
+3. 推送阶段发布多架构主镜像（`linux/amd64` + `linux/arm64`）与抠图镜像（`linux/amd64`，`cutout-*` 标签）至 `ghcr.io/teemosun/wearledger`。
