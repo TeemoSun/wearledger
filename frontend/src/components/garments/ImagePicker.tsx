@@ -1,16 +1,17 @@
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { ImagePlus, X } from 'lucide-react'
+import { Camera, ImagePlus, Images, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 
 const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+const acceptTypes = allowed.join(',')
 
 export function ImagePicker({ file, onChange, disabled, existingPreview, previewSize = 'small' }: {
   file: File | null; onChange: (file: File | null) => void; disabled?: boolean; existingPreview?: ReactNode; previewSize?: 'small' | 'large'
 }) {
-  const input = useRef<HTMLInputElement>(null)
-  const hint = useId()
-  const errorId = hint + '-error'
+  const galleryInput = useRef<HTMLInputElement>(null)
+  const cameraInput = useRef<HTMLInputElement>(null)
+  const errorId = useId()
   const [preview, setPreview] = useState<{ file: File; url: string }>()
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -42,31 +43,35 @@ export function ImagePicker({ file, onChange, disabled, existingPreview, preview
   }
 
   const url = preview?.file === file ? preview?.url : undefined
-  const label = file || existingPreview ? '更换照片' : '添加衣物照片'
   return (
     <div onDragOver={(event) => { event.preventDefault(); if (!disabled) setDragging(true) }}
       onDragLeave={(event) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragging(false) }} onDrop={drop}
       className={cn('rounded-2xl bg-rail/80 p-3 ring-1 ring-inset ring-transparent transition-colors',
-        !disabled && (dragging ? 'bg-mark ring-accent/60' : 'hover:bg-rail'))}>
-      <input ref={input} hidden name="file" type="file" accept={allowed.join(',')} disabled={disabled} aria-label={label} onChange={(event) => {
-        select(event.currentTarget.files)
-        event.currentTarget.value = ''
-      }} />
-      <div className="relative flex items-center gap-3.5">
-        <div className={cn('grid aspect-[4/5] shrink-0 place-items-center overflow-hidden rounded-xl bg-panel shadow-panel ring-1 ring-inset ring-line/80', previewSize === 'large' ? 'w-16 sm:w-20' : 'w-14')}>
-          {url ? <img src={url} alt="待上传图片预览" className="size-full object-contain" />
+        !disabled && dragging && 'bg-mark ring-accent/60')}>
+      <input ref={galleryInput} hidden name="file" type="file" accept={acceptTypes} disabled={disabled} aria-label="从相册选择图片"
+        onChange={(event) => { select(event.currentTarget.files); event.currentTarget.value = '' }} />
+      <input ref={cameraInput} hidden type="file" accept={acceptTypes} capture="environment" disabled={disabled} aria-label="拍照上传图片"
+        onChange={(event) => { select(event.currentTarget.files); event.currentTarget.value = '' }} />
+      <div className="flex items-center gap-3">
+        <button type="button" disabled={disabled} onClick={() => galleryInput.current?.click()}
+          aria-label={file || existingPreview ? '重新从相册选择图片' : '选择衣物图片'}
+          className={cn('grid aspect-[4/5] shrink-0 place-items-center overflow-hidden rounded-xl bg-panel shadow-panel ring-1 ring-inset ring-line/80 transition-opacity hover:opacity-90 disabled:opacity-55',
+            previewSize === 'large' ? 'w-16 sm:w-20' : 'w-14')}>
+          {url ? <img src={url} alt="待上传图片预览" className="size-full object-cover" />
             : existingPreview || <ImagePlus size={20} strokeWidth={1.6} aria-hidden="true" className="text-dim" />}
+        </button>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <Button variant="secondary" size="small" disabled={disabled} onClick={() => galleryInput.current?.click()}
+            aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}>
+            <Images size={15} aria-hidden="true" />相册
+          </Button>
+          <Button variant="secondary" size="small" disabled={disabled} onClick={() => cameraInput.current?.click()}
+            aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}>
+            <Camera size={15} aria-hidden="true" />拍照
+          </Button>
+          {file && <Button variant="ghost" size="icon" className="ml-auto" aria-label="移除待上传图片" disabled={disabled}
+            onClick={() => { setError(''); onChange(null) }}><X size={17} aria-hidden="true" /></Button>}
         </div>
-        <div className="min-w-0 flex-1">
-          <button type="button" disabled={disabled} onClick={() => input.current?.click()} aria-invalid={Boolean(error)}
-            aria-describedby={error ? hint + ' ' + errorId : hint}
-            className="rounded text-left text-sm font-semibold text-ink transition-colors after:absolute after:inset-0 hover:text-accent disabled:opacity-55">{label}</button>
-          <p id={hint} title={file?.name} className={cn('mt-0.5 text-xs leading-5 text-dim', file && 'truncate')}>
-            {file?.name ?? 'JPG、PNG、WebP 或 GIF · 最大 10 MB'}
-          </p>
-        </div>
-        {file && <Button variant="ghost" size="icon" className="relative z-10" aria-label="移除待上传图片" disabled={disabled}
-          onClick={() => { setError(''); onChange(null) }}><X size={17} aria-hidden="true" /></Button>}
       </div>
       {error && <p id={errorId} className="mt-2 text-sm text-danger" role="alert">{error}</p>}
     </div>
