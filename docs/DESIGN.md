@@ -14,7 +14,7 @@
 - **数据库**：PostgreSQL 16+（通过 `DATABASE_URL` 连接，`pgx/v5/stdlib` 连接池 `MaxOpenConns(25)` / `MaxIdleConns(5)`，表结构与预置品类在启动时幂等迁移）
 - **文件存储**：衣物原图与服务端生成的缩略图存放在 `$DATA_DIR/uploads/`，通过受认证保护的 `/api/uploads/{filename}` 提供访问
 - **前端**：React 19 + TypeScript + Vite + Tailwind CSS v4 + `@radix-ui/react-*`（Dialog / Select / Tabs / Tooltip 等现代无障碍原语，shadcn 风格设计）+ `lucide-react` + `recharts` + `zustand`
-- **交付形态**：多阶段 `Dockerfile`（Node 构建前端 -> Go 静态编译 -> Alpine 非 root 运行时），Go 后端同时服务 `/api/*` 与前端构建产物 `dist/`（SPA fallback）；通过 `compose.yaml` 编排 `db`（`postgres:16-alpine`）与 `wearledger` 服务，GitHub Actions 自动构建并推送 `ghcr.io/teemosun/wearledger`。
+- **交付形态**：多阶段 `Dockerfile`（Node 构建前端 -> Go 静态编译 -> Alpine 非 root 运行时），Go 后端同时服务 `/api/*` 与前端构建产物 `dist/`（SPA fallback）；通过 `compose.yaml` 编排 `db`（`postgres:16-alpine`）、`wearledger` 与内网隔离的 `cutout` 抠图服务，GitHub Actions 自动构建并推送 `ghcr.io/teemosun/wearledger`。
 
 ---
 
@@ -188,7 +188,7 @@ wearledger/
   - 使用 `crypto/rand` 生成随机文件名（如 `<uuid>.<ext>` 与 `<uuid>_thumb.jpg`），存放于 `$DATA_DIR/uploads/`，数据库仅存文件名。
   - 若解码成功，自动依据 EXIF 方向或直接等比缩放生成最长边不超过 `640px` 的 JPEG 缩略图（采用 `golang.org/x/image/draw` 的 `CatmullRom`），确保画廊页面高速加载。
   - 替换或删除衣物时同步清理旧的图片文件。
-- 可选自动抠图启用时，保存原图的同一次数据库更新会登记待处理状态。后台领取任务并调用内网抠图容器，生成长边最多 1600 px 的透明展示图和 640 px 缩略图。结果与上传版本绑定，换图或删除时清理衍生文件。
+- 部署默认启用自动抠图（GPU 优先、无核显自动回退 CPU），保存原图的同一次数据库更新会登记待处理状态。后台领取任务并调用内网抠图容器，生成长边最多 1600 px 的透明展示图和 640 px 缩略图。结果与上传版本绑定，换图或删除时清理衍生文件。
 - 抠图失败时仍可访问原图，可通过鉴权接口 `POST /api/garments/{id}/image/cutout` 重试。输出使用现有鉴权图片路由。
 - 访问：`GET /api/uploads/{filename}` 受 `requireAuth` 保护，严格校验文件名格式 `^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif)$` 且 `filepath.Clean` 防穿越，返回 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: default-src 'none'`。
 

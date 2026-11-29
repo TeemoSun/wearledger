@@ -1,6 +1,6 @@
 # AGENTS.md — WearLedger
 
-个人衣物资产管理系统（**WearLedger**）：React 19 前端 + Go 1.26 (`Chi` + `jackc/pgx/v5`) 后端 + PostgreSQL 16 + 可选 Python (`u2netp.onnx`) 自动抠图 sidecar。
+个人衣物资产管理系统（**WearLedger**）：React 19 前端 + Go 1.26 (`Chi` + `jackc/pgx/v5`) 后端 + PostgreSQL 16 + 默认部署的 Python (`u2netp.onnx`) 自动抠图 sidecar（GPU 优先自动回退 CPU）。
 
 - 前端设计规范、Token 与 UI 契约见 [`DESIGN.md`](DESIGN.md)（前端改动前必读）
 - 产品字段、Schema 与完整接口定义见 [`docs/DESIGN.md`](docs/DESIGN.md)
@@ -42,7 +42,7 @@ Browser ──(HTTPS/HTTP)──▶ [Reverse Proxy] ──▶ wearledger (Go 1.2
 | `frontend/src/components/` | `layout/`（`AppShell` / `PageHeading`）、`ui/`（Radix 无障碍原语封装）、`garments/`（画廊/台账收集视图、筛选抽屉、详情与表单弹窗、分类选择器、拍照/相册选择器 `ImagePicker`、16 品类染色预览 `GarmentSilhouette`）、`charts/`（Recharts 统计图） |
 | `frontend/src/assets/garment-previews/` | 16 套去色透明 WebP 服饰预览底图，由 `GarmentSilhouette.tsx` 通过 SVG `feComponentTransfer` 实时按衣物 `color_hex` 着色 |
 | `frontend/public/theme-init.js` | CSP 安全的独立脚本，在首屏渲染前读取 `localStorage['wearledger-theme']` 切换 `html.dark` 与 `<meta name="theme-color">` 防闪烁 |
-| `cutout/` | 可选 AI 抠图服务（`u2netp.onnx`），`server.py` 暴露 `/health` 与 `POST /cutout`，支持 `CUTOUT_MODE=cpu` (ONNX Runtime) 与 `gpu` (Intel OpenVINO GPU) |
+| `cutout/` | AI 抠图服务（`u2netp.onnx`），单镜像同时内置 ONNX Runtime 与 OpenVINO；`server.py` 暴露 `/health`（返回实际生效 mode 与 device）与 `POST /cutout`，`CUTOUT_MODE=auto`（默认，GPU 优先失败回退 CPU）/ `cpu` / `gpu`（强制，找不到核显启动失败） |
 | `scripts/docker-entrypoint.sh` | 启动时探测 `/data/uploads` 可写性，若以 root 启动则修正属主并用 `su-exec appuser:appuser`（UID/GID 1000）降权运行 |
 
 ---
@@ -90,16 +90,15 @@ cd frontend
 npm run build
 ```
 
-### 模式 C：容器与可选抠图服务联调
+### 模式 C：容器联调（自动抠图默认启用）
 
 ```bash
-# 仅核心应用（http://127.0.0.1:18090）
+# 完整栈 db + wearledger + cutout（http://127.0.0.1:18090）
 docker build -t wearledger:local .
-docker compose up -d --build
-
-# 带 CPU 抠图（内网隔离 network: cutout）
 docker build -t wearledger-cutout:local cutout
-WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local docker compose -f compose.yaml -f compose.cutout.yaml up -d --no-build
+WEARLEDGER_IMAGE=wearledger:local WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local docker compose up -d
+# 无核显主机 cutout 自动回退 CPU（compose 日志可见 fallback 提示）；Intel 核显主机按 README 校准 CUTOUT_RENDER_GID
+# 强制 CPU 推理：在 .env 设置 CUTOUT_MODE=cpu
 ```
 
 ### 前端视觉自检约定（禁用临时装 Playwright）
@@ -129,7 +128,7 @@ WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local docker compose -f compose.yaml -
    - **反代逻辑注意**：`TRUST_PROXY=true` 且直连 peer IP 命中 `TRUSTED_PROXIES` 时，才会读取 `X-Forwarded-Proto` 与 `X-Forwarded-Host` 链尾值，并在 `SameOrigin` 中严格校对 **协议 + Hostname + 有效端口**。`COOKIE_SECURE` 支持 `false` / `true` / `auto`（反代推荐 `auto`）。
 5. **图片上传与异步抠图机制**：
    - 上传仅允许 JPEG / PNG / WebP / GIF（严禁 SVG），10 MB 上限；真实存储使用随机文件名并由受 `requireAuth` 保护的 `/api/uploads/{filename}` 分发（`X-Content-Type-Options: nosniff`、`Content-Security-Policy: default-src 'none'`）。
-   - `cutout` 队列使用 `cutout_status`（`'' | pending | ready | failed`）与租约时间戳 `cutout_claim_until`，任务回写通过上传版本号原子匹配，防止用户更换或删除原图后被旧抠图结果覆盖。`cutout/server.py` 单线程顺序推理并调用 `malloc_trim(0)` 控制堆内存水位。
+   - `cutout` 队列使用 `cutout_status`（`'' | pending | ready | failed`）与租约时间戳 `cutout_claim_until`，任务回写通过上传版本号原子匹配，防止用户更换或删除原图后被旧抠图结果覆盖。`cutout/server.py` 单线程顺序推理并调用 `malloc_trim(0)` 控制堆内存水位；GPU 探测失败时 auto 模式必须回退 CPU 启动（仅显式 `CUTOUT_MODE=gpu` 才允许启动失败），compose 侧以 `privileged` + `group_add` 直通核显、内网隔离 network 通信。
 6. **CSP 与前端规范**：
    - 后端统一返回严格 CSP（`script-src 'self'`），**禁止**在 `frontend/index.html` 写入内联 `<script>`；允许 `img-src 'self' data: blob:` 以支持本地预览。
    - 全站界面使用简体中文，色彩/排版/圆角/弹层层级/响应式细节严格遵循 [`DESIGN.md`](DESIGN.md)；维护好 `index.css` 浅色/深色/系统三态变量（由 `theme-init.js` 零闪烁初始化）；画廊/表格双视图与桌面端/移动端交互一致。

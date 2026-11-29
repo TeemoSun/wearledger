@@ -18,20 +18,21 @@ STD = np.array([.229, .224, .225], dtype=np.float32)
 RELEASE_MEMORY = ctypes.CDLL("libc.so.6").malloc_trim
 
 
-def load_model(mode):
-    if mode == "cpu":
-        import onnxruntime as ort
+def load_cpu_model():
+    import onnxruntime as ort
 
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = 2
-        options.inter_op_num_threads = 1
-        options.enable_cpu_mem_arena = False
-        options.enable_mem_pattern = False
-        session = ort.InferenceSession(str(MODEL), options, providers=["CPUExecutionProvider"])
-        input_name = session.get_inputs()[0].name
-        output_name = session.get_outputs()[0].name
-        return lambda tensor: session.run([output_name], {input_name: tensor})[0], "ONNX Runtime CPU"
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 2
+    options.inter_op_num_threads = 1
+    options.enable_cpu_mem_arena = False
+    options.enable_mem_pattern = False
+    session = ort.InferenceSession(str(MODEL), options, providers=["CPUExecutionProvider"])
+    input_name = session.get_inputs()[0].name
+    output_name = session.get_outputs()[0].name
+    return lambda tensor: session.run([output_name], {input_name: tensor})[0], "ONNX Runtime CPU"
 
+
+def load_gpu_model():
     import openvino as ov
 
     core = ov.Core()
@@ -49,6 +50,24 @@ def load_model(mode):
         raise RuntimeError(f"Expected GPU-only inference, got {executed_on}")
     name = core.get_property(executed_on[0], "FULL_DEVICE_NAME")
     return lambda tensor: model([tensor])[0], f"OpenVINO {', '.join(executed_on)} ({name})"
+
+
+def load_model(mode):
+    """Return an inference callable and the effective device description.
+
+    ``auto`` prefers the Intel GPU and falls back to CPU whenever the GPU
+    plugin, render device or driver is unavailable at startup.
+    """
+    if mode != "cpu":
+        try:
+            infer, device = load_gpu_model()
+            return infer, device, "gpu"
+        except Exception as error:
+            if mode == "gpu":
+                raise
+            logging.warning("Intel GPU unavailable, falling back to CPU inference: %s", error)
+    infer, device = load_cpu_model()
+    return infer, device, "cpu"
 
 
 def cutout(data, infer):
@@ -146,10 +165,10 @@ class CutoutServer(HTTPServer):
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    mode = os.environ.get("CUTOUT_MODE", "cpu")
-    if mode not in ("cpu", "gpu"):
-        raise SystemExit("CUTOUT_MODE must be cpu or gpu")
-    infer, device = load_model(mode)
+    requested = os.environ.get("CUTOUT_MODE", "auto")
+    if requested not in ("auto", "cpu", "gpu"):
+        raise SystemExit("CUTOUT_MODE must be auto, cpu or gpu")
+    infer, device, mode = load_model(requested)
     with CutoutServer(("0.0.0.0", 7000), Handler) as server:
         server.mode, server.infer, server.device = mode, infer, device
         logging.info("cutout service ready: %s", device)

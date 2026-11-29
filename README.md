@@ -2,7 +2,7 @@
 
 个人衣物资产管理系统（**Personal Clothing Asset Management System**）。
 
-用于管理与追踪个人衣橱中的所有服饰资产：明确有什么衣服、什么时候购入、适穿春/夏/秋/冬哪个季节及 15 种细分类别（含卫衣、秋衣/保暖内衣、冲锋衣、羽绒服等），并结合照片管理（支持可选 AI 抠图）、穿着频次、单次穿着成本（CPW）与多维统计看板全面掌握衣橱利用率。
+用于管理与追踪个人衣橱中的所有服饰资产：明确有什么衣服、什么时候购入、适穿春/夏/秋/冬哪个季节及 15 种细分类别（含卫衣、秋衣/保暖内衣、冲锋衣、羽绒服等），并结合照片管理（部署即启用的自动 AI 抠图）、穿着频次、单次穿着成本（CPW）与多维统计看板全面掌握衣橱利用率。
 
 ---
 
@@ -10,7 +10,7 @@
 
 - **衣橱资产台账**：记录购入日期、购入金额、适穿季节（春/夏/秋/冬多选与“四季通用”）、细分类别、穿着状态（在穿 / 换季收纳 / 闲置 / 已售出含回血价 / 已送人 / 已淘汰）、颜色色卡、品牌、尺码、材质、存放位置、购买渠道与护理说明；基于乐观锁（`version`）防止多标签页编辑互相覆盖。
 - **照片上传、纯 Go 缩略图与智能占位图**：支持拖拽、相册选择或移动端直接拍照上传 JPEG / PNG / WebP / GIF（禁止 SVG），自动依据 EXIF 校正方向并生成 640px 缩略图；无照片时按 16 种细分品类与衣物色值实时着色展示服饰预览图。
-- **可选 AI 自动抠图（x86-64）**：可挂载独立 `cutout` 容器（U²-NetP 模型），支持 CPU 与 Intel 核显 OpenVINO GPU 加速，后台自动去背并保存 1600px 透明展示图与透明缩略图，失败时自动保留原图并支持详情页重试。
+- **内置 AI 自动抠图（x86-64，默认部署）**：`docker compose up -d` 即同时启动独立 `cutout` 容器（U²-NetP 模型），Intel 核显主机自动启用 OpenVINO GPU 推理、无核显服务器自动回退 CPU，后台去背并保存 1600px 透明展示图与透明缩略图，失败时自动保留原图并支持详情页重试。
 - **穿着打卡与 CPW 计算**：画廊与台账列表支持一键“今天穿过 +1”，详情抽屉支持补录日期/备注及查看时间线与撤回；严格基于 `TZ`（默认 `Asia/Shanghai`）计算净投入、单次穿着成本（CPW）、持有天数与日均成本。
 - **多维统计看板**：汇总总件数、在穿件数、累计净投入、综合 CPW、四季与品类分布、近 12 个月 / 年度购衣支出趋势、最值 CPW / 最高穿着排行及长期闲置提醒。
 - **安全与认证设计**：单管理员账号密码同步、双 Token HttpOnly Cookie（`wearledger_access` + 轮换制 `wearledger_refresh`）、HMAC `X-CSRF-Token`、Auth 路由 `Origin` 同源校验、按 IP 登录限流与严格 CSP；支持浅色 / 深色 / 跟随系统主题与画廊/表格双视图。
@@ -24,7 +24,7 @@ Browser ──▶ [反向代理 Lucky/Nginx (可选)] ──▶ wearledger 容�
                                                  ├── 静态 SPA 托管 + /api/* 路由
                                                  ├── PostgreSQL 16 (wearledger-db)
                                                  ├── 本地挂载存储 (./data/uploads)
-                                                 └── 后台协程 ──▶ cutout 容器 (U²-NetP, :7000, 可选)
+                                                 └── 后台协程 ──▶ cutout 容器 (U²-NetP, :7000, 默认部署)
 ```
 
 - **单容器交付**：多阶段 [Dockerfile](Dockerfile) 将 `frontend/dist` 与零 CGO 的 Go 二进制（`jackc/pgx/v5` + `golang.org/x/image`）打包为极简 Alpine 运行镜像，[scripts/docker-entrypoint.sh](scripts/docker-entrypoint.sh) 自动校验上传目录权限并以非 root（UID `1000`）运行。
@@ -37,12 +37,10 @@ Browser ──▶ [反向代理 Lucky/Nginx (可选)] ──▶ wearledger 容�
 wearledger/
 ├── backend/                # Go 1.26 后端（cmd/server、config、database、service、media、cutout、security、api、tests）
 ├── frontend/               # React 19 + TypeScript + Tailwind CSS v4 前端 SPA 与预览图资源
-├── cutout/                 # 可选 Python 自动抠图 sidecar 服务（CPU / Intel GPU）
+├── cutout/                 # Python 自动抠图 sidecar 服务（GPU 优先，自动回退 CPU）
 ├── docs/DESIGN.md          # 产品设计与接口规格文档
 ├── scripts/                # 容器启动入口与权限脚本
-├── compose.yaml            # 核心部署编排（db + wearledger）
-├── compose.cutout.yaml     # 可选 CPU 抠图扩展编排
-├── compose.cutout.gpu.yaml # 可选 Intel 核显 GPU 加速扩展编排
+├── compose.yaml            # 核心部署编排（db + wearledger + cutout）
 ├── .env.example            # 环境变量模板
 ├── Dockerfile              # 主应用多阶段构建文件
 ├── DESIGN.md               # 前端设计规范与视觉 Token 契约
@@ -132,36 +130,36 @@ docker compose up -d --force-recreate
 
 ---
 
-## 自动抠图（可选，x86-64）
+## 自动抠图（默认启用，x86-64）
 
-启用后，新上传的衣物图片会在后台使用 U²-NetP 抠图（单独内网隔离容器通信，未暴露公网端口）。原图始终可在衣物详情里查看，画廊优先显示透明缩略图，失败时保留原图显示并在详情页提供手动重试入口。
+`docker compose up -d` 即同时启动内网隔离的抠图服务容器（未暴露公网端口），新上传的衣物图片会在后台使用 U²-NetP 抠图。原图始终可在衣物详情里查看，画廊优先显示透明缩略图，失败时保留原图显示并在详情页提供手动重试入口。
 
-### CPU 模式
+抠图容器默认 **GPU 优先、自动回退 CPU**：有 Intel 核显的主机自动启用 OpenVINO GPU 推理，纯 CPU 服务器探测不到核显时自动落回 ONNX Runtime CPU（低内存配置，独立进程串行处理每张图片），两种主机都用同一条 `docker compose up -d`，无需选择镜像或编排文件。
 
-确保当前目录有同一版本的 Compose 文件（`compose.yaml` + `compose.cutout.yaml`），执行：
+### Intel 核显校准
 
-```bash
-docker compose -f compose.yaml -f compose.cutout.yaml pull wearledger cutout
-docker compose -f compose.yaml -f compose.cutout.yaml up -d --no-build
-```
-
-CPU 模式使用 ONNX Runtime 的低内存配置，独立进程串行处理每张图片。本地构建可用 `docker build -t wearledger-cutout:local cutout`，并通过 `WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local` 覆盖镜像名。
-
-### Intel 核显（OpenVINO GPU）
-
-在 NAS 上先确认 Intel 渲染设备路径（存在多张显卡时可通过 `ls -l /dev/dri/by-path` 核对设备映射）：
+GPU 透传依赖 `privileged` 直通宿主机设备，并默认补充 `video`(44) 与渲染组（默认 `109`）权限，Debian/Ubuntu 系主机通常开箱即用。若 `docker compose logs cutout` 中提示无 GPU 或权限不足，按下面校准渲染组 ID 后重建：
 
 ```bash
-export CUTOUT_RENDER_DEVICE=/dev/dri/renderD128
-export CUTOUT_RENDER_GID="$(stat -c '%g' "$CUTOUT_RENDER_DEVICE")"
-docker compose -f compose.yaml -f compose.cutout.yaml -f compose.cutout.gpu.yaml pull wearledger cutout
-docker compose -f compose.yaml -f compose.cutout.yaml -f compose.cutout.gpu.yaml up -d --no-build
-docker compose -f compose.yaml -f compose.cutout.yaml logs --tail=50 cutout
+ls -l /dev/dri                    # 确认渲染节点路径（多显卡时用 /dev/dri/by-path 核对）
+export CUTOUT_RENDER_GID="$(stat -c '%g' /dev/dri/renderD128)"
+docker compose up -d --force-recreate cutout
+docker compose logs --tail=50 cutout
 ```
 
-日志中出现 `cutout service ready: OpenVINO GPU` 及对应 Intel 设备名称即说明启用成功；如遇设备/驱动异常可通过日志中的 `elapsed_ms` 与报错信息排查，切回 CPU 时使用上一小节的命令重建即可。
+日志出现 `cutout service ready: OpenVINO GPU（设备名）` 即说明 GPU 推理启用成功；也可执行以下命令核对当前生效模式：
 
-抠图镜像和主应用分别支持通过 `WEARLEDGER_CUTOUT_IMAGE` 与 `WEARLEDGER_IMAGE` 指定固定标签。抠图模型采用固定校验和的 [U²-NetP ONNX 权重](https://github.com/danielgatis/rembg/releases/tag/v0.0.0)，许可证见 [cutout/U2NET-LICENSE.txt](cutout/U2NET-LICENSE.txt)。
+```bash
+docker compose exec cutout python -c "from urllib.request import urlopen; print(urlopen('http://127.0.0.1:7000/health', timeout=3).read().decode())"
+```
+
+介意 `privileged` 的环境，可删除 compose 中 `cutout` 服务的 `privileged: true`，改用其下方注释的 `devices` 精确映射（需保证渲染设备存在并配置 `CUTOUT_RENDER_GID`）。
+
+### 模式与镜像覆盖
+
+- `CUTOUT_MODE=auto|cpu|gpu`（默认 `auto`）：`gpu` 模式在探测不到核显时会直接启动失败，`cpu` 模式完全跳过 GPU 探测。
+- 抠图镜像和主应用分别支持通过 `WEARLEDGER_CUTOUT_IMAGE` 与 `WEARLEDGER_IMAGE` 指定固定标签；本地构建可用 `docker build -t wearledger-cutout:local cutout`。
+- 抠图模型采用固定校验和的 [U²-NetP ONNX 权重](https://github.com/danielgatis/rembg/releases/tag/v0.0.0)，许可证见 [cutout/U2NET-LICENSE.txt](cutout/U2NET-LICENSE.txt)。
 
 ---
 
@@ -178,7 +176,9 @@ docker compose -f compose.yaml -f compose.cutout.yaml logs --tail=50 cutout
 | `TRUST_PROXY` | `false` | 是否信任反代头 `X-Forwarded-*`（开启反代时设为 `true`） |
 | `TRUSTED_PROXIES` | 内网与本地回环 CIDR | 仅当直连来源 IP 命中该白名单时才解析代理请求头 |
 | `COOKIE_SECURE` | `false` | Cookie `Secure` 属性策略：`false` / `true` / `auto` |
-| `CUTOUT_URL` | `""` | 启用异步自动抠图时指向 `http://cutout:7000/cutout` |
+| `CUTOUT_MODE` | `auto` | 抠图推理模式：`auto`（GPU 优先、自动回退 CPU）/ `cpu` / `gpu`（找不到核显时启动失败） |
+| `CUTOUT_RENDER_GID` | `109` | Intel 渲染节点属组 ID（用 `stat -c '%g' /dev/dri/renderD128` 获取），GPU 权限异常时校准 |
+| `CUTOUT_URL` | `http://cutout:7000/cutout` | Compose 内已固定注入主应用；本地裸跑后端时留空即禁用自动抠图 |
 | `DATA_DIR` / `UPLOADS_DIR` / `STATIC_DIR` | `./data` / `$DATA_DIR/uploads` / `../frontend/dist` | 本地裸跑后端时的数据、图片上传目录与静态前端目录（Compose 内已固定） |
 
 ---
@@ -203,7 +203,7 @@ tar -czf wearledger-uploads.tar.gz -C data uploads
 
 ```bash
 docker compose pull && docker compose up -d
-# 若同时启用了抠图服务，请按对应 overlay 组合命令拉取并重启 wearledger 与 cutout
+# 主应用与抠图容器会一并更新；数据库数据保留在 ./data/pgdata，不受影响
 ```
 
 ---
@@ -253,5 +253,5 @@ npm run build   # tsc -b 严格模式类型检查 + Vite 构建，必须零错�
 仓库工作流 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml) 在每次推送到 `main`、`v*.*.*` 标签或提 PR 时自动运行：
 
 1. 拉起 PostgreSQL 16 测试服务，运行 `CGO_ENABLED=0 go vet ./...`、`CGO_ENABLED=0 go test`、`go test -race` 与 `npm run build`。
-2. 构建主镜像与 `cutout` CPU 镜像并执行容器冒烟测试（验证 `-healthcheck`、默认与非 root `--user 1000:1000` 运行以及真实图片去背输出）。
+2. 构建主镜像与统一抠图镜像并执行容器冒烟测试（验证 `-healthcheck`、默认与非 root `--user 1000:1000` 运行、GPU 不可用时自动回退 CPU 推理以及真实图片去背输出）。
 3. 推送阶段发布多架构主镜像（`linux/amd64` + `linux/arm64`）与抠图镜像（`linux/amd64`，`cutout-*` 标签）至 `ghcr.io/teemosun/wearledger`。

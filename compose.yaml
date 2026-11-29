@@ -51,9 +51,35 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-false}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      CUTOUT_URL: http://cutout:7000/cutout
+    networks:
+      - default
+      - cutout
     healthcheck:
       test: ["CMD", "/app/wearledger", "-healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 15s
+
+  cutout:
+    image: ${WEARLEDGER_CUTOUT_IMAGE:-ghcr.io/teemosun/wearledger:cutout-latest}
+    restart: unless-stopped
+    # privileged 仅用于透传 Intel 核显：有核显的主机自动启用 GPU 推理，无核显的主机看不到任何 GPU，
+    # 服务启动时自动回退 CPU（CUTOUT_MODE=auto 默认行为）。介意 privileged 的环境可删除该行，
+    # 改用注释中的 devices 精确映射（需保证宿主机渲染设备存在并配置 CUTOUT_RENDER_GID）。
+    # devices:
+    #   - "${CUTOUT_RENDER_DEVICE:-/dev/dri/renderD128}:/dev/dri/renderD128"
+    privileged: true
+    group_add:
+      - "44"
+      - "${CUTOUT_RENDER_GID:-109}"
+    environment:
+      CUTOUT_MODE: ${CUTOUT_MODE:-auto}
+      CUTOUT_GPU_DEVICE: ${CUTOUT_GPU_DEVICE:-GPU}
+    networks:
+      - cutout
+
+networks:
+  cutout:
+    internal: true
