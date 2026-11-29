@@ -17,6 +17,7 @@ import { toast } from '@/stores/useToastStore'
 import type { Category, Garment, GarmentInput, GarmentStatus, Season } from '@/types/api'
 import { categoryOptions } from './categoryOptions'
 import { GarmentImage } from './GarmentImage'
+import { GarmentSilhouette } from './GarmentSilhouette'
 import { ImagePicker } from './ImagePicker'
 
 const swatches = [
@@ -203,7 +204,8 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
           <section aria-labelledby={id + '-basics'} className="space-y-3.5">
             <h3 id={id + '-basics'} className="sr-only">基本信息</h3>
             <ImagePicker file={file} onChange={changeFile} disabled={busy} previewSize="large"
-              existingPreview={garment?.image_url && <GarmentImage garment={garment} category={selectedCategory} variant="contain" decorative className="size-full" />}
+              existingPreview={garment && (garment.image_url || garment.thumb_url) && <GarmentImage garment={garment} category={selectedCategory} variant="contain" decorative className="size-full" />}
+              placeholderPreview={<GarmentSilhouette category={selectedCategory} color={hex} variant="contain" />}
               aside={
                 <div>
                   <label className="form-label" htmlFor={id + '-name'}>衣物名称 <span aria-hidden="true" className="text-danger">*</span></label>

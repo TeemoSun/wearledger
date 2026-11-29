@@ -12,6 +12,7 @@ export function ImagePicker({
   onChange,
   disabled,
   existingPreview,
+  placeholderPreview,
   previewSize = 'small',
   aside,
 }: {
@@ -19,6 +20,7 @@ export function ImagePicker({
   onChange: (file: File | null) => void
   disabled?: boolean
   existingPreview?: ReactNode
+  placeholderPreview?: ReactNode
   previewSize?: 'small' | 'large'
   aside?: ReactNode
 }) {
@@ -87,12 +89,17 @@ export function ImagePicker({
               hasVisual && 'bg-panel',
             )}>
             {url ? <img src={url} alt="待上传图片预览" className="size-full object-cover" />
-              : existingPreview || (
+              : existingPreview || placeholderPreview || (
                 <span className="flex flex-col items-center gap-1">
                   <ImagePlus size={20} strokeWidth={1.6} aria-hidden="true" />
                   <span className="text-[11px] font-medium leading-none">加图片</span>
                 </span>
               )}
+            {!hasVisual && placeholderPreview && (
+              <span aria-hidden="true" className="absolute right-1.5 bottom-1.5 grid size-6 place-items-center rounded-full bg-panel text-ink shadow-panel ring-1 ring-line/80">
+                <ImagePlus size={13} />
+              </span>
+            )}
           </button>
           {file && (
             <button type="button" disabled={disabled} aria-label="移除待上传图片"
