@@ -1,9 +1,9 @@
-import { ArrowUpRight, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
+import { Plus, Tags, Trash2 } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ApiError, errorMessage, json } from '@/api/client'
 import { PageHeading } from '@/components/layout/PageHeading'
-import { Badge } from '@/components/ui/Badge'
+import { groupCategories } from '@/components/garments/categoryOptions'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -14,8 +14,8 @@ import { Select } from '@/components/ui/Select'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { categoryIcons, groupIcons, groups } from '@/lib/catalog'
 import { money, number } from '@/lib/format'
-import { useApiData } from '@/lib/useApiData'
-import { useUnsavedChanges } from '@/lib/useUnsavedChanges'
+import { useCategories } from '@/lib/useCategories'
+import { useDraftProtection, useDraftState, type DraftState } from '@/lib/useUnsavedChanges'
 import { usePrefsStore } from '@/stores/usePrefsStore'
 import { toast } from '@/stores/useToastStore'
 import type { Category, CategoryGroup, CategoryInput } from '@/types/api'
@@ -24,43 +24,50 @@ const defaultIcons: Record<CategoryGroup, string> = {
   上装: 'shirt', 内搭: 'layers', 外套: 'shirt', 下装: 'scissors', 连身: 'shirt', 运动: 'activity', 鞋履: 'footprints', 配饰: 'shopping-bag',
 }
 
-function CategoryDialog({ category, onClose, onSaved }: {
-  category?: Category; onClose: () => void; onSaved: () => void
+function CategoryDialog({ category, draft, onClose, onSaved }: {
+  category?: Category; draft: DraftState; onClose: () => void; onSaved: () => void
 }) {
   const id = useId()
   const [group, setGroup] = useState<CategoryGroup>(category?.group_name ?? '上装')
   const [icon, setIcon] = useState(category?.icon ?? 'shirt')
-  const [dirty, setDirty] = useState(false)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  useUnsavedChanges(dirty)
-
-  function close() {
-    if (!dirty || window.confirm('确定放弃尚未保存的品类修改？')) onClose()
-  }
+  const [invalid, setInvalid] = useState<{ field: 'name' | 'sort'; message: string }>()
+  const { busy } = draft
+  const controlError = (field: 'name' | 'sort') => ({
+    'aria-invalid': invalid?.field === field,
+    'aria-describedby': invalid?.field === field ? id + '-' + field + '-error' : undefined,
+  })
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const values = new FormData(event.currentTarget)
+    if (busy) return
+    const form = event.currentTarget
+    const values = new FormData(form)
     const body: CategoryInput = { group_name: group, icon, name: String(values.get('name')).trim(), sort_order: Number(values.get('sort_order')) }
-    if (!body.name) {
-      setError('请填写品类名称')
-      document.getElementById(id + '-name')?.focus()
+    const sortInput = form.elements.namedItem('sort_order') as HTMLInputElement
+    const issue = !body.name ? { field: 'name', message: '请填写品类名称。' } as const
+      : !sortInput.validity.valid ? { field: 'sort', message: '请输入整数排序值。' } as const : undefined
+    if (issue) {
+      setInvalid(issue)
+      requestAnimationFrame(() => document.getElementById(id + '-' + issue.field)?.focus())
       return
     }
-    setBusy(true)
+    setInvalid(undefined)
+    draft.update({ busy: true })
     setError('')
     try {
       await api<Category>(category ? `/categories/${category.id}` : '/categories', json(category ? 'PUT' : 'POST', body))
       toast(category ? '品类已更新' : '品类已添加')
       onSaved()
     } catch (error) {
-      setError(errorMessage(error))
       if (error instanceof ApiError && error.status === 409) {
+        setInvalid({ field: 'name', message: errorMessage(error) })
         requestAnimationFrame(() => document.getElementById(id + '-name')?.focus())
+      } else {
+        setError(errorMessage(error))
       }
     } finally {
-      setBusy(false)
+      draft.update({ busy: false })
     }
   }
 
@@ -68,32 +75,37 @@ function CategoryDialog({ category, onClose, onSaved }: {
   if (!Object.hasOwn(categoryIcons, icon)) icons.push({ value: icon, label: '原有图标' })
 
   return (
-    <Dialog title={category ? '编辑品类' : '添加品类'} size="small" onClose={close} busy={busy}>
-      <form onSubmit={(event) => void submit(event)} onChange={() => setDirty(true)} className="space-y-4 p-4 sm:p-6">
+    <Dialog title={category ? '编辑品类' : '添加品类'} size="small" onClose={onClose} busy={busy}>
+      <form noValidate onSubmit={(event) => void submit(event)} onChange={(event) => {
+        draft.update({ dirty: true })
+        if ((event.target as HTMLElement).id === id + '-' + invalid?.field) setInvalid(undefined)
+      }} className="space-y-4 p-4 sm:p-6">
         <fieldset disabled={busy} className="grid grid-cols-2 gap-3">
           <div className="col-span-2">
-            <label className="form-label" htmlFor={id + '-name'}>品类名称</label>
-            <Input id={id + '-name'} name="name" defaultValue={category?.name} placeholder="例如，羊毛开衫…" required />
+            <label className="form-label" htmlFor={id + '-name'}>品类名称 <span aria-hidden="true" className="text-danger">*</span></label>
+            <Input id={id + '-name'} name="name" defaultValue={category?.name} placeholder="例如，羊毛开衫…" required {...controlError('name')} />
+            {invalid?.field === 'name' && <p id={id + '-name-error'} role="alert" className="mt-1 text-sm text-danger">{invalid.message}</p>}
           </div>
           <div>
-            <label className="form-label" htmlFor={id + '-group'}>所属分组</label>
-            <Select id={id + '-group'} label="所属分组" value={group} options={groups.map((value) => ({ value, label: value }))}
-              onChange={(value) => { setGroup(value as CategoryGroup); if (!category) setIcon(defaultIcons[value as CategoryGroup]); setDirty(true) }} disabled={busy} />
+            <label className="form-label" htmlFor={id + '-group'}>所属分组 <span aria-hidden="true" className="text-danger">*</span></label>
+            <Select id={id + '-group'} label="所属分组" required value={group} options={groups.map((value) => ({ value, label: value }))}
+              onChange={(value) => { setGroup(value as CategoryGroup); if (!category) setIcon(defaultIcons[value as CategoryGroup]); draft.update({ dirty: true }) }} disabled={busy} />
           </div>
           <div>
             <label className="form-label" htmlFor={id + '-icon'}>品类图标</label>
             <Select id={id + '-icon'} label="品类图标" value={icon} options={icons}
-              onChange={(value) => { setIcon(value); setDirty(true) }} disabled={busy} />
+              onChange={(value) => { setIcon(value); draft.update({ dirty: true }) }} disabled={busy} />
           </div>
           <div className="col-span-2">
-            <label className="form-label" htmlFor={id + '-sort'}>排序值</label>
-            <Input id={id + '-sort'} name="sort_order" type="number" step="1" inputMode="numeric" defaultValue={category?.sort_order ?? 0} required />
+            <label className="form-label" htmlFor={id + '-sort'}>排序值 <span aria-hidden="true" className="text-danger">*</span></label>
+            <Input id={id + '-sort'} name="sort_order" type="number" step="1" inputMode="numeric" defaultValue={category?.sort_order ?? 0} required {...controlError('sort')} />
+            {invalid?.field === 'sort' && <p id={id + '-sort-error'} role="alert" className="mt-1 text-sm text-danger">{invalid.message}</p>}
             <p className="mt-1.5 text-xs text-dim">数值越小，品类在同组中越靠前。</p>
           </div>
         </fieldset>
         {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
-          <Button disabled={busy} onClick={close}>取消</Button>
+          <Button disabled={busy} onClick={onClose}>取消</Button>
           <Button variant="primary" type="submit" busy={busy}>{busy ? '保存中…' : '保存品类'}</Button>
         </div>
       </form>
@@ -102,10 +114,19 @@ function CategoryDialog({ category, onClose, onSaved }: {
 }
 
 export default function CategoriesPage() {
-  const { data, error, loading, reload } = useApiData<Category[]>('/categories')
+  const { data, error, loading, reload } = useCategories()
   const currency = usePrefsStore((state) => state.preferences?.currency_symbol ?? '¥')
   const [editor, setEditor] = useState<{ category?: Category }>()
   const [removal, setRemoval] = useState<Category>()
+  const draft = useDraftState()
+  function closeEditor() {
+    draft.clear()
+    setEditor(undefined)
+  }
+  const protection = useDraftProtection(({ currentLocation, nextLocation }) => {
+    const { dirty, busy } = draft.current.current
+    return (dirty || busy) && currentLocation.pathname !== nextLocation.pathname
+  }, draft.dirty || draft.busy, draft.busy, closeEditor)
 
   return (
     <>
@@ -117,52 +138,42 @@ export default function CategoriesPage() {
       {data?.length === 0 && <Card><EmptyState title="还没有品类" description="添加一个品类，衣物入库时就能归类。" icon={Tags}>
         <Button variant="primary" onClick={() => setEditor({})}>添加品类</Button>
       </EmptyState></Card>}
-      {data && data.length > 0 && <div className="grid items-start gap-4 xl:grid-cols-2">
-        {groups.map((group) => {
-          const categories = data.filter((item) => item.group_name === group)
-          if (!categories.length) return null
+      {data && data.length > 0 && <Card className="max-w-5xl divide-y divide-line overflow-hidden">
+        {groupCategories(data).map(({ group, items }) => {
           const Icon = groupIcons[group]
-          const count = categories.reduce((sum, item) => sum + item.count, 0)
-          const spend = categories.reduce((sum, item) => sum + item.total_price, 0)
+          const { count, spend } = items.reduce((sum, item) => ({
+            count: sum.count + item.count, spend: sum.spend + item.total_price,
+          }), { count: 0, spend: 0 })
           return <section key={group} aria-label={group} className="min-w-0">
-            <Card>
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line bg-canvas px-3 py-3 sm:px-4">
-                <h2 className="flex items-center gap-2 font-semibold"><Icon size={17} aria-hidden="true" className="text-accent" />{group}</h2>
-                <p className="text-sm text-dim wrap-anywhere">{number(count)} 件 <span className="mx-1" aria-hidden="true">·</span> {money(spend, currency)}</p>
-              </div>
-              <ul className="px-3 sm:px-4">
-                {categories.map((category) => {
-                  const CategoryIcon = Object.hasOwn(categoryIcons, category.icon) ? categoryIcons[category.icon as keyof typeof categoryIcons].icon : Icon
-                  return <li key={category.id} className="data-row flex flex-wrap items-center justify-between gap-2 py-2.5">
-                    <Link to={`/wardrobe?category_id=${category.id}`} className="group min-w-0 flex-1 basis-32 rounded-md py-1 hover:text-accent">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <CategoryIcon size={15} className="shrink-0 text-dim" aria-hidden="true" />
-                        <span className="min-w-0 text-sm font-semibold wrap-anywhere">{category.name}</span>
-                        {category.is_builtin && <Badge className="px-1.5">预置</Badge>}
-                        <ArrowUpRight size={13} aria-hidden="true" className="shrink-0 text-dim group-hover:text-accent" />
-                      </span>
-                      <span className="mt-1 block text-xs text-dim wrap-anywhere">{number(category.count)} 件 <span className="mx-1" aria-hidden="true">·</span> {money(category.total_price, currency)}</span>
-                    </Link>
-                    <div className="flex items-center gap-1">
-                      <Tooltip label="编辑品类"><Button variant="ghost" size="icon" onClick={() => setEditor({ category })} aria-label={`编辑 ${category.name}`}>
-                        <Pencil size={16} aria-hidden="true" />
-                      </Button></Tooltip>
-                      <Tooltip label={category.count ? '请先迁移关联衣物' : '删除品类'}>
-                        <Button variant="ghost" size="icon" aria-disabled={category.count > 0} className="text-danger aria-disabled:opacity-50"
-                          onClick={() => { if (!category.count) setRemoval(category) }}
-                          aria-label={`删除 ${category.name}${category.count ? '，请先迁移关联衣物' : ''}`}>
-                          <Trash2 size={16} aria-hidden="true" />
-                        </Button>
-                      </Tooltip>
-                    </div>
-                  </li>
-                })}
-              </ul>
-            </Card>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line bg-rail px-3 py-2.5 sm:px-5">
+              <h2 className="flex items-center gap-2 font-semibold"><Icon size={17} aria-hidden="true" className="text-accent" />{group}</h2>
+              <p className="text-xs text-dim wrap-anywhere sm:text-sm">{number(count)} 件 <span className="mx-1" aria-hidden="true">·</span> {money(spend, currency)}</p>
+            </div>
+            <ul className="px-3 sm:px-5">
+              {items.map((category) => <li key={category.id} className="data-row flex min-w-0 items-center gap-1 py-1.5 sm:gap-3">
+                <Link to={`/wardrobe?category_id=${category.id}`}
+                  className="grid min-h-11 min-w-0 flex-1 content-center gap-x-4 rounded-md px-1 py-1 text-sm hover:text-accent sm:grid-cols-[minmax(0,1fr)_5rem_minmax(5rem,9rem)] sm:items-baseline">
+                  <span className="min-w-0 font-semibold wrap-anywhere">{category.name}</span>
+                  <span className="hidden text-right text-dim sm:block">{number(category.count)} 件</span>
+                  <span className="hidden text-right text-dim wrap-anywhere sm:block">{money(category.total_price, currency)}</span>
+                  <span className="text-xs text-dim wrap-anywhere sm:hidden">{number(category.count)} 件　{money(category.total_price, currency)}</span>
+                </Link>
+                <Button variant="ghost" size="small" onClick={() => setEditor({ category })} aria-label={`编辑 ${category.name}`}>编辑</Button>
+                <Tooltip label={category.count ? '请先迁移关联衣物' : '删除品类'}>
+                  <Button variant="ghost" size="icon" aria-disabled={category.count > 0} className="text-danger aria-disabled:text-dim aria-disabled:opacity-55"
+                    onClick={() => { if (!category.count) setRemoval(category) }}
+                    aria-label={`删除 ${category.name}${category.count ? '，请先迁移关联衣物' : ''}`}>
+                    <Trash2 size={16} aria-hidden="true" />
+                  </Button>
+                </Tooltip>
+              </li>)}
+            </ul>
           </section>
         })}
-      </div>}
-      {editor && <CategoryDialog category={editor.category} onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); reload() }} />}
+      </Card>}
+      {editor && <CategoryDialog category={editor.category} draft={draft}
+        onClose={() => protection.requestClose(draft, closeEditor)} onSaved={() => { closeEditor(); reload() }} />}
+      {protection.confirmation && <ConfirmDialog {...protection.confirmation} />}
       {removal && <ConfirmDialog title="删除品类？" description={`“${removal.name}”将从品类列表中永久移除。`}
         action="删除品类" onClose={() => setRemoval(undefined)} onConfirm={async () => {
           await api<void>(`/categories/${removal.id}`, { method: 'DELETE' })

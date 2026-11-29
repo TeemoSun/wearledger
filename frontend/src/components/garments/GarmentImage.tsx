@@ -1,9 +1,8 @@
 import { useState, type CSSProperties } from 'react'
 import { apiResponse } from '@/api/client'
-import { groupIcons } from '@/lib/catalog'
 import { cn } from '@/lib/cn'
 import { HEX_COLOR } from '@/lib/format'
-import type { CategoryGroup, Garment } from '@/types/api'
+import type { Category, CategoryGroup, Garment } from '@/types/api'
 
 const silhouettes: Record<CategoryGroup, { outline: string; stitches: string }> = {
   上装: {
@@ -40,25 +39,37 @@ const silhouettes: Record<CategoryGroup, { outline: string; stitches: string }> 
   },
 }
 
-function Silhouette({ group = '上装', color, compact }: { group?: CategoryGroup; color: string; compact?: boolean }) {
-  const { outline, stitches } = silhouettes[group]
-  const Icon = groupIcons[group]
+const hoodie = {
+  outline: 'M92 64c0-18 11-33 28-33s28 15 28 33l22 9 27 78-23 8-16-53v67H82v-67l-16 53-23-8 27-78Z',
+  stitches: 'M92 64c8 9 18 14 28 15 10-1 20-6 28-15m-35 14-4 23m18-23 4 23M82 161h76m-61-16 6-19h34l6 19Z',
+}
+
+const paddedCoat = {
+  ...silhouettes.外套,
+  stitches: 'M120 54v126M96 48l24 13 24-13M81 87h78m-78 22h78m-78 22h78m-78 22h78M57 105l21 6m-26 17 21 6m89-23 21-6m-16 29 21-6',
+}
+
+type ImageVariant = 'cover' | 'contain' | 'compact'
+
+function Silhouette({ category, color, variant }: {
+  category?: Pick<Category, 'name' | 'group_name'>; color: string; variant: ImageVariant
+}) {
+  const shape = category?.name.includes('卫衣') ? hoodie
+    : category && /羽绒|棉服/.test(category.name) ? paddedCoat
+    : silhouettes[category?.group_name ?? '上装']
   const style = { '--garment-tint': HEX_COLOR.test(color) ? color : 'var(--series)' } as CSSProperties
   return (
-    <div aria-hidden="true" style={style} className="relative grid size-full place-items-center bg-[color-mix(in_srgb,var(--garment-tint)_13%,var(--rail))]">
-      <svg viewBox="0 0 240 220" fill="none" className={compact ? 'w-full' : 'w-[74%] max-w-56'}>
-        <path d={outline} fill="color-mix(in srgb, var(--garment-tint) 26%, var(--panel))" stroke="color-mix(in srgb, var(--garment-tint) 55%, var(--dim))" strokeWidth="2" strokeLinejoin="round" />
-        <path d={stitches} stroke="color-mix(in srgb, var(--garment-tint) 55%, var(--dim))" opacity=".65" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    <div aria-hidden="true" style={style} className="grid size-full place-items-center bg-[color-mix(in_srgb,var(--garment-tint)_13%,var(--rail))]">
+      <svg viewBox="0 0 240 220" fill="none" className={variant === 'compact' ? 'size-full' : 'max-h-full w-[74%] max-w-56'}>
+        <path d={shape.outline} fill="color-mix(in srgb, var(--garment-tint) 22%, var(--panel))" stroke="var(--silhouette)" strokeWidth="2" strokeLinejoin="round" />
+        <path d={shape.stitches} stroke="var(--silhouette)" opacity=".7" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      {!compact && <span className="absolute right-3 bottom-3 grid size-8 place-items-center rounded-md border border-line bg-panel text-dim">
-        <Icon size={15} strokeWidth={1.65} />
-      </span>}
     </div>
   )
 }
 
-function Photo({ src, name, fallback, compact, lazy }: {
-  src: string; name: string; fallback: React.ReactNode; compact?: boolean; lazy: boolean
+function Photo({ src, name, fallback, variant, priority }: {
+  src: string; name: string; fallback: React.ReactNode; variant: ImageVariant; priority: 'high' | 'auto'
 }) {
   const [phase, setPhase] = useState<'initial' | 'checking' | 'retry' | 'missing'>('initial')
 
@@ -75,18 +86,21 @@ function Photo({ src, name, fallback, compact, lazy }: {
   }
 
   if (phase === 'checking' || phase === 'missing') return fallback
-  return <img key={phase} src={src} loading={lazy ? 'lazy' : 'eager'} fetchPriority={lazy ? 'auto' : 'high'} decoding="async" width={480} height={640} alt={compact ? '' : name} onError={() => void recover()} className="size-full object-cover" />
+  return <img key={phase} src={src} loading={priority === 'high' ? 'eager' : 'lazy'} fetchPriority={priority} decoding="async" width={480} height={640} alt={variant === 'compact' ? '' : name} onError={() => void recover()} className={cn('size-full', variant === 'contain' ? 'object-contain' : 'object-cover')} />
 }
 
-export function GarmentImage({ garment, group, className, original = false, compact = false, eager = false }: {
+export function GarmentImage({ garment, category, className, variant = 'cover', priority = 'auto' }: {
   garment: Pick<Garment, 'name' | 'color_hex' | 'image_url' | 'thumb_url'>
-  group?: CategoryGroup; className?: string; original?: boolean; compact?: boolean; eager?: boolean
+  category?: Pick<Category, 'name' | 'group_name'>
+  className?: string
+  variant?: ImageVariant
+  priority?: 'high' | 'auto'
 }) {
-  const url = original ? garment.image_url || garment.thumb_url : garment.thumb_url || garment.image_url
-  const fallback = <Silhouette group={group} color={garment.color_hex} compact={compact} />
+  const url = variant === 'contain' ? garment.image_url || garment.thumb_url : garment.thumb_url || garment.image_url
+  const fallback = <Silhouette category={category} color={garment.color_hex} variant={variant} />
   return (
-    <div className={cn('aspect-[3/4] overflow-hidden bg-rail', className)}>
-      {url ? <Photo key={url} src={url} name={garment.name} compact={compact} fallback={fallback} lazy={!eager} /> : fallback}
+    <div className={cn('overflow-hidden bg-rail', variant === 'cover' && 'aspect-[3/4]', className)}>
+      {url ? <Photo key={url} src={url} name={garment.name} variant={variant} fallback={fallback} priority={priority} /> : fallback}
     </div>
   )
 }

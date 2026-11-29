@@ -20,14 +20,16 @@ interface SelectProps {
   placeholder?: string
   className?: string
   disabled?: boolean
+  required?: boolean
   invalid?: boolean
   describedBy?: string
 }
 
-export function Select({ value, onChange, options, label, id, ref, name, placeholder, className, disabled, invalid, describedBy }: SelectProps) {
+export function Select({ value, onChange, options, label, id, ref, name, placeholder, className, disabled, required, invalid, describedBy }: SelectProps) {
+  const selected = options.flatMap((option) => 'group' in option ? option.options : [option]).find((option) => option.value === value)
   return (
-    <Radix.Root value={value} onValueChange={onChange} name={name} disabled={disabled}>
-      <Radix.Trigger id={id} ref={ref} aria-label={label} aria-invalid={invalid} aria-describedby={describedBy} className={cn(controlClass, 'flex items-center justify-between gap-2 text-left [&>span]:truncate', className)}>
+    <Radix.Root value={value} onValueChange={onChange} name={name} disabled={disabled} required={required}>
+      <Radix.Trigger id={id} ref={ref} title={selected?.label} aria-label={label} aria-required={required} aria-invalid={invalid} aria-describedby={describedBy} className={cn(controlClass, 'flex items-center justify-between gap-2 text-left [&>span]:truncate', className)}>
         <Radix.Value placeholder={placeholder} />
         <Radix.Icon asChild><ChevronDown aria-hidden="true" className="size-4 shrink-0 text-dim" /></Radix.Icon>
       </Radix.Trigger>
@@ -51,7 +53,7 @@ export function Select({ value, onChange, options, label, id, ref, name, placeho
 
 function Option({ value, label }: SelectOption) {
   return (
-    <Radix.Item value={value} className="relative flex min-h-9 cursor-default items-center rounded-md py-2 pr-8 pl-3 text-sm wrap-anywhere outline-none select-none data-highlighted:bg-mark data-highlighted:text-accent data-[state=checked]:font-semibold">
+    <Radix.Item value={value} className="touch-target relative flex min-h-9 cursor-default items-center rounded-md py-2 pr-8 pl-3 text-sm wrap-anywhere outline-none select-none data-highlighted:bg-mark data-highlighted:text-accent data-[state=checked]:font-semibold">
       <Radix.ItemText>{label}</Radix.ItemText>
       <Radix.ItemIndicator className="absolute right-2"><Check size={16} aria-hidden="true" /></Radix.ItemIndicator>
     </Radix.Item>

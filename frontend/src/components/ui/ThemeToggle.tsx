@@ -13,10 +13,10 @@ export function ThemeToggle({ labels = false }: { labels?: boolean }) {
   const setTheme = usePrefsStore((state) => state.setTheme)
 
   return (
-    <div role="group" aria-label="界面主题" className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-line bg-panel p-0.5">
+    <div role="group" aria-label={labels ? '界面主题' : '快速切换界面主题'} className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-line bg-panel p-0.5">
       {options.map(({ value, label, icon: Icon }) => (
         <Tooltip key={value} label={label}>
-          <button type="button" aria-label={label} aria-pressed={theme === value} onClick={() => setTheme(value)} className="choice px-2.5">
+          <button type="button" aria-label={label} aria-pressed={theme === value} onClick={() => setTheme(value)} className={labels ? "choice px-2.5" : "choice touch-square px-2.5"}>
             <Icon size={16} aria-hidden="true" />{labels && label}
           </button>
         </Tooltip>

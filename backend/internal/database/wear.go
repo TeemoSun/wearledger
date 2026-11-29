@@ -17,13 +17,22 @@ func scanWearLog(row scanner) (WearLog, error) {
 }
 
 func listWearLogs(ctx context.Context, q querier, garmentID int64) ([]WearLog, error) {
+	return queryWearLogs(ctx, q, garmentID, 0, 0)
+}
+
+func queryWearLogs(ctx context.Context, q querier, garmentID int64, limit, offset int) ([]WearLog, error) {
 	query := "SELECT id, garment_id, worn_date, note, created_at FROM wear_logs"
 	var args []any
 	if garmentID > 0 {
 		query += " WHERE garment_id = ?"
 		args = append(args, garmentID)
 	}
-	rows, err := q.QueryContext(ctx, query+" ORDER BY worn_date DESC, id DESC", args...)
+	query += " ORDER BY worn_date DESC, id DESC"
+	if limit > 0 {
+		query += " LIMIT ? OFFSET ?"
+		args = append(args, limit, offset)
+	}
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

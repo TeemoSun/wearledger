@@ -5,23 +5,31 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { statuses, statusLabels } from '@/lib/catalog'
-import { number } from '@/lib/format'
+import { date, money, number } from '@/lib/format'
 import { toast } from '@/stores/useToastStore'
-import type { BatchStatusInput, BatchStatusResponse, GarmentStatus } from '@/types/api'
+import type { BatchStatusInput, BatchStatusResponse, Garment, GarmentStatus } from '@/types/api'
 
-export function BatchStatusDialog({ selected, onClose, onSaved }: { selected: ReadonlySet<number>; onClose: () => void; onSaved: () => void }) {
+export function BatchStatusDialog({ selected, currency, onClose, onSaved, onConflict }: { selected: Garment[]; currency: string; onClose: () => void; onSaved: () => void; onConflict: () => void }) {
   const id = useId()
-  const [status, setStatus] = useState<GarmentStatus>('stored')
+  const [status, setStatus] = useState<GarmentStatus | ''>('')
+  const [confirmed, setConfirmed] = useState(false)
+  const [conflict, setConflict] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  const sold = selected.filter((item) => item.status === 'sold')
+  const warnSale = Boolean(status && status !== 'sold' && sold.length)
+  const canSubmit = Boolean(status && !busy && !conflict && (!warnSale || confirmed))
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!status || !canSubmit) return
     const values = new FormData(event.currentTarget)
     const soldDate = String(values.get('sold_date') ?? '')
     const soldPrice = String(values.get('sold_price') ?? '')
     const body: BatchStatusInput = {
-      ids: [...selected], status, sold_date: soldDate || null, sold_price: soldPrice ? Number(soldPrice) : null,
+      ids: selected.map((item) => item.id), status,
+      expected_sales: status === 'sold' ? undefined : sold.map(({ id, sold_date, sold_price }) => ({ id, sold_date, sold_price })), sold_date: soldDate || null, sold_price: soldPrice ? Number(soldPrice) : null,
     }
     setBusy(true)
     setError('')
@@ -30,21 +38,42 @@ export function BatchStatusDialog({ selected, onClose, onSaved }: { selected: Re
       toast(`已更新 ${number(updated)} 件衣物的状态`)
       onSaved()
     } catch (error) {
-      setError(error instanceof ApiError && error.status === 404
-        ? '部分衣物已不存在。请取消批量选择，刷新衣橱后重新选择。' : errorMessage(error))
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
+        setConflict(true)
+        onConflict()
+        setError(error.status === 404 ? '部分衣物已不存在。请关闭窗口后重新选择。'
+          : '所选衣物的售出信息已变化。请关闭窗口并重新选择，核对最新信息。')
+      } else {
+        setError(errorMessage(error))
+      }
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Dialog title="批量更改状态" description={`将更改所选 ${number(selected.size)} 件衣物的状态。`} size="small" busy={busy} onClose={onClose}>
+    <Dialog title="批量更改状态" description={`将更改所选 ${number(selected.length)} 件衣物的状态。`} size="small" busy={busy} onClose={onClose}>
       <form onSubmit={(event) => void submit(event)} className="space-y-4 p-4 sm:p-6">
         <div>
           <label htmlFor={id + '-status'} className="form-label">新状态</label>
-          <Select id={id + '-status'} label="新状态" value={status} disabled={busy} onChange={(value) => setStatus(value as GarmentStatus)}
+          <Select id={id + '-status'} label="新状态" value={status} disabled={busy || conflict} placeholder="请选择目标状态"
+            onChange={(value) => { setStatus(value as GarmentStatus); setConfirmed(false) }}
             options={statuses.map((value) => ({ value, label: statusLabels[value] }))} />
         </div>
+        {warnSale && <div className="space-y-3 rounded-lg border border-caution/30 bg-caution-bg p-3 text-sm text-caution">
+          <p className="font-semibold">以下衣物的售出日期和售出金额将被清除</p>
+          <ul className="max-h-48 space-y-2 overflow-auto wrap-anywhere" aria-label="将清除的售出信息">
+            {sold.map((item) => <li key={item.id}>
+              <p className="font-semibold">{item.name}</p>
+              <p className="text-xs">日期 {date(item.sold_date)}　金额 {money(item.sold_price, currency)}</p>
+            </li>)}
+          </ul>
+          <label className="flex min-h-11 items-center gap-2 border-t border-caution/30 pt-2 font-medium">
+            <input type="checkbox" className="size-4 shrink-0 accent-caution" checked={confirmed} disabled={busy || conflict}
+              onChange={(event) => setConfirmed(event.target.checked)} />
+            确认清除以上售出信息
+          </label>
+        </div>}
         {status === 'sold' && <fieldset disabled={busy} className="space-y-3">
           <div>
             <label htmlFor={id + '-sale-date'} className="form-label">售出日期</label>
@@ -60,9 +89,11 @@ export function BatchStatusDialog({ selected, onClose, onSaved }: { selected: Re
         {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button disabled={busy} onClick={onClose}>取消</Button>
-          <Button type="submit" variant="primary" busy={busy}>{busy ? '更新中…' : '更新状态'}</Button>
+          <Button type="submit" variant={warnSale ? 'danger' : 'primary'} busy={busy} disabled={!canSubmit}>{busy ? '更新中…' : '更新状态'}</Button>
         </div>
       </form>
     </Dialog>
   )
 }
+
+export default BatchStatusDialog

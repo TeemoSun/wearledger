@@ -97,7 +97,9 @@ func (s *server) listGarments(w http.ResponseWriter, r *http.Request) {
 
 type garmentDetail struct {
 	service.Garment
-	WearLogs []database.WearLog `json:"wear_logs"`
+	WearLogs  []database.WearLog `json:"wear_logs"`
+	WearPage  int                `json:"wear_page,omitempty"`
+	WearTotal *int               `json:"wear_total,omitempty"`
 }
 
 func (s *server) getGarment(w http.ResponseWriter, r *http.Request) {
@@ -105,12 +107,27 @@ func (s *server) getGarment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	garment, logs, err := s.db.GarmentDetail(r.Context(), id)
+	page, limit := 1, 0
+	if raw := r.URL.Query().Get("wear_page"); raw != "" {
+		var err error
+		page, err = strconv.Atoi(raw)
+		if err != nil || page < 1 {
+			problem(w, http.StatusBadRequest, "穿着记录页码无效")
+			return
+		}
+		limit = 12
+	}
+	garment, logs, actualPage, total, err := s.db.GarmentDetailPage(r.Context(), id, page, limit)
 	if err != nil {
 		dataError(w, err)
 		return
 	}
-	jsonResponse(w, http.StatusOK, garmentDetail{service.WithMetrics(garment, s.now().Format(database.DateLayout)), logs})
+	response := garmentDetail{Garment: service.WithMetrics(garment, s.now().Format(database.DateLayout)), WearLogs: logs}
+	if limit > 0 {
+		response.WearPage = actualPage
+		response.WearTotal = &total
+	}
+	jsonResponse(w, http.StatusOK, response)
 }
 
 func decodeGarment(w http.ResponseWriter, r *http.Request, now time.Time) (database.GarmentInput, bool) {
@@ -203,6 +220,10 @@ func (s *server) batchStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	now := s.now()
 	count, err := s.db.SetBatchStatus(r.Context(), input, now.Format(database.DateLayout), now.Unix())
+	if errors.Is(err, database.ErrConflict) {
+		problem(w, http.StatusConflict, "所选衣物的售出信息已变化，请刷新后重新确认")
+		return
+	}
 	if err != nil {
 		dataError(w, err)
 		return

@@ -14,6 +14,8 @@
   --color-accent: var(--accent);
   --color-mark: var(--mark);
   --color-key: var(--key);
+  --color-key-ink: var(--key-ink);
+  --color-overlay: var(--overlay);
   --color-key-hover: var(--key-hover);
   --color-danger: var(--danger);
   --color-danger-bg: var(--danger-bg);
@@ -27,6 +29,7 @@
 }
 
 :root {
+  color-scheme: light;
   --canvas: #fafaf9;
   --rail: #f2f2f0;
   --panel: #fff;
@@ -39,6 +42,8 @@
   --mark: #eeedf9;
   --key: #4743a4;
   --key-hover: #373386;
+  --key-ink: #fff;
+  --overlay: rgb(9 9 11 / 0.55);
   --danger: #9c303d;
   --danger-bg: #fdf0f0;
   --positive: #28664f;
@@ -52,9 +57,27 @@
   --series: #625db5;
   --series-alt: #786e95;
   --focus: #6058b5;
+  --silhouette: #625c76;
+  --category-0: #7771b9;
+  --category-1: #557f79;
+  --category-2: #a96f68;
+  --category-3: #898154;
+  --category-4: #6d87af;
+  --category-5: #9d779e;
+  --category-6: #748063;
+  --category-7: #a87750;
+  --category-8: #7f78a0;
+  --category-9: #578394;
+  --category-10: #ac7878;
+  --category-11: #8a7c72;
+  --category-12: #646b9d;
+  --category-13: #7b8d5d;
+  --category-14: #946b86;
+  --category-other: var(--control);
 }
 
 .dark {
+  color-scheme: dark;
   --canvas: #09090b;
   --rail: #111115;
   --panel: #15151b;
@@ -80,6 +103,7 @@
   --series: #a99be9;
   --series-alt: #b4a0c9;
   --focus: #b5aaff;
+  --silhouette: #a9a0bd;
 }
 
 @layer base {
@@ -116,4 +140,9 @@
   .choice[aria-pressed="true"], .choice[data-state="active"] { @apply bg-mark text-accent; }
   .data-row { @apply border-b border-line last:border-b-0; }
   .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+}
+
+@media (pointer: coarse), (max-width: 639px) {
+  .touch-target, .choice { min-height: 44px; }
+  .touch-square { min-width: 44px; min-height: 44px; }
 }

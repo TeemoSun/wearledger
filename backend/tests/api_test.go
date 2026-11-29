@@ -475,6 +475,15 @@ func TestGarmentCRUDFilteringBatchAndSale(t *testing.T) {
 		t.Fatal("batch with missing garment partially applied")
 	}
 	batch.IDs = []int64{winter.ID, summer.ID, winter.ID}
+	batch.ExpectedSales = []database.BatchSaleSnapshot{}
+	check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 409)
+	if page := garments(t, f, auth, "?status=stored"); page.Total != 0 {
+		t.Fatal("an unconfirmed sale partially applied the batch")
+	}
+	stalePrice := soldPrice - 1
+	batch.ExpectedSales = []database.BatchSaleSnapshot{{ID: winter.ID, SoldDate: &soldDate, SoldPrice: &stalePrice}}
+	check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 409)
+	batch.ExpectedSales[0].SoldPrice = &soldPrice
 	result := decode[map[string]int](t, check(t, send(t, f, auth, "PATCH", "/api/garments/batch-status", batch, nil), 200))
 	if result["updated"] != 2 {
 		t.Fatal("did not update two distinct garments")

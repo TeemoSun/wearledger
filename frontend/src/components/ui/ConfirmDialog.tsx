@@ -7,12 +7,13 @@ interface ConfirmDialogProps {
   title: string
   description: string
   action: string
+  cancel?: string
   onClose: () => void
   onConfirm: () => void | Promise<void>
   errorText?: (error: unknown) => string
 }
 
-export function ConfirmDialog({ title, description, action, onClose, onConfirm, errorText = errorMessage }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, description, action, cancel = '取消', onClose, onConfirm, errorText = errorMessage }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -34,7 +35,7 @@ export function ConfirmDialog({ title, description, action, onClose, onConfirm, 
       <div className="space-y-4 p-4 sm:p-6">
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
-          <Button disabled={busy} onClick={onClose}>取消</Button>
+          <Button disabled={busy} onClick={onClose}>{cancel}</Button>
           <Button busy={busy} variant="danger" onClick={() => void confirm()}>{busy ? '处理中…' : action}</Button>
         </div>
       </div>

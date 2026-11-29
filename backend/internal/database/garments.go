@@ -120,21 +120,34 @@ func getGarment(ctx context.Context, q querier, id int64) (Garment, error) {
 }
 
 func (s *Store) GarmentDetail(ctx context.Context, id int64) (Garment, []WearLog, error) {
+	g, logs, _, _, err := s.GarmentDetailPage(ctx, id, 1, 0)
+	return g, logs, err
+}
+
+func (s *Store) GarmentDetailPage(ctx context.Context, id int64, page, limit int) (Garment, []WearLog, int, int, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Garment{}, nil, err
+		return Garment{}, nil, 0, 0, err
 	}
 	defer tx.Rollback()
 
 	g, err := getGarment(ctx, tx, id)
 	if err != nil {
-		return Garment{}, nil, err
+		return Garment{}, nil, 0, 0, err
 	}
-	logs, err := listWearLogs(ctx, tx, id)
+	var total int
+	if limit > 0 {
+		err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM wear_logs WHERE garment_id = ?", id).Scan(&total)
+		if err != nil {
+			return Garment{}, nil, 0, 0, err
+		}
+		page = min(page, max(1, (total+limit-1)/limit))
+	}
+	logs, err := queryWearLogs(ctx, tx, id, limit, (page-1)*limit)
 	if err != nil {
-		return Garment{}, nil, err
+		return Garment{}, nil, 0, 0, err
 	}
-	return g, logs, tx.Commit()
+	return g, logs, page, total, tx.Commit()
 }
 
 func (s *Store) DeleteGarment(ctx context.Context, id int64) (Images, error) {
@@ -164,17 +177,32 @@ func (s *Store) SetImages(ctx context.Context, id int64, images Images, now int6
 	return g, old, tx.Commit()
 }
 
-type BatchStatus struct {
-	IDs       []int64  `json:"ids"`
-	Status    string   `json:"status"`
+type BatchSaleSnapshot struct {
+	ID        int64    `json:"id"`
 	SoldDate  *string  `json:"sold_date"`
 	SoldPrice *float64 `json:"sold_price"`
+}
+
+type BatchStatus struct {
+	IDs           []int64             `json:"ids"`
+	Status        string              `json:"status"`
+	SoldDate      *string             `json:"sold_date"`
+	SoldPrice     *float64            `json:"sold_price"`
+	ExpectedSales []BatchSaleSnapshot `json:"expected_sales"`
 }
 
 func (s *Store) SetBatchStatus(ctx context.Context, input BatchStatus, today string, now int64) (int64, error) {
 	ids, err := json.Marshal(input.IDs)
 	if err != nil {
 		return 0, err
+	}
+	var expectedSales any
+	if input.Status != "sold" && input.ExpectedSales != nil {
+		snapshot, err := json.Marshal(input.ExpectedSales)
+		if err != nil {
+			return 0, err
+		}
+		expectedSales = string(snapshot)
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -185,7 +213,14 @@ func (s *Store) SetBatchStatus(ctx context.Context, input BatchStatus, today str
 	result, err := tx.ExecContext(ctx, `UPDATE garments SET status = ?1, updated_at = ?2,
 		sold_date = CASE WHEN ?1 = 'sold' THEN COALESCE(?3, CASE WHEN status = 'sold' THEN sold_date END, ?4) END,
 		sold_price = CASE WHEN ?1 = 'sold' THEN COALESCE(?5, CASE WHEN status = 'sold' THEN sold_price END) END
-		WHERE id IN (SELECT value FROM json_each(?6))`, input.Status, now, input.SoldDate, today, input.SoldPrice, string(ids))
+		WHERE id IN (SELECT value FROM json_each(?6))
+		  AND (?7 IS NULL OR COALESCE((
+		    SELECT garments.status = 'sold'
+		       AND garments.sold_date IS json_extract(value, '$.sold_date')
+		       AND garments.sold_price IS json_extract(value, '$.sold_price')
+		    FROM json_each(?7) WHERE json_extract(value, '$.id') = garments.id
+		  ), garments.status <> 'sold'))`,
+		input.Status, now, input.SoldDate, today, input.SoldPrice, string(ids), expectedSales)
 	if err != nil {
 		return 0, err
 	}
@@ -194,7 +229,15 @@ func (s *Store) SetBatchStatus(ctx context.Context, input BatchStatus, today str
 		return 0, err
 	}
 	if count != int64(len(input.IDs)) {
-		return 0, ErrNotFound
+		var found int
+		err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM garments WHERE id IN (SELECT value FROM json_each(?))", string(ids)).Scan(&found)
+		if err != nil {
+			return 0, err
+		}
+		if found != len(input.IDs) {
+			return 0, ErrNotFound
+		}
+		return 0, ErrConflict
 	}
 	return count, tx.Commit()
 }

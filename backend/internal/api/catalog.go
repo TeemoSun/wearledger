@@ -105,7 +105,7 @@ func (s *server) getPreferences(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	jsonResponse(w, http.StatusOK, prefs)
+	s.respondPreferences(w, prefs)
 }
 
 func (s *server) putPreferences(w http.ResponseWriter, r *http.Request) {
@@ -127,5 +127,12 @@ func (s *server) putPreferences(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	jsonResponse(w, http.StatusOK, prefs)
+	s.respondPreferences(w, prefs)
+}
+
+func (s *server) respondPreferences(w http.ResponseWriter, prefs database.Preferences) {
+	jsonResponse(w, http.StatusOK, struct {
+		database.Preferences
+		TimeZone string `json:"time_zone"`
+	}{prefs, s.location.String()})
 }

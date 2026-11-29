@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useEffect, useRef } from 'react'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { usePrefsStore } from '@/stores/usePrefsStore'
+import { CategoriesProvider } from '@/lib/useCategories'
 import { cn } from '@/lib/cn'
 
 const navigation = [
@@ -70,7 +71,7 @@ export function AppShell() {
         </div>
       </header>
       <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-360 px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-8 lg:px-8 lg:pb-10 xl:px-10">
-        <Outlet />
+        <CategoriesProvider><Outlet /></CategoriesProvider>
       </main>
       <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel lg:hidden"><Navigation mobile /></div>
     </div>

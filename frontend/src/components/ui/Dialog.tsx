@@ -8,6 +8,7 @@ interface DialogProps {
   title: string
   description?: string
   children: ReactNode
+  footer?: ReactNode
   onClose: () => void
   size?: 'small' | 'normal' | 'large'
   busy?: boolean
@@ -16,19 +17,19 @@ interface DialogProps {
 
 const sizes = { small: 'max-w-md', normal: 'max-w-2xl', large: 'max-w-4xl' }
 
-export function Dialog({ title, description, children, onClose, size = 'normal', busy, role = 'dialog' }: DialogProps) {
+export function Dialog({ title, description, children, footer, onClose, size = 'normal', busy, role = 'dialog' }: DialogProps) {
   const returnFocus = useRef<HTMLElement | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
 
   return (
     <Radix.Root open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
       <Radix.Portal>
-        <Radix.Overlay className="fixed inset-0 z-50 bg-zinc-950/55" />
+        <Radix.Overlay className="fixed inset-0 z-50 bg-overlay" />
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center px-3 py-[max(0.75rem,env(safe-area-inset-top),env(safe-area-inset-bottom))] sm:p-6">
           <Radix.Content
             role={role}
             aria-busy={busy}
-            className={cn('dialog-enter pointer-events-auto max-h-full w-full min-w-0 overflow-y-auto overscroll-contain scroll-pt-24 rounded-xl border border-line bg-panel shadow-float', sizes[size])}
+            className={cn('dialog-enter pointer-events-auto flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-float', sizes[size])}
             {...(!description ? { 'aria-describedby': undefined } : {})}
             onOpenAutoFocus={(event) => {
               returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -40,21 +41,27 @@ export function Dialog({ title, description, children, onClose, size = 'normal',
                 event.preventDefault()
                 returnFocus.current.focus()
               } else {
+                event.preventDefault()
                 const main = document.getElementById('main')
                 main?.focus({ preventScroll: true })
               }
             }}
           >
-            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-panel px-4 py-3 sm:px-6 sm:py-4">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-panel px-4 py-3 sm:px-6 sm:py-4">
               <div className="min-w-0 self-center">
-                <Radix.Title ref={heading} tabIndex={-1} className="text-xl leading-tight font-semibold wrap-anywhere outline-none">{title}</Radix.Title>
+                <Radix.Title ref={heading} tabIndex={-1} className="line-clamp-2 text-xl leading-tight font-semibold wrap-anywhere outline-none">{title}</Radix.Title>
                 {description && <Radix.Description className="mt-1.5 text-sm leading-6 text-dim">{description}</Radix.Description>}
               </div>
               <Radix.Close asChild>
                 <Button variant="ghost" size="icon" disabled={busy} aria-label="关闭窗口"><X size={19} aria-hidden="true" /></Button>
               </Radix.Close>
             </div>
-            {children}
+            <div className="min-h-0 overflow-y-auto overscroll-contain scroll-py-3">
+              {children}
+            </div>
+            {footer && <div className="shrink-0 border-t border-line bg-panel px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+              {footer}
+            </div>}
           </Radix.Content>
         </div>
       </Radix.Portal>

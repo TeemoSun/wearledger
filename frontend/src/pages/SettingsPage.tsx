@@ -14,6 +14,7 @@ import { useUnsavedChanges } from '@/lib/useUnsavedChanges'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { usePrefsStore } from '@/stores/usePrefsStore'
 import { toast } from '@/stores/useToastStore'
+import { version } from '../../package.json'
 import type { Preferences, ViewMode } from '@/types/api'
 
 function PreferencesForm({ preferences, signingOut }: { preferences: Preferences; signingOut: React.RefObject<boolean> }) {
@@ -23,6 +24,11 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
   const [days, setDays] = useState(String(preferences.idle_warn_days))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [invalid, setInvalid] = useState<'currency' | 'days'>()
+  const controlError = (field: 'currency' | 'days') => ({
+    'aria-invalid': invalid === field,
+    'aria-describedby': invalid === field ? id + '-' + field + '-error' : undefined,
+  })
   const dirty = view !== preferences.default_view || currency !== preferences.currency_symbol || days !== String(preferences.idle_warn_days)
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (
     (dirty || busy) && !signingOut.current && currentLocation.pathname !== nextLocation.pathname
@@ -31,15 +37,18 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!currency.trim()) {
-      setError('请填写货币符号')
-      document.getElementById(id + '-currency')?.focus()
+    const idleDays = Number(days)
+    if (!currency.trim() || !Number.isSafeInteger(idleDays) || idleDays <= 0) {
+      const field = currency.trim() ? 'days' : 'currency'
+      setInvalid(field)
+      requestAnimationFrame(() => document.getElementById(id + '-' + field)?.focus())
       return
     }
+    setInvalid(undefined)
     setBusy(true)
     setError('')
     try {
-      await usePrefsStore.getState().save({ default_view: view, currency_symbol: currency.trim(), idle_warn_days: Number(days) })
+      await usePrefsStore.getState().save({ default_view: view, currency_symbol: currency.trim(), idle_warn_days: idleDays })
       const saved = usePrefsStore.getState().preferences
       if (saved) {
         setView(saved.default_view)
@@ -56,21 +65,25 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
 
   return (
     <>
-      <form onSubmit={(event) => void save(event)} className="space-y-4">
+      <form noValidate onSubmit={(event) => void save(event)} className="space-y-4">
         <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-3">
           <div>
-            <label htmlFor={id + '-view'} className="form-label">衣橱默认视图</label>
-            <Select id={id + '-view'} label="衣橱默认视图" value={view} disabled={busy}
+            <label htmlFor={id + '-view'} className="form-label">衣橱默认视图 <span aria-hidden="true" className="text-danger">*</span></label>
+            <Select id={id + '-view'} label="衣橱默认视图" required value={view} disabled={busy}
               onChange={(value) => setView(value as ViewMode)} options={[{ label: '画廊', value: 'gallery' }, { label: '表格', value: 'table' }]} />
           </div>
           <div>
-            <label htmlFor={id + '-currency'} className="form-label">货币符号</label>
-            <Input id={id + '-currency'} name="currency_symbol" value={currency} onChange={(event) => setCurrency(event.target.value)} required />
+            <label htmlFor={id + '-currency'} className="form-label">货币符号 <span aria-hidden="true" className="text-danger">*</span></label>
+            <Input id={id + '-currency'} name="currency_symbol" value={currency} onChange={(event) => { setCurrency(event.target.value); if (invalid === 'currency') setInvalid(undefined) }}
+              required {...controlError('currency')} />
+            {invalid === 'currency' && <p id={id + '-currency-error'} role="alert" className="mt-1 text-sm text-danger">请填写货币符号。</p>}
           </div>
           <div>
-            <label htmlFor={id + '-days'} className="form-label">闲置提醒天数</label>
+            <label htmlFor={id + '-days'} className="form-label">闲置提醒天数 <span aria-hidden="true" className="text-danger">*</span></label>
             <Input id={id + '-days'} name="idle_warn_days" type="number" min={1} max={Number.MAX_SAFE_INTEGER} step={1} inputMode="numeric"
-              value={days} onChange={(event) => setDays(event.target.value)} required />
+              value={days} onChange={(event) => { setDays(event.target.value); if (invalid === 'days') setInvalid(undefined) }}
+              required {...controlError('days')} />
+            {invalid === 'days' && <p id={id + '-days-error'} role="alert" className="mt-1 text-sm text-danger">请输入大于零的整数天数。</p>}
           </div>
         </fieldset>
         {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger">{error}</p>}
@@ -148,22 +161,22 @@ export default function SettingsPage() {
         <section aria-labelledby="export-settings">
           <Card className="space-y-3 p-4 sm:p-6">
             <h2 id="export-settings" className="text-lg font-semibold">数据导出</h2>
-            <div className="data-row flex flex-wrap items-center justify-between gap-3 pb-3">
+            <div className="data-row grid gap-3 pb-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold">衣物清单</h3>
                 <p className="mt-1 text-sm leading-6 text-dim">CSV 包含衣物资料和成本数据，可用表格软件打开。</p>
               </div>
-              <Button disabled={!!download} busy={download === 'csv'} onClick={() => void exportData('csv')}>
-                {download !== 'csv' && <Download size={16} aria-hidden="true" />}{download === 'csv' ? '导出中…' : '下载 CSV'}
+              <Button className="justify-self-start sm:min-w-48" disabled={!!download} busy={download === 'csv'} onClick={() => void exportData('csv')}>
+                {download !== 'csv' && <Download size={16} aria-hidden="true" />}{download === 'csv' ? '导出中…' : '导出衣物清单（CSV）'}
               </Button>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold">数据备份</h3>
-                <p className="mt-1 text-sm leading-6 text-dim">JSON 包含品类、衣物资料、穿着记录和偏好。</p>
+                <h3 className="text-sm font-semibold">完整数据</h3>
+                <p className="mt-1 text-sm leading-6 text-dim">JSON 包含品类、衣物资料、穿着记录和偏好。文件会保存到浏览器的下载位置。</p>
               </div>
-              <Button disabled={!!download} busy={download === 'json'} onClick={() => void exportData('json')}>
-                {download !== 'json' && <Download size={16} aria-hidden="true" />}{download === 'json' ? '导出中…' : '下载 JSON'}
+              <Button className="justify-self-start sm:min-w-48" disabled={!!download} busy={download === 'json'} onClick={() => void exportData('json')}>
+                {download !== 'json' && <Download size={16} aria-hidden="true" />}{download === 'json' ? '导出中…' : '导出完整数据（JSON）'}
               </Button>
             </div>
           </Card>
@@ -176,6 +189,7 @@ export default function SettingsPage() {
               {user && <p className="mt-2 flex items-center gap-2 text-sm text-dim wrap-anywhere">
                 <UserRound size={16} aria-hidden="true" className="shrink-0" /><span>已登录账号 <strong className="font-semibold text-ink">{user.username}</strong></span>
               </p>}
+              <p className="mt-2 text-xs text-dim wrap-anywhere">界面版本 {version}{preferences?.time_zone ? `　统计时区 ${preferences.time_zone}` : ''}</p>
             </div>
             <Button variant="danger" onClick={() => setConfirmLogout(true)}><LogOut size={16} aria-hidden="true" />退出登录</Button>
           </Card>

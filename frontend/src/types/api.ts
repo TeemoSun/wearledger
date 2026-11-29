@@ -25,6 +25,7 @@ export interface PreferencesInput {
 }
 
 export interface Preferences extends PreferencesInput {
+  time_zone: string
   updated_at: number
 }
 
@@ -113,6 +114,8 @@ export interface WearResponse extends Garment {
 
 export interface GarmentDetail extends Garment {
   wear_logs: WearLog[]
+  wear_page: number
+  wear_total: number
 }
 
 export interface GarmentPage {
@@ -123,6 +126,7 @@ export interface GarmentPage {
 }
 
 export interface BatchStatusInput {
+  expected_sales?: Pick<Garment, 'id' | 'sold_date' | 'sold_price'>[]
   ids: number[]
   status: GarmentStatus
   sold_date?: string | null

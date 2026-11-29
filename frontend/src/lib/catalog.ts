@@ -15,7 +15,7 @@ export const statusLabels: Record<GarmentStatus, string> = {
 export const statuses = Object.keys(statusLabels) as GarmentStatus[]
 export const sortLabels: Record<GarmentSort, string> = {
   purchase_date_desc: '最近购入', purchase_date_asc: '最早购入', price_desc: '购入价从高到低',
-  price_asc: '购入价从低到高', wear_desc: '穿着次数最多', cpw_asc: '单次穿着成本最低', updated_desc: '最近更新',
+  price_asc: '购入价从低到高', wear_desc: '穿着次数最多', cpw_asc: '单次成本最低', updated_desc: '最近更新',
 }
 export const sorts = Object.keys(sortLabels) as GarmentSort[]
 export const groups: CategoryGroup[] = ['上装', '内搭', '外套', '下装', '连身', '运动', '鞋履', '配饰']

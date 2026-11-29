@@ -16,6 +16,8 @@
   )
   const root = document.documentElement
   root.classList.toggle('dark', dark)
-  root.style.colorScheme = dark ? 'dark' : 'light'
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#09090b' : '#fafaf9')
+  document.addEventListener('DOMContentLoaded', () => {
+    const canvas = getComputedStyle(root).getPropertyValue('--canvas').trim()
+    if (canvas) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas)
+  })
 })()

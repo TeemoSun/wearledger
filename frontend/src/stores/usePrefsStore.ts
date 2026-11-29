@@ -17,8 +17,8 @@ function readTheme() {
 function applyTheme(theme: Theme) {
   const dark = theme === 'dark' || (theme === 'system' && matchMedia(mediaQuery).matches)
   document.documentElement.classList.toggle('dark', dark)
-  document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#09090b' : '#fafaf9')
+  const canvas = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim()
+  if (canvas) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas)
 }
 
 interface PrefsState {
