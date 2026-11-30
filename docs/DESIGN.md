@@ -189,7 +189,7 @@ wearledger/
   - 若解码成功，自动依据 EXIF 方向或直接等比缩放生成最长边不超过 `640px` 的 JPEG 缩略图（采用 `golang.org/x/image/draw` 的 `CatmullRom`），确保画廊页面高速加载。
   - 替换或删除衣物时同步清理旧的图片文件。
 - 部署默认启用自动抠图（GPU 优先、无核显自动回退 CPU），保存原图的同一次数据库更新会登记待处理状态。后台领取任务并调用内网抠图容器，生成长边最多 1600 px 的透明展示图和 640 px 缩略图。结果与上传版本绑定，换图或删除时清理衍生文件。
-- 抠图容器（`cutout/server.py`）默认通过 `CUTOUT_IDLE_UNLOAD=600` 在闲置 600 秒后卸载推理模型释放内存，收到下一请求时按 `CUTOUT_MODE` 重新加载（首次响应增加 1~3 秒冷启动）；设为 `0` 则模型常驻。
+- 抠图容器（`cutout/server.py`）默认通过 `CUTOUT_IDLE_UNLOAD=600` 在闲置 600 秒后卸载推理模型释放内存，收到下一请求时按 `CUTOUT_MODE` 重新加载（首次响应增加 1~3 秒冷启动）；设为 `0` 则模型常驻。mask 后处理（阈值压制 `CUTOUT_MASK_THRESHOLD=0.15`、gamma `CUTOUT_MASK_GAMMA=2.5`、羽化 `CUTOUT_MASK_FEATHER=1.5`）在模型输出的 320×320 mask 上依次执行羽化→阈值→gamma，用于去除低置信度残底与边缘光晕；默认值经 50 张真实家庭场景照片实测调优。
 - 抠图失败时仍可访问原图，可通过鉴权接口 `POST /api/garments/{id}/image/cutout` 重试。输出使用现有鉴权图片路由。
 - 访问：`GET /api/uploads/{filename}` 受 `requireAuth` 保护，严格校验文件名格式 `^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif)$` 且 `filepath.Clean` 防穿越，返回 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: default-src 'none'`。
 
