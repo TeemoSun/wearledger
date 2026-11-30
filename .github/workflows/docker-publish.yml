@@ -107,10 +107,11 @@ jobs:
           from PIL import Image, ImageDraw
 
           base = "http://127.0.0.1:7000"
+          # Lazy loading: the model is not resident at startup, so trigger a real
+          # inference first, then assert the resolved auto->CPU fallback.
           with urlopen(base + "/health", timeout=3) as response:
-              # GPU-less runner: default auto mode must fall back to CPU inference.
               health = json.load(response)
-              assert health["mode"] == "cpu" and health["device"] == "ONNX Runtime CPU"
+              assert health["mode"] == "auto" and "model unloaded" in health["device"]
           image = Image.new("RGB", (4000, 3000), "#e4d8bc")
           ImageDraw.Draw(image).polygon([(1550, 450), (2450, 450), (3100, 1000), (2640, 1460),
                                         (2370, 1200), (2370, 2480), (1630, 2480), (1630, 1200),
@@ -123,6 +124,10 @@ jobs:
               assert result.size == (1600, 1200)
               low, high = result.getchannel("A").getextrema()
               assert low < 64 and high > 192
+          # After the first request the model must be loaded and resolved to CPU.
+          with urlopen(base + "/health", timeout=3) as response:
+              health = json.load(response)
+              assert health["mode"] == "cpu" and health["device"] == "ONNX Runtime CPU"
           PY
 
       - name: Smoke test container (default and non-root UID 1000)

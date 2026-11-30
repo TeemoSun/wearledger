@@ -183,6 +183,7 @@ class LazyModel:
         self._device = ""
         self._mode = ""
         self._last_used = 0.0
+        self._resolved_mode = ""  # auto 模式在首次加载时才能确定实际回退结果
         if IDLE_UNLOAD_SECONDS > 0:
             Thread(target=self._idle_watch, daemon=True).start()
 
@@ -200,12 +201,16 @@ class LazyModel:
 
     def describe(self):
         with self._lock:
-            return self._mode, self._device or f"model unloaded (loads on demand, idle limit {IDLE_UNLOAD_SECONDS or '∞'}s)"
+            # 未加载时返回请求的模式；auto 需实际加载后才知道回退到 cpu 还是 gpu。
+            mode = self._mode or self.mode_requested
+            device = self._device or f"model unloaded (loads on demand, idle limit {IDLE_UNLOAD_SECONDS or '∞'}s)"
+            return mode, device
 
     def run(self, tensor):
         with self._lock:
             if self._infer is None:
                 self._infer, self._device, self._mode = load_model(self.mode_requested)
+                self._resolved_mode = self._mode
                 logging.info("cutout model loaded: %s", self._device)
             infer, self._last_used = self._infer, time()
         return infer(tensor)
