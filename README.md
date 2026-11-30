@@ -158,6 +158,7 @@ docker compose exec cutout python -c "from urllib.request import urlopen; print(
 ### 模式与镜像覆盖
 
 - `CUTOUT_MODE=auto|cpu|gpu`（默认 `auto`）：`gpu` 模式在探测不到核显时会直接启动失败，`cpu` 模式完全跳过 GPU 探测。
+- `CUTOUT_IDLE_UNLOAD=600`（默认 600 秒）：抠图服务闲置指定秒数后自动卸载模型释放内存（常驻占用从约 170MB 降至约 20MB），下次请求时重新加载（首张图多 1~3 秒冷启动）；设为 `0` 则模型常驻不卸载。
 - 抠图镜像和主应用分别支持通过 `WEARLEDGER_CUTOUT_IMAGE` 与 `WEARLEDGER_IMAGE` 指定固定标签；本地构建可用 `docker build -t wearledger-cutout:local cutout`。
 - 抠图模型采用固定校验和的 [U²-NetP ONNX 权重](https://github.com/danielgatis/rembg/releases/tag/v0.0.0)，许可证见 [cutout/U2NET-LICENSE.txt](cutout/U2NET-LICENSE.txt)。
 
@@ -177,6 +178,7 @@ docker compose exec cutout python -c "from urllib.request import urlopen; print(
 | `TRUSTED_PROXIES` | 内网与本地回环 CIDR | 仅当直连来源 IP 命中该白名单时才解析代理请求头 |
 | `COOKIE_SECURE` | `false` | Cookie `Secure` 属性策略：`false` / `true` / `auto` |
 | `CUTOUT_MODE` | `auto` | 抠图推理模式：`auto`（GPU 优先、自动回退 CPU）/ `cpu` / `gpu`（找不到核显时启动失败） |
+| `CUTOUT_IDLE_UNLOAD` | `600` | 抠图服务闲置卸载秒数：闲置后卸载模型释放内存，`0` 表示常驻不卸载 |
 | `CUTOUT_RENDER_GID` | `109` | Intel 渲染节点属组 ID（用 `stat -c '%g' /dev/dri/renderD128` 获取），GPU 权限异常时校准 |
 | `CUTOUT_URL` | `http://cutout:7000/cutout` | Compose 内已固定注入主应用；本地裸跑后端时留空即禁用自动抠图 |
 | `DATA_DIR` / `UPLOADS_DIR` / `STATIC_DIR` | `./data` / `$DATA_DIR/uploads` / `../frontend/dist` | 本地裸跑后端时的数据、图片上传目录与静态前端目录（Compose 内已固定） |
