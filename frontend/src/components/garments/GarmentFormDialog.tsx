@@ -26,7 +26,8 @@ const swatches = [
   { label: '浅灰', hex: '#b6b6bb' }, { label: '米色', hex: '#d8c8af' },
   { label: '棕色', hex: '#855e4e' }, { label: '藏蓝', hex: '#343f5c' },
   { label: '靛青', hex: '#5d709a' }, { label: '橄榄绿', hex: '#6d795d' },
-  { label: '酒红', hex: '#8d4754' },
+  { label: '酒红', hex: '#8d4754' }, { label: '赤陶', hex: '#9a4e31' },
+  { label: '墨绿', hex: '#28664f' },
 ]
 
 const attributes = [
@@ -323,21 +324,21 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
                   <p className="form-label" id={id + '-swatches'}>常用颜色</p>
-                  <div role="group" aria-labelledby={id + '-swatches'} className="grid grid-cols-6 gap-1 sm:flex sm:flex-wrap sm:items-center">
+                  <div role="group" aria-labelledby={id + '-swatches'} className="grid grid-cols-6 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-1">
                     {swatches.map(({ label, hex: value }) => <button key={value} type="button" aria-label={label} title={label}
                       aria-pressed={selectedSwatch?.hex === value} onClick={() => { setColor(label); setHex(value); fieldChanged(); if (invalid?.field === 'color_hex') setInvalid(undefined) }}
-                      className="touch-square grid size-9 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail aria-pressed:border-accent/45 aria-pressed:bg-mark">
-                      <span className="grid size-5 place-items-center rounded-full border border-control/75" style={{ backgroundColor: value }}>
+                      className="touch-square grid size-10 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail aria-pressed:border-accent/45 aria-pressed:bg-mark sm:size-9">
+                      <span className="grid size-6 place-items-center rounded-full border border-control/75 sm:size-5" style={{ backgroundColor: value }}>
                         {selectedSwatch?.hex === value && <Check size={14} aria-hidden="true" className="rounded-full bg-panel text-ink" />}
                       </span>
                     </button>)}
                     {/* 移动端：第二行色板右侧的图标入口；桌面端行尾完整按钮 */}
                     <button type="button" aria-label="自定义颜色" aria-haspopup="dialog" aria-expanded={colorPickerOpen}
                       onClick={() => setColorPickerOpen(true)}
-                      className="touch-square grid size-9 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail sm:hidden">
+                      className="touch-square grid size-10 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail sm:hidden sm:size-9">
                       {pickerColor
-                        ? <span aria-hidden="true" className="size-5 rounded-full border border-control/75" style={{ backgroundColor: pickerColor }} />
-                        : <Pipette size={16} aria-hidden="true" className="text-dim" />}
+                        ? <span aria-hidden="true" className="size-6 rounded-full border border-control/75 sm:size-5" style={{ backgroundColor: pickerColor }} />
+                        : <Pipette size={18} aria-hidden="true" className="text-dim sm:hidden" />}
                     </button>
                     <button type="button" aria-haspopup="dialog" aria-expanded={colorPickerOpen}
                       onClick={() => setColorPickerOpen(true)}
