@@ -20,6 +20,7 @@ import { GarmentCategoryPicker } from './GarmentCategoryPicker'
 import { GarmentImage } from './GarmentImage'
 import { GarmentSilhouette } from './GarmentSilhouette'
 import { ImagePicker } from './ImagePicker'
+import { chineseColorName } from '@/utils/colorName'
 
 const swatches = [
   { label: '墨黑', hex: '#29292e' }, { label: '白色', hex: '#faf9f5' },
@@ -86,6 +87,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const errorId = id + '-field-error'
   const formId = id + '-form'
   const countBaseline = useRef(garment?.wear_count ?? 0)
+  const autoColorRef = useRef<string | undefined>(undefined)
   const categoryTrigger = useRef<HTMLButtonElement>(null)
   const firstSeason = useRef<HTMLButtonElement>(null)
   const selectedCategory = categories.find((category) => String(category.id) === categoryId)
@@ -101,8 +103,22 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   function changeCustomColor(next: string) {
     if (selectedSwatch && color === selectedSwatch.label && next.trim().toLowerCase() !== validHex) setColor('')
     setHex(next)
+    autoFillColorName(next)
     fieldChanged()
     if (invalid?.field === 'color_hex') setInvalid(undefined)
+  }
+
+  /** 色值变化时自动填入中文颜色名；仅在用户未手动改过名称（为空或仍是上次自动值）时覆盖 */
+  function autoFillColorName(next: string) {
+    const value = next.trim()
+    if (!HEX_COLOR.test(value)) return
+    const previous = autoColorRef.current
+    autoColorRef.current = undefined
+    void chineseColorName(value).then((name) => {
+      autoColorRef.current = name || undefined
+      if (!name) return
+      setColor((current) => (current === '' || current === previous ? name : current))
+    })
   }
 
   function changeFile(next: File | null) {
