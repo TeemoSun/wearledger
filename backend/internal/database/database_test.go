@@ -40,8 +40,8 @@ func resetTestStore(t *testing.T, ctx context.Context, store *Store) {
 func TestPostgreSQLPool(t *testing.T) {
 	ctx := context.Background()
 	store := openTestStore(t, ctx, testdb.NewSchema(t))
-	if got := store.db.Stats().MaxOpenConnections; got != 25 {
-		t.Fatalf("maximum open connections = %d, want 25", got)
+	if got := store.db.Stats().MaxOpenConnections; got != 10 {
+		t.Fatalf("maximum open connections = %d, want 10", got)
 	}
 	conns := make([]*sql.Conn, 6)
 	for i := range conns {
@@ -63,8 +63,8 @@ func TestPostgreSQLPool(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if stats := store.db.Stats(); stats.OpenConnections != 5 || stats.Idle != 5 || stats.MaxIdleClosed != 1 {
-		t.Fatalf("pool did not retain exactly five idle connections: %+v", stats)
+	if stats := store.db.Stats(); stats.OpenConnections != 2 || stats.Idle != 2 || stats.MaxIdleClosed != 4 {
+		t.Fatalf("pool did not retain exactly two idle connections: %+v", stats)
 	}
 }
 
