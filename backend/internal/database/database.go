@@ -38,8 +38,8 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 	cfg.RuntimeParams["lock_timeout"] = "5s"
 	cfg.RuntimeParams["statement_timeout"] = "60s"
 	db := stdlib.OpenDB(*cfg)
-	db.SetMaxOpenConns(25)
-	db.SetMaxIdleConns(5)
+	db.SetMaxOpenConns(10)
+	db.SetMaxIdleConns(2)
 	db.SetConnMaxLifetime(5 * time.Minute)
 	pingCtx, cancel := context.WithTimeout(ctx, time.Second)
 	err = db.PingContext(pingCtx)

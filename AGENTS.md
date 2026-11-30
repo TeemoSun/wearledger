@@ -29,7 +29,7 @@ Browser ──(HTTPS/HTTP)──▶ [Reverse Proxy] ──▶ wearledger (Go 1.2
 | --- | --- |
 | `backend/cmd/server/main.go` | CLI 入口、`serve()`、`-healthcheck` 探针、信号优雅停机、启动阶段 `database.Open` 与 `SyncAdmin`，有 `CUTOUT_URL` 时拉起后台抠图协程 |
 | `backend/internal/config/` | `config.go` 环境变量加载与校验（凭证长度/弱口令黑名单、目录防重叠、`DATABASE_URL`/`PG*`、`TRUST_PROXY`/`TRUSTED_PROXIES`/`COOKIE_SECURE`/`CUTOUT_URL`） |
-| `backend/internal/database/` | `database.go` 连接池（`MaxOpen=25`, `MaxIdle=5`, `ConnMaxLifetime=5m`, `lock_timeout=5s`, `statement_timeout=60s`）；`migrations.go` 事务 + 咨询锁幂等建表与 15 个内置分类种子；`auth.go`/`catalog.go`/`garments.go`/`wear.go`/`cutout.go`/`snapshot.go` 仓储层 |
+| `backend/internal/database/` | `database.go` 连接池（`MaxOpen=10`, `MaxIdle=2`, `ConnMaxLifetime=5m`, `lock_timeout=5s`, `statement_timeout=60s`）；`migrations.go` 事务 + 咨询锁幂等建表与 15 个内置分类种子；`auth.go`/`catalog.go`/`garments.go`/`wear.go`/`cutout.go`/`snapshot.go` 仓储层 |
 | `backend/internal/service/` | `garments.go` 与 `stats.go` 核心业务指标计算（`net_cost`、`cpw`、`holding_days`、`daily_cost`、`days_since_last_worn` 与看板聚合，全部按 `TZ` 日历计算） |
 | `backend/internal/media/` | `media.go` / `exif.go` / `webp.go`：基于文件魔数与真实解码校验图片格式（仅允许 JPEG/PNG/WebP/GIF），EXIF 方向校正，`golang.org/x/image` 生成 640px 缩略图、保存抠图结果及清理旧文件 |
 | `backend/internal/cutout/` | `worker.go`：轮询租约待处理抠图任务（`ClaimCutout` / `FinishCutout`），通过 HTTP POST 流式发往 `CUTOUT_URL` 并回存透明展示图与透明缩略图 |

@@ -3,9 +3,11 @@ import io
 import json
 import logging
 import os
+import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from time import perf_counter
+from threading import Thread
+from time import perf_counter, sleep, time
 
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -16,6 +18,8 @@ MODEL = Path(__file__).with_name("u2netp.onnx")
 MEAN = np.array([.485, .456, .406], dtype=np.float32)
 STD = np.array([.229, .224, .225], dtype=np.float32)
 RELEASE_MEMORY = ctypes.CDLL("libc.so.6").malloc_trim
+# 闲置超过该秒数后卸载模型释放内存；0 表示常驻不卸载。
+IDLE_UNLOAD_SECONDS = max(0, int(os.environ.get("CUTOUT_IDLE_UNLOAD", "600")))
 
 
 def load_cpu_model():
@@ -109,7 +113,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/health":
             self.send_error(404)
             return
-        data = json.dumps({"mode": self.server.mode, "device": self.server.device}).encode()
+        mode, device = self.server.model.describe()
+        data = json.dumps({"mode": mode, "device": device}).encode()
         self.respond(data, "application/json")
 
     def do_POST(self):
@@ -130,9 +135,10 @@ class Handler(BaseHTTPRequestHandler):
             if len(data) != size:
                 self.send_error(400, "Incomplete image")
                 return
-            output = cutout(data, self.server.infer)
+            output = cutout(data, self.server.model.run)
             self.respond(output, "image/png")
-            logging.info("cutout device=%s elapsed_ms=%.0f", self.server.device, 1000 * (perf_counter() - started))
+            mode, device = self.server.model.describe()
+            logging.info("cutout device=%s elapsed_ms=%.0f", device, 1000 * (perf_counter() - started))
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             logging.warning("cutout request interrupted")
         except (UnidentifiedImageError, ValueError, OSError) as error:
@@ -163,13 +169,56 @@ class CutoutServer(HTTPServer):
             RELEASE_MEMORY(0)
 
 
+class LazyModel:
+    """Load the model on first use and drop it again after an idle period.
+
+    Keeps the resident footprint of the rarely used cutout worker low while
+    accepting a one-off cold start on the first request after each unload.
+    """
+
+    def __init__(self, mode):
+        self.mode_requested = mode
+        self._lock = threading.Lock()
+        self._infer = None
+        self._device = ""
+        self._mode = ""
+        self._last_used = 0.0
+        if IDLE_UNLOAD_SECONDS > 0:
+            Thread(target=self._idle_watch, daemon=True).start()
+
+    def _idle_watch(self):
+        while True:
+            sleep(min(IDLE_UNLOAD_SECONDS, 60))
+            with self._lock:
+                if self._infer is None or time() - self._last_used < IDLE_UNLOAD_SECONDS:
+                    continue
+                self._infer = None
+                self._device = ""
+                self._mode = ""
+            RELEASE_MEMORY(0)
+            logging.info("cutout model unloaded after %ss idle", IDLE_UNLOAD_SECONDS)
+
+    def describe(self):
+        with self._lock:
+            return self._mode, self._device or f"model unloaded (loads on demand, idle limit {IDLE_UNLOAD_SECONDS or '∞'}s)"
+
+    def run(self, tensor):
+        with self._lock:
+            if self._infer is None:
+                self._infer, self._device, self._mode = load_model(self.mode_requested)
+                logging.info("cutout model loaded: %s", self._device)
+            infer, self._last_used = self._infer, time()
+        return infer(tensor)
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     requested = os.environ.get("CUTOUT_MODE", "auto")
     if requested not in ("auto", "cpu", "gpu"):
         raise SystemExit("CUTOUT_MODE must be auto, cpu or gpu")
-    infer, device, mode = load_model(requested)
+    model = LazyModel(requested)
     with CutoutServer(("0.0.0.0", 7000), Handler) as server:
-        server.mode, server.infer, server.device = mode, infer, device
-        logging.info("cutout service ready: %s", device)
+        server.model = model
+        mode, device = model.describe()
+        logging.info("cutout service ready: mode=%s idle_unload=%ss", mode or requested, IDLE_UNLOAD_SECONDS or "disabled")
         server.serve_forever()
