@@ -16,7 +16,11 @@ const navigation = [
 export function Brand({ className }: { className?: string }) {
   return (
     <span className={cn('inline-flex min-w-0 items-center gap-2.5', className)}>
-      <img src="/favicon.svg" width={36} height={36} alt="" className="size-9 shrink-0" />
+      <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" className="size-9 shrink-0">
+        <path d="M32 14.5a4.4 4.4 0 0 1 4.4 4.4c0 1.8-1 3.4-2.7 4.2L32 24.3" className="stroke-ink" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+        <path d="M32 24.3 13.6 34.3a3.4 3.4 0 0 0 1.6 6.3h33.6a3.4 3.4 0 0 0 1.6-6.3L32 24.3" className="stroke-ink" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+        <circle cx="32" cy="24.3" r="3" className="fill-accent"/>
+      </svg>
       <span translate="no" className="text-[1.05rem] font-bold tracking-[-0.025em]">WearLedger</span>
     </span>
   )
@@ -67,7 +71,7 @@ export function AppShell() {
       </aside>
       <header className="border-b border-line bg-rail pt-[env(safe-area-inset-top)] lg:hidden">
         <div className="mx-auto flex max-w-360 items-center justify-between gap-2 px-2.5 py-2 min-[360px]:px-4 sm:px-6 sm:py-2.5">
-          <Brand className="max-[359px]:gap-1.5 max-[359px]:[&>img]:size-8" /><ThemeToggle />
+          <Brand className="max-[359px]:gap-1.5 max-[359px]:[&>svg]:size-8" /><ThemeToggle />
         </div>
       </header>
       <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-360 px-4 pt-3.5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-7 lg:px-8 lg:pb-10 xl:px-10">
