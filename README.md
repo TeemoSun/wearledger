@@ -159,6 +159,10 @@ docker compose exec cutout python -c "from urllib.request import urlopen; print(
 
 - `CUTOUT_MODE=auto|cpu|gpu`（默认 `auto`）：`gpu` 模式在探测不到核显时会直接启动失败，`cpu` 模式完全跳过 GPU 探测。
 - `CUTOUT_IDLE_UNLOAD=600`（默认 600 秒）：抠图服务闲置指定秒数后自动卸载模型释放内存（常驻占用从约 170MB 降至约 20MB），下次请求时重新加载（首张图多 1~3 秒冷启动）；设为 `0` 则模型常驻不卸载。
+- 抠图效果参数（默认值来自 50 张真实家庭场景照片的调优实测，通常无需修改）：
+  - `CUTOUT_MASK_THRESHOLD=0.15`（0~0.99）：压制模型输出的低置信度 alpha，去除背景残底与边缘毛边；`0` 关闭。过高（>0.2）会侵蚀深色衣物边缘。
+  - `CUTOUT_MASK_GAMMA=2.5`（0.1~10）：>1 边缘更硬更实，<1 更柔更透；`1` 关闭。
+  - `CUTOUT_MASK_FEATHER=1.5`（0~20，基于 320×320 推理分辨率）：对 mask 高斯模糊柔化锯齿边；`0` 关闭。
 - 抠图镜像和主应用分别支持通过 `WEARLEDGER_CUTOUT_IMAGE` 与 `WEARLEDGER_IMAGE` 指定固定标签；本地构建可用 `docker build -t wearledger-cutout:local cutout`。
 - 抠图模型采用固定校验和的 [U²-NetP ONNX 权重](https://github.com/danielgatis/rembg/releases/tag/v0.0.0)，许可证见 [cutout/U2NET-LICENSE.txt](cutout/U2NET-LICENSE.txt)。
 
@@ -179,6 +183,7 @@ docker compose exec cutout python -c "from urllib.request import urlopen; print(
 | `COOKIE_SECURE` | `false` | Cookie `Secure` 属性策略：`false` / `true` / `auto` |
 | `CUTOUT_MODE` | `auto` | 抠图推理模式：`auto`（GPU 优先、自动回退 CPU）/ `cpu` / `gpu`（找不到核显时启动失败） |
 | `CUTOUT_IDLE_UNLOAD` | `600` | 抠图服务闲置卸载秒数：闲置后卸载模型释放内存，`0` 表示常驻不卸载 |
+| `CUTOUT_MASK_THRESHOLD` / `CUTOUT_MASK_GAMMA` / `CUTOUT_MASK_FEATHER` | `0.15` / `2.5` / `1.5` | 抠图 mask 后处理：低置信度压制阈值 / 边缘软硬 gamma / 羽化半径（详见「模式与镜像覆盖」） |
 | `CUTOUT_RENDER_GID` | `109` | Intel 渲染节点属组 ID（用 `stat -c '%g' /dev/dri/renderD128` 获取），GPU 权限异常时校准 |
 | `CUTOUT_URL` | `http://cutout:7000/cutout` | Compose 内已固定注入主应用；本地裸跑后端时留空即禁用自动抠图 |
 | `DATA_DIR` / `UPLOADS_DIR` / `STATIC_DIR` | `./data` / `$DATA_DIR/uploads` / `../frontend/dist` | 本地裸跑后端时的数据、图片上传目录与静态前端目录（Compose 内已固定） |
