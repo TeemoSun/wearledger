@@ -1,0 +1,15 @@
+diff --git a/node_modules/ntcjs/src/ntc.js b/node_modules/ntcjs/src/ntc.js
+index 0546d07..e588b37 100644
+--- a/node_modules/ntcjs/src/ntc.js
++++ b/node_modules/ntcjs/src/ntc.js
+@@ -65,8 +65,8 @@ var ntc = {
+             s = hsl[1],
+             l = hsl[2];
+         var ndf1 = 0;
+-        ndf2 = 0;
+-        ndf = 0;
++        var ndf2 = 0;
++        var ndf = 0;
+         var cl = -1,
+             df = -1;
+ 
