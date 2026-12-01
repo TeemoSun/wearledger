@@ -6,7 +6,9 @@ ARG TARGETARCH=${TARGETARCH:-amd64}
 # ---- Stage 1: 前端静态资源构建 ----
 FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend-builder
 WORKDIR /app/frontend
+# patches/ 必须在 npm ci 前就位：postinstall 会执行 patch-package 应用 ntcjs 修复
 COPY frontend/package.json frontend/package-lock.json ./
+COPY frontend/patches ./patches
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY frontend/ ./
 RUN npm run build
