@@ -39,6 +39,12 @@ const attributes = [
 
 const dateControlClass = 'max-sm:px-2 max-[359px]:px-1 max-[359px]:text-sm'
 
+function normalizeColorHex(value: string) {
+  const hex = value.trim().toLowerCase()
+  if (!HEX_COLOR.test(hex)) return ''
+  return hex.length === 4 ? hex.replace(/([\da-f])/g, '$1$1') : hex
+}
+
 function PriceInput({ currency, 'aria-describedby': describedBy, ...props }: ComponentProps<typeof Input> & { currency: string }) {
   const currencyId = useId()
   const prefixWidth = `min(38%, calc(0.75rem + ${[...currency].length}em))`
@@ -67,7 +73,11 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const [status, setStatus] = useState<GarmentStatus>(garment?.status ?? 'active')
   const [selectedSeasons, setSelectedSeasons] = useState<Season[]>(garment?.seasons ?? [])
   const [file, setFile] = useState<File | null>(null)
-  const [color, setColor] = useState(garment?.color ?? '')
+  const [colorName, setColorName] = useState(() => {
+    const value = garment?.color ?? ''
+    const initialHex = normalizeColorHex(garment?.color_hex ?? '')
+    return { value, automatic: swatches.some((swatch) => swatch.hex === initialHex && swatch.label === value) }
+  })
   const [hex, setHex] = useState(garment?.color_hex ?? '')
   const [colorPickerOpen, setColorPickerOpen] = useState(false)
   const [saved, setSaved] = useState<Garment>()
@@ -87,12 +97,11 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const errorId = id + '-field-error'
   const formId = id + '-form'
   const countBaseline = useRef(garment?.wear_count ?? 0)
-  const autoColorRef = useRef<string | undefined>(undefined)
+  const colorNameLookup = useRef<Promise<string> | undefined>(undefined)
   const categoryTrigger = useRef<HTMLButtonElement>(null)
   const firstSeason = useRef<HTMLButtonElement>(null)
   const selectedCategory = categories.find((category) => String(category.id) === categoryId)
-  const validHex = HEX_COLOR.test(hex.trim()) ? hex.trim().toLowerCase() : ''
-  const pickerColor = validHex.length === 4 ? validHex.replace(/([\da-f])/g, '$1$1') : validHex
+  const pickerColor = normalizeColorHex(hex)
   const selectedSwatch = swatches.find((swatch) => swatch.hex === pickerColor)
 
   function fieldChanged() {
@@ -100,25 +109,37 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
     draft.update({ dirty: true })
   }
 
-  function changeCustomColor(next: string) {
-    // 旧名称若是当前色板色的标签（仍属"自动名"），切换到其他色值时应清空，避免名称与新色值不匹配
-    if (selectedSwatch && color === selectedSwatch.label && next.trim().toLowerCase() !== validHex) setColor('')
+  function changeColorHex(next: string) {
     setHex(next)
-    autoFillColorName(next)
     fieldChanged()
     if (invalid?.field === 'color_hex') setInvalid(undefined)
   }
 
-  /** 色值变化时自动填入中文颜色名；仅在用户未手动改过名称（为空或仍是上次自动值）时覆盖 */
-  function autoFillColorName(next: string) {
-    const value = next.trim()
-    if (!HEX_COLOR.test(value)) return
-    const previous = autoColorRef.current
-    autoColorRef.current = undefined
-    void chineseColorName(value).then((name) => {
-      autoColorRef.current = name || undefined
-      if (!name) return
-      setColor((current) => (current === '' || current === previous ? name : current))
+  function selectSwatch(value: string, label: string) {
+    colorNameLookup.current = undefined
+    setColorName({ value: label, automatic: true })
+    changeColorHex(value)
+  }
+
+  function changeColorName(value: string) {
+    colorNameLookup.current = undefined
+    setColorName({ value, automatic: false })
+  }
+
+  function changeCustomColor(next: string) {
+    changeColorHex(next)
+    const value = normalizeColorHex(next)
+    if (value === pickerColor) return
+
+    colorNameLookup.current = undefined
+    setColorName((current) => current.automatic && current.value ? { value: '', automatic: true } : current)
+    if (!value || (colorName.value && !colorName.automatic)) return
+
+    const lookup = chineseColorName(value).catch(() => '')
+    colorNameLookup.current = lookup
+    void lookup.then((name) => {
+      // 重新选色或手动改名后，只接受当前仍有效的取名结果。
+      if (colorNameLookup.current === lookup && name) setColorName({ value: name, automatic: true })
     })
   }
 
@@ -177,13 +198,14 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
       purchase_date: text('purchase_date'), purchase_price: Number(text('purchase_price')),
       sold_date: status === 'sold' ? text('sold_date') || null : null,
       sold_price: status === 'sold' && text('sold_price') ? Number(text('sold_price')) : null,
-      brand: text('brand'), size: text('size'), color: color.trim(), color_hex: hex.trim(),
+      brand: text('brand'), size: text('size'), color: colorName.value.trim(), color_hex: hex.trim(),
       material: text('material'), storage_location: text('storage_location'),
       purchase_channel: text('purchase_channel'), care_notes: text('care_notes'), notes: text('notes'),
       // Omit an untouched count so an independent wear entry is preserved.
       wear_count: rawCount === countBaseline.current ? undefined : rawCount,
       version: (saved ?? garment)?.version,
     }
+    const lookup = colorNameLookup.current
     setInvalid(undefined)
     draft.update({ busy: true })
     setError('')
@@ -191,6 +213,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
     let uploading = false
     try {
       if (!result || fieldDirty) {
+        if (lookup) input.color = (await lookup).trim()
         result = await saveGarment(input, saved?.id ?? garment?.id)
         setSaved(result)
         countBaseline.current = rawCount
@@ -343,7 +366,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                   <p className="form-label" id={id + '-swatches'}>常用颜色</p>
                   <div role="group" aria-labelledby={id + '-swatches'} className="grid grid-cols-6 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-1">
                     {swatches.map(({ label, hex: value }) => <button key={value} type="button" aria-label={label} title={label}
-                      aria-pressed={selectedSwatch?.hex === value} onClick={() => { autoColorRef.current = label; setColor(label); setHex(value); fieldChanged(); if (invalid?.field === 'color_hex') setInvalid(undefined) }}
+                      aria-pressed={selectedSwatch?.hex === value} onClick={() => selectSwatch(value, label)}
                       className="touch-square grid size-10 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail aria-pressed:border-accent/45 aria-pressed:bg-mark sm:size-9">
                       <span className="grid size-6 place-items-center rounded-full border border-control/75 sm:size-5" style={{ backgroundColor: value }}>
                         {selectedSwatch?.hex === value && <Check size={14} aria-hidden="true" className="rounded-full bg-panel text-ink" />}
@@ -384,7 +407,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                 </div>
                 <div>
                   <label className="form-label" htmlFor={id + '-color'}>颜色名称</label>
-                  <Input id={id + '-color'} name="color" value={color} onChange={(event) => setColor(event.target.value)} />
+                  <Input id={id + '-color'} name="color" value={colorName.value} onChange={(event) => changeColorName(event.target.value)} />
                 </div>
                 <div>
                   <label className="form-label" htmlFor={id + '-hex'}>十六进制色值</label>
