@@ -45,6 +45,10 @@ function normalizeColorHex(value: string) {
   return hex.length === 4 ? hex.replace(/([\da-f])/g, '$1$1') : hex
 }
 
+function findSwatch(hex: string) {
+  return swatches.find((swatch) => swatch.hex === hex)
+}
+
 function PriceInput({ currency, 'aria-describedby': describedBy, ...props }: ComponentProps<typeof Input> & { currency: string }) {
   const currencyId = useId()
   const prefixWidth = `min(38%, calc(0.75rem + ${[...currency].length}em))`
@@ -75,10 +79,15 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const [file, setFile] = useState<File | null>(null)
   const [colorName, setColorName] = useState(() => {
     const value = garment?.color ?? ''
-    const initialHex = normalizeColorHex(garment?.color_hex ?? '')
-    return { value, automatic: swatches.some((swatch) => swatch.hex === initialHex && swatch.label === value) }
+    const swatch = findSwatch(normalizeColorHex(garment?.color_hex ?? ''))
+    return { value, automatic: swatch?.label === value }
   })
-  const [hex, setHex] = useState(garment?.color_hex ?? '')
+  const [{ hex, customHex, customSelected }, setColorSelection] = useState(() => {
+    const hex = garment?.color_hex ?? ''
+    const selectedHex = normalizeColorHex(hex)
+    const customHex = findSwatch(selectedHex) ? '' : selectedHex
+    return { hex, customHex, customSelected: !!customHex }
+  })
   const [colorPickerOpen, setColorPickerOpen] = useState(false)
   const [saved, setSaved] = useState<Garment>()
   const [fieldDirty, setFieldDirty] = useState(false)
@@ -101,16 +110,20 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const categoryTrigger = useRef<HTMLButtonElement>(null)
   const firstSeason = useRef<HTMLButtonElement>(null)
   const selectedCategory = categories.find((category) => String(category.id) === categoryId)
-  const pickerColor = normalizeColorHex(hex)
-  const selectedSwatch = swatches.find((swatch) => swatch.hex === pickerColor)
+  const selectedHex = normalizeColorHex(hex)
+  const selectedSwatch = customSelected ? undefined : findSwatch(selectedHex)
 
   function fieldChanged() {
     setFieldDirty(true)
     draft.update({ dirty: true })
   }
 
-  function changeColorHex(next: string) {
-    setHex(next)
+  function changeColorHex(next: string, nextCustomHex = '') {
+    setColorSelection((current) => ({
+      hex: next,
+      customHex: nextCustomHex || current.customHex,
+      customSelected: !!nextCustomHex,
+    }))
     fieldChanged()
     if (invalid?.field === 'color_hex') setInvalid(undefined)
   }
@@ -126,10 +139,11 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
     setColorName({ value, automatic: false })
   }
 
-  function changeCustomColor(next: string) {
-    changeColorHex(next)
+  function changeCustomColor(next: string, fromPicker = false) {
     const value = normalizeColorHex(next)
-    if (value === pickerColor) return
+    const isCustom = fromPicker || !findSwatch(value) || (customSelected && value === selectedHex)
+    changeColorHex(next, isCustom ? value : '')
+    if (value === selectedHex) return
 
     colorNameLookup.current = undefined
     setColorName((current) => current.automatic && current.value ? { value: '', automatic: true } : current)
@@ -374,14 +388,14 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                     </button>)}
                     {/* 移动端：第二行色板右侧的图标入口；桌面端行尾完整按钮 */}
                     <button type="button" aria-label="自定义颜色" aria-haspopup="dialog" aria-expanded={colorPickerOpen}
-                      aria-pressed={!!pickerColor && !selectedSwatch} onClick={() => setColorPickerOpen(true)}
+                      aria-pressed={customSelected} onClick={() => setColorPickerOpen(true)}
                       className="touch-square relative grid size-10 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail aria-pressed:border-accent/45 aria-pressed:bg-mark sm:hidden sm:size-9">
-                      {pickerColor
+                      {customHex
                         ? <>
-                          <span className="grid size-6 place-items-center rounded-full border border-control/75 sm:size-5" style={{ backgroundColor: pickerColor }}>
-                            {!selectedSwatch && <Check size={14} aria-hidden="true" className="rounded-full bg-panel text-ink" />}
+                          <span className="grid size-6 place-items-center rounded-full border border-control/75 sm:size-5" style={{ backgroundColor: customHex }}>
+                            {customSelected && <Check size={14} aria-hidden="true" className="rounded-full bg-panel text-ink" />}
                           </span>
-                          {/* 角标吸管图标：仅已选自定义色时显示，标明此格子是取色器入口而非色板 */}
+                          {/* 有自定义色预览时，用吸管角标标识取色器入口。 */}
                           <span aria-hidden="true"
                             className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full border border-line bg-panel text-ink/60">
                             <Pipette size={10} />
@@ -389,20 +403,20 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                         </>
                         : <Pipette size={18} aria-hidden="true" className="text-dim sm:hidden" />}
                     </button>
-                    <button type="button" aria-haspopup="dialog" aria-expanded={colorPickerOpen} aria-pressed={!!pickerColor && !selectedSwatch}
+                    <button type="button" aria-haspopup="dialog" aria-expanded={colorPickerOpen} aria-pressed={customSelected}
                       onClick={() => setColorPickerOpen(true)}
                       className={cn('ml-auto hidden min-h-11 cursor-pointer items-center gap-2 rounded-lg border bg-panel px-3 text-sm font-medium transition-colors hover:border-control/70 sm:inline-flex',
-                        !!pickerColor && !selectedSwatch ? 'border-accent/45 bg-mark' : 'border-line')}>
-                      {pickerColor
-                        ? <span aria-hidden="true" className="size-5 rounded-full border border-control/75" style={{ backgroundColor: pickerColor }} />
+                        customSelected ? 'border-accent/45 bg-mark' : 'border-line')}>
+                      {customHex
+                        ? <span aria-hidden="true" className="size-5 rounded-full border border-control/75" style={{ backgroundColor: customHex }} />
                         : <Pipette size={16} aria-hidden="true" className="text-dim" />}
                       自定义颜色
                     </button>
                   </div>
-                  {colorPickerOpen && <ColorPickerDialog color={pickerColor || '#5d709a'} onClose={() => setColorPickerOpen(false)}
+                  {colorPickerOpen && <ColorPickerDialog color={customHex || selectedHex || '#5d709a'} onClose={() => setColorPickerOpen(false)}
                     onSelect={(next) => {
                       setColorPickerOpen(false)
-                      if (next !== pickerColor) changeCustomColor(next)
+                      if (next !== selectedHex || (customHex && !customSelected)) changeCustomColor(next, true)
                     }} />}
                 </div>
                 <div>
