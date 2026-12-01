@@ -351,10 +351,15 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                     {/* 移动端：第二行色板右侧的图标入口；桌面端行尾完整按钮 */}
                     <button type="button" aria-label="自定义颜色" aria-haspopup="dialog" aria-expanded={colorPickerOpen}
                       onClick={() => setColorPickerOpen(true)}
-                      className="touch-square grid size-10 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail sm:hidden sm:size-9">
+                      className="touch-square relative grid size-10 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail sm:hidden sm:size-9">
                       {pickerColor
                         ? <span aria-hidden="true" className="size-6 rounded-full border border-control/75 sm:size-5" style={{ backgroundColor: pickerColor }} />
                         : <Pipette size={18} aria-hidden="true" className="text-dim sm:hidden" />}
+                      {/* 角标吸管图标：选色后仍可辨识此格子是自定义颜色入口 */}
+                      <span aria-hidden="true"
+                        className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full border border-line bg-panel text-dim">
+                        <Pipette size={10} />
+                      </span>
                     </button>
                     <button type="button" aria-haspopup="dialog" aria-expanded={colorPickerOpen}
                       onClick={() => setColorPickerOpen(true)}
