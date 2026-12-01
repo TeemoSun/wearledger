@@ -1,6 +1,6 @@
 # AGENTS.md — WearLedger
 
-个人衣物资产管理系统（**WearLedger**）：React 19 前端 + Go 1.26 (`Chi` + `jackc/pgx/v5`) 后端 + PostgreSQL 16 + 默认部署的 Python (`u2netp.onnx`) 自动抠图 sidecar（GPU 优先自动回退 CPU）。
+个人衣物资产管理系统（**WearLedger**）：React 19 前端 + Go 1.26 (`Chi` + `jackc/pgx/v5`) 后端 + PostgreSQL 16 + 默认部署的 Python (`silueta.onnx`) 自动抠图 sidecar（GPU 优先自动回退 CPU）。
 
 - 前端设计规范、Token 与 UI 契约见 [`DESIGN.md`](DESIGN.md)（前端改动前必读）
 - 产品字段、Schema 与完整接口定义见 [`docs/DESIGN.md`](docs/DESIGN.md)
@@ -42,7 +42,7 @@ Browser ──(HTTPS/HTTP)──▶ [Reverse Proxy] ──▶ wearledger (Go 1.2
 | `frontend/src/components/` | `layout/`（`AppShell` / `PageHeading`）、`ui/`（Radix 无障碍原语封装）、`garments/`（画廊/台账收集视图、筛选抽屉、详情与表单弹窗、分类选择器、拍照/相册选择器 `ImagePicker`、16 品类染色预览 `GarmentSilhouette`）、`charts/`（Recharts 统计图） |
 | `frontend/src/assets/garment-previews/` | 16 套去色透明 WebP 服饰预览底图，由 `GarmentSilhouette.tsx` 通过 SVG `feComponentTransfer` 实时按衣物 `color_hex` 着色 |
 | `frontend/public/theme-init.js` | CSP 安全的独立脚本，在首屏渲染前读取 `localStorage['wearledger-theme']` 切换 `html.dark` 与 `<meta name="theme-color">` 防闪烁 |
-| `cutout/` | AI 抠图服务（`u2netp.onnx`），单镜像同时内置 ONNX Runtime 与 OpenVINO；`server.py` 暴露 `/health`（返回实际生效 mode 与 device）与 `POST /cutout`，`CUTOUT_MODE=auto`（默认，GPU 优先失败回退 CPU）/ `cpu` / `gpu`（强制，找不到核显启动失败） |
+| `cutout/` | AI 抠图服务（`silueta.onnx`），单镜像同时内置 ONNX Runtime 与 OpenVINO；`server.py` 暴露 `/health`（返回实际生效 mode 与 device）与 `POST /cutout`，`CUTOUT_MODE=auto`（默认，GPU 优先失败回退 CPU）/ `cpu` / `gpu`（强制，找不到核显启动失败） |
 | `scripts/docker-entrypoint.sh` | 启动时探测 `/data/uploads` 可写性，若以 root 启动则修正属主并用 `su-exec appuser:appuser`（UID/GID 1000）降权运行 |
 
 ---
