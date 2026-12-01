@@ -101,6 +101,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   }
 
   function changeCustomColor(next: string) {
+    // 旧名称若是当前色板色的标签（仍属"自动名"），切换到其他色值时应清空，避免名称与新色值不匹配
     if (selectedSwatch && color === selectedSwatch.label && next.trim().toLowerCase() !== validHex) setColor('')
     setHex(next)
     autoFillColorName(next)
@@ -342,7 +343,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                   <p className="form-label" id={id + '-swatches'}>常用颜色</p>
                   <div role="group" aria-labelledby={id + '-swatches'} className="grid grid-cols-6 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-1">
                     {swatches.map(({ label, hex: value }) => <button key={value} type="button" aria-label={label} title={label}
-                      aria-pressed={selectedSwatch?.hex === value} onClick={() => { setColor(label); setHex(value); fieldChanged(); if (invalid?.field === 'color_hex') setInvalid(undefined) }}
+                      aria-pressed={selectedSwatch?.hex === value} onClick={() => { autoColorRef.current = label; setColor(label); setHex(value); fieldChanged(); if (invalid?.field === 'color_hex') setInvalid(undefined) }}
                       className="touch-square grid size-10 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail aria-pressed:border-accent/45 aria-pressed:bg-mark sm:size-9">
                       <span className="grid size-6 place-items-center rounded-full border border-control/75 sm:size-5" style={{ backgroundColor: value }}>
                         {selectedSwatch?.hex === value && <Check size={14} aria-hidden="true" className="rounded-full bg-panel text-ink" />}
