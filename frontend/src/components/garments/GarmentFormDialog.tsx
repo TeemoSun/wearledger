@@ -350,22 +350,25 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                     </button>)}
                     {/* 移动端：第二行色板右侧的图标入口；桌面端行尾完整按钮 */}
                     <button type="button" aria-label="自定义颜色" aria-haspopup="dialog" aria-expanded={colorPickerOpen}
-                      onClick={() => setColorPickerOpen(true)}
-                      className="touch-square relative grid size-10 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail sm:hidden sm:size-9">
+                      aria-pressed={!!pickerColor && !selectedSwatch} onClick={() => setColorPickerOpen(true)}
+                      className="touch-square relative grid size-10 place-items-center justify-self-center rounded-lg border border-transparent hover:bg-rail aria-pressed:border-accent/45 aria-pressed:bg-mark sm:hidden sm:size-9">
                       {pickerColor
                         ? <>
-                          <span aria-hidden="true" className="size-6 rounded-full border border-control/75 sm:size-5" style={{ backgroundColor: pickerColor }} />
+                          <span className="grid size-6 place-items-center rounded-full border border-control/75 sm:size-5" style={{ backgroundColor: pickerColor }}>
+                            {!selectedSwatch && <Check size={14} aria-hidden="true" className="rounded-full bg-panel text-ink" />}
+                          </span>
                           {/* 角标吸管图标：仅已选自定义色时显示，标明此格子是取色器入口而非色板 */}
                           <span aria-hidden="true"
-                            className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full border border-line bg-panel text-dim">
+                            className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full border border-line bg-panel text-ink/60">
                             <Pipette size={10} />
                           </span>
                         </>
                         : <Pipette size={18} aria-hidden="true" className="text-dim sm:hidden" />}
                     </button>
-                    <button type="button" aria-haspopup="dialog" aria-expanded={colorPickerOpen}
+                    <button type="button" aria-haspopup="dialog" aria-expanded={colorPickerOpen} aria-pressed={!!pickerColor && !selectedSwatch}
                       onClick={() => setColorPickerOpen(true)}
-                      className="ml-auto hidden min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm font-medium transition-colors hover:border-control/70 sm:inline-flex">
+                      className={cn('ml-auto hidden min-h-11 cursor-pointer items-center gap-2 rounded-lg border bg-panel px-3 text-sm font-medium transition-colors hover:border-control/70 sm:inline-flex',
+                        !!pickerColor && !selectedSwatch ? 'border-accent/45 bg-mark' : 'border-line')}>
                       {pickerColor
                         ? <span aria-hidden="true" className="size-5 rounded-full border border-control/75" style={{ backgroundColor: pickerColor }} />
                         : <Pipette size={16} aria-hidden="true" className="text-dim" />}
