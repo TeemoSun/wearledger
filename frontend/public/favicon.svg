@@ -1,15 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <style>
     .bg { fill: #f6f4ef }
-    .top { fill: #d9a184 }
-    .mid { fill: #b4643f }
-    .bot { fill: #8a3f2a }
-    @media (prefers-color-scheme: dark) {
-      .bg { fill: #191815 }
-      .top { fill: #e8bc9e }
-      .mid { fill: #cf8557 }
-      .bot { fill: #a34e2f }
-    }
+  .top { fill: #d9a184 }
+  .mid { fill: #b4643f }
+  .bot { fill: #8a3f2a }
   </style>
   <rect class="bg" width="64" height="64" rx="14"/>
   <rect class="bot" x="18" y="38" width="32" height="10" rx="5"/>

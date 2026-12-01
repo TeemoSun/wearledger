@@ -18,9 +18,9 @@ export function Brand({ className }: { className?: string }) {
     <span className={cn('inline-flex min-w-0 items-center gap-2.5', className)}>
       <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" className="size-9 shrink-0">
         <rect width="64" height="64" rx="14" className="fill-canvas" />
-        <rect x="18" y="38" width="32" height="10" rx="5" className="fill-[#8a3f2a] dark:fill-[#a34e2f]" />
-        <rect x="21" y="27" width="32" height="10" rx="5" className="fill-[#b4643f] dark:fill-[#cf8557]" />
-        <rect x="18" y="16" width="32" height="10" rx="5" className="fill-[#d9a184] dark:fill-[#e8bc9e]" />
+        <rect x="18" y="38" width="32" height="10" rx="5" className="fill-[#8a3f2a]" />
+        <rect x="21" y="27" width="32" height="10" rx="5" className="fill-[#b4643f]" />
+        <rect x="18" y="16" width="32" height="10" rx="5" className="fill-[#d9a184]" />
       </svg>
       <span translate="no" className="text-[1.05rem] font-bold tracking-[-0.025em]">WearLedger</span>
     </span>
