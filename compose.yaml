@@ -79,6 +79,9 @@ services:
       CUTOUT_GPU_DEVICE: ${CUTOUT_GPU_DEVICE:-GPU}
       # 闲置指定秒数后卸载模型释放内存（默认 600；0 表示常驻，下次请求需冷启动）
       CUTOUT_IDLE_UNLOAD: ${CUTOUT_IDLE_UNLOAD:-600}
+      CUTOUT_MASK_FEATHER: ${CUTOUT_MASK_FEATHER:-1.5}
+      CUTOUT_MASK_THRESHOLD: ${CUTOUT_MASK_THRESHOLD:-0.15}
+      CUTOUT_MASK_GAMMA: ${CUTOUT_MASK_GAMMA:-2.5}
     networks:
       - cutout
 

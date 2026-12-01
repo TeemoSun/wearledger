@@ -14,7 +14,7 @@ from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
 
 MAX_BYTES = 10 * 1024 * 1024
 DISPLAY_EDGE = 1600
-MODEL = Path(__file__).with_name("u2netp.onnx")
+MODEL = Path(__file__).with_name("silueta.onnx")
 MEAN = np.array([.485, .456, .406], dtype=np.float32)
 STD = np.array([.229, .224, .225], dtype=np.float32)
 RELEASE_MEMORY = ctypes.CDLL("libc.so.6").malloc_trim
@@ -37,8 +37,6 @@ def _parse_float(name, default, low, high):
 
 
 # —— 抠图效果参数（作用于模型输出的原始 alpha mask，环境变量可调）——
-# 默认值来自 50 张真实家庭场景照片的调优实测：显著压掉边缘半透明光晕，
-# 且主体无明显损耗。阈值过高（>0.2）会侵蚀深色衣物边缘，慎调。
 # 阈值（0~0.99）：先把 alpha 低于阈值的部分按比例压向 0，去除背景残底与毛边；0 关闭。
 MASK_THRESHOLD = _parse_float("CUTOUT_MASK_THRESHOLD", 0.15, 0.0, 0.99)
 # gamma（0.1~10）：>1 收窄半透明过渡区（边缘更硬更实），<1 扩大（更柔更透）；1 关闭。
@@ -262,7 +260,7 @@ if __name__ == "__main__":
     with CutoutServer(("0.0.0.0", 7000), Handler) as server:
         server.model = model
         mode, device = model.describe()
-        logging.info("cutout service ready: mode=%s idle_unload=%ss threshold=%.2f gamma=%.2f feather=%.1f",
-                     mode or requested, IDLE_UNLOAD_SECONDS or "disabled",
+        logging.info("cutout service ready: model=%s mode=%s idle_unload=%ss threshold=%.2f gamma=%.2f feather=%.1f",
+                     MODEL.stem, mode or requested, IDLE_UNLOAD_SECONDS or "disabled",
                      MASK_THRESHOLD, MASK_GAMMA, MASK_FEATHER)
         server.serve_forever()

@@ -10,7 +10,7 @@
 
 - **衣橱资产台账**：记录购入日期、购入金额、适穿季节（春/夏/秋/冬多选与“四季通用”）、细分类别、穿着状态（在穿 / 换季收纳 / 闲置 / 已售出含回血价 / 已送人 / 已淘汰）、颜色色卡、品牌、尺码、材质、存放位置、购买渠道与护理说明；基于乐观锁（`version`）防止多标签页编辑互相覆盖。
 - **照片上传、纯 Go 缩略图与智能占位图**：支持拖拽、相册选择或移动端直接拍照上传 JPEG / PNG / WebP / GIF（禁止 SVG），自动依据 EXIF 校正方向并生成 640px 缩略图；无照片时按 16 种细分品类与衣物色值实时着色展示服饰预览图。
-- **内置 AI 自动抠图（x86-64，默认部署）**：`docker compose up -d` 即同时启动独立 `cutout` 容器（U²-NetP 模型），Intel 核显主机自动启用 OpenVINO GPU 推理、无核显服务器自动回退 CPU，后台去背并保存 1600px 透明展示图与透明缩略图，失败时自动保留原图并支持详情页重试。
+- **内置 AI 自动抠图（x86-64，默认部署）**：`docker compose up -d` 即同时启动独立 `cutout` 容器（Silueta 模型），Intel 核显主机自动启用 OpenVINO GPU 推理、无核显服务器自动回退 CPU，后台去背并保存 1600px 透明展示图与透明缩略图，失败时自动保留原图并支持详情页重试。
 - **穿着打卡与 CPW 计算**：画廊与台账列表支持一键“今天穿过 +1”，详情抽屉支持补录日期/备注及查看时间线与撤回；严格基于 `TZ`（默认 `Asia/Shanghai`）计算净投入、单次穿着成本（CPW）、持有天数与日均成本。
 - **多维统计看板**：汇总总件数、在穿件数、累计净投入、综合 CPW、四季与品类分布、近 12 个月 / 年度购衣支出趋势、最值 CPW / 最高穿着排行及长期闲置提醒。
 - **安全与认证设计**：单管理员账号密码同步、双 Token HttpOnly Cookie（`wearledger_access` + 轮换制 `wearledger_refresh`）、HMAC `X-CSRF-Token`、Auth 路由 `Origin` 同源校验、按 IP 登录限流与严格 CSP；支持浅色 / 深色 / 跟随系统主题与画廊/表格双视图。
@@ -24,7 +24,7 @@ Browser ──▶ [反向代理 Lucky/Nginx (可选)] ──▶ wearledger 容�
                                                  ├── 静态 SPA 托管 + /api/* 路由
                                                  ├── PostgreSQL 16 (wearledger-db)
                                                  ├── 本地挂载存储 (./data/uploads)
-                                                 └── 后台协程 ──▶ cutout 容器 (U²-NetP, :7000, 默认部署)
+                                                 └── 后台协程 ──▶ cutout 容器 (Silueta, :7000, 默认部署)
 ```
 
 - **单容器交付**：多阶段 [Dockerfile](Dockerfile) 将 `frontend/dist` 与零 CGO 的 Go 二进制（`jackc/pgx/v5` + `golang.org/x/image`）打包为极简 Alpine 运行镜像，[scripts/docker-entrypoint.sh](scripts/docker-entrypoint.sh) 自动校验上传目录权限并以非 root（UID `1000`）运行。
@@ -132,7 +132,7 @@ docker compose up -d --force-recreate
 
 ## 自动抠图（默认启用，x86-64）
 
-`docker compose up -d` 即同时启动内网隔离的抠图服务容器（未暴露公网端口），新上传的衣物图片会在后台使用 U²-NetP 抠图。原图始终可在衣物详情里查看，画廊优先显示透明缩略图，失败时保留原图显示并在详情页提供手动重试入口。
+`docker compose up -d` 即同时启动内网隔离的抠图服务容器（未暴露公网端口），新上传的衣物图片会在后台使用 Silueta 抠图。原图始终可在衣物详情里查看，画廊优先显示透明缩略图，失败时保留原图显示并在详情页提供手动重试入口。要用新模型重新处理某件衣物，可在详情页的「照片管理」中重新上传原图。
 
 抠图容器默认 **GPU 优先、自动回退 CPU**：有 Intel 核显的主机自动启用 OpenVINO GPU 推理，纯 CPU 服务器探测不到核显时自动落回 ONNX Runtime CPU（低内存配置，独立进程串行处理每张图片），两种主机都用同一条 `docker compose up -d`，无需选择镜像或编排文件。
 
@@ -147,7 +147,7 @@ docker compose up -d --force-recreate cutout
 docker compose logs --tail=50 cutout
 ```
 
-日志出现 `cutout service ready: OpenVINO GPU（设备名）` 即说明 GPU 推理启用成功；也可执行以下命令核对当前生效模式：
+服务启动日志中的 `model=silueta` 表示已配置 Silueta。处理首张图片后，可在加载日志或以下健康检查中核对实际推理设备。
 
 ```bash
 docker compose exec cutout python -c "from urllib.request import urlopen; print(urlopen('http://127.0.0.1:7000/health', timeout=3).read().decode())"
@@ -158,13 +158,14 @@ docker compose exec cutout python -c "from urllib.request import urlopen; print(
 ### 模式与镜像覆盖
 
 - `CUTOUT_MODE=auto|cpu|gpu`（默认 `auto`）：`gpu` 模式在探测不到核显时会直接启动失败，`cpu` 模式完全跳过 GPU 探测。
-- `CUTOUT_IDLE_UNLOAD=600`（默认 600 秒）：抠图服务闲置指定秒数后自动卸载模型释放内存（常驻占用从约 170MB 降至约 20MB），下次请求时重新加载（首张图多 1~3 秒冷启动）；设为 `0` 则模型常驻不卸载。
-- 抠图效果参数（默认值来自 50 张真实家庭场景照片的调优实测，通常无需修改）：
+- `CUTOUT_IDLE_UNLOAD=600`（默认 600 秒）。抠图服务闲置指定秒数后卸载模型，下次抠图时重新加载。设为 `0` 则模型常驻。
+- Silueta 在 320×320 的掩码上依次执行羽化、低置信度压制和 gamma 校正。
+  - `CUTOUT_MASK_FEATHER=1.5`（0~20，基于 320×320 推理分辨率）：对 mask 高斯模糊柔化锯齿边；`0` 关闭。
   - `CUTOUT_MASK_THRESHOLD=0.15`（0~0.99）：压制模型输出的低置信度 alpha，去除背景残底与边缘毛边；`0` 关闭。过高（>0.2）会侵蚀深色衣物边缘。
   - `CUTOUT_MASK_GAMMA=2.5`（0.1~10）：>1 边缘更硬更实，<1 更柔更透；`1` 关闭。
-  - `CUTOUT_MASK_FEATHER=1.5`（0~20，基于 320×320 推理分辨率）：对 mask 高斯模糊柔化锯齿边；`0` 关闭。
-- 抠图镜像和主应用分别支持通过 `WEARLEDGER_CUTOUT_IMAGE` 与 `WEARLEDGER_IMAGE` 指定固定标签；本地构建可用 `docker build -t wearledger-cutout:local cutout`。
-- 抠图模型采用固定校验和的 [U²-NetP ONNX 权重](https://github.com/danielgatis/rembg/releases/tag/v0.0.0)，许可证见 [cutout/U2NET-LICENSE.txt](cutout/U2NET-LICENSE.txt)。
+- 可通过 `WEARLEDGER_CUTOUT_IMAGE` 和 `WEARLEDGER_IMAGE` 分别指定抠图服务与主应用的镜像标签。
+- 在源码目录运行 `docker build -t wearledger-cutout:local cutout` 可构建抠图镜像。在 `.env` 中设置 `WEARLEDGER_CUTOUT_IMAGE=wearledger-cutout:local`，再运行 `docker compose up -d --no-deps cutout` 即可启用。
+- Silueta 由 Kikedao 基于 U²-Net 权重量化而成。构建镜像时从 rembg 下载 ONNX 权重并校验 SHA-256。[作者说明](https://github.com/xuebinqin/U-2-Net/issues/295) · [ONNX 权重](https://github.com/danielgatis/rembg/releases/download/v0.0.0/silueta.onnx) · [U²-Net 许可证](cutout/U2NET-LICENSE.txt)
 
 ---
 
