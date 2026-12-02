@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { seasons } from '@/lib/catalog'
 import { cn } from '@/lib/cn'
-import { HEX_COLOR, today } from '@/lib/format'
+import { HEX_COLOR, isValidIsoDate } from '@/lib/format'
+import { useAppToday } from '@/lib/useAppToday'
 import type { DraftState } from '@/lib/useUnsavedChanges'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { usePrefsStore } from '@/stores/usePrefsStore'
 import { toast } from '@/stores/useToastStore'
 import type { Category, Garment, GarmentInput, GarmentStatus, Season } from '@/types/api'
@@ -44,15 +44,6 @@ interface ValidationIssue {
   ref?: RefObject<HTMLButtonElement | null>
 }
 
-function isValidDateString(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const [y, m, d] = value.split('-').map(Number)
-  if (y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) return false
-  const dt = new Date(0)
-  dt.setUTCFullYear(y, m - 1, d)
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
-}
-
 function isValidNonNegNumber(value: string) {
   const trimmed = value.trim()
   if (!trimmed) return false
@@ -84,15 +75,12 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const [selectedSeasons, setSelectedSeasons] = useState<Season[]>(garment?.seasons ?? [])
   const [file, setFile] = useState<File | null>(null)
 
-  const timeZone = usePrefsStore((state) => state.preferences?.time_zone ?? 'Asia/Shanghai')
   const currency = usePrefsStore((state) => state.preferences?.currency_symbol ?? '¥')
-  const preferencesToday = usePrefsStore((state) => state.preferences?.today)
-  const authToday = useAuthStore((state) => state.today)
-  const serverToday = preferencesToday || authToday
+  const appToday = useAppToday()
 
   const [saved, setSaved] = useState<Garment>()
   const [editedPurchaseDate, setEditedPurchaseDate] = useState<string>()
-  const purchaseDate = editedPurchaseDate ?? saved?.purchase_date ?? garment?.purchase_date ?? (serverToday || today(timeZone))
+  const purchaseDate = editedPurchaseDate ?? saved?.purchase_date ?? garment?.purchase_date ?? appToday
   const [purchasePrice, setPurchasePrice] = useState(String(garment?.purchase_price ?? 0))
   const [wearCount, setWearCount] = useState(String(garment?.wear_count ?? 0))
   const [soldDate, setSoldDate] = useState(garment?.sold_date ?? '')
@@ -125,7 +113,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const colorNameLookup = useRef<Promise<string> | undefined>(undefined)
   const categoryTrigger = useRef<HTMLButtonElement>(null)
   const firstSeason = useRef<HTMLButtonElement>(null)
-  const formTopRef = useRef<HTMLDivElement>(null)
+  const paneRefs = useRef<(HTMLDivElement | null)[]>([])
 
   const selectedCategory = categories.find((category) => String(category.id) === categoryId)
   const selectedHex = normalizeColorHex(hex)
@@ -134,8 +122,8 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
     || Object.values(attrs).some((value) => value.trim()),
   )
 
-  function scrollTop() {
-    requestAnimationFrame(() => formTopRef.current?.scrollIntoView({ block: 'nearest' }))
+  function scrollTop(targetStep: number) {
+    requestAnimationFrame(() => paneRefs.current[targetStep]?.scrollTo({ top: 0 }))
   }
 
   function clearFieldError(field: string) {
@@ -211,12 +199,12 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
     if (maxStep < 1) return undefined
 
     if (!isValidNonNegNumber(purchasePrice)) return { step: 1, field: 'purchase_price', message: '请输入大于或等于零的购入金额。', controlId: id + '-purchase_price' }
-    if (!isValidDateString(purchaseDate)) return { step: 1, field: 'purchase_date', message: '请选择有效的购入日期。', controlId: id + '-purchase_date' }
+    if (!isValidIsoDate(purchaseDate)) return { step: 1, field: 'purchase_date', message: '请选择有效的购入日期。', controlId: id + '-purchase_date' }
     const trimmedCount = wearCount.trim()
     if (!/^\d+$/.test(trimmedCount) || Number(trimmedCount) > Number.MAX_SAFE_INTEGER) {
       return { step: 1, field: 'wear_count', message: '请输入大于或等于零的整数次数。', controlId: id + '-wear_count' }
     }
-    if (status === 'sold' && soldDate.trim() && !isValidDateString(soldDate.trim())) {
+    if (status === 'sold' && soldDate.trim() && !isValidIsoDate(soldDate.trim())) {
       return { step: 1, field: 'sold_date', message: '请选择有效的售出日期。', controlId: id + '-sold_date' }
     }
     if (status === 'sold' && soldPrice.trim() && !isValidNonNegNumber(soldPrice)) {
@@ -249,7 +237,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
     setInvalid(undefined)
     setStep(target)
     setMaxVisited((current) => Math.max(current, target))
-    scrollTop()
+    scrollTop(target)
   }
 
   async function submitForm(intent: 'save' | 'skip' = 'save') {
@@ -398,7 +386,6 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
 
   const footerNode = (
     <div className="space-y-2">
-      {invalid && <p className="text-sm text-danger">请检查表单中标记的字段。</p>}
       {error && <p role="alert" className="rounded-lg bg-danger-bg p-2.5 text-sm whitespace-pre-line text-danger">{error}</p>}
       {!isWizard && (
         <div className="grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
@@ -447,6 +434,15 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
     </div>
   )
 
+  const wizardStepsContent = [
+    basicsNode,
+    purchaseNode,
+    <div key="details" className="space-y-4">
+      <WizardPreviewStrip name={name} category={selectedCategory} file={file} hex={hex} colorName={colorName.value} />
+      {extendedNode}
+    </div>,
+  ]
+
   return (
     <Dialog
       title={garment ? '编辑衣物' : '添加衣物'}
@@ -454,49 +450,59 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
       onClose={onClose}
       busy={busy}
       className={isWizard ? 'h-[min(38rem,85dvh)]' : undefined}
+      bodyClassName={isWizard ? 'flex flex-col overflow-hidden' : undefined}
       footer={footerNode}
     >
-      <form id={formId} noValidate onSubmit={handleFormSubmit}>
-        <div ref={formTopRef} />
-        {isWizard && <WizardStepper step={step} maxVisited={maxVisited} onSelectStep={goToStep} disabled={busy} />}
-        <fieldset disabled={busy} className="min-w-0 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
-          {isWizard ? (
-            <>
-              <h3 className="sr-only">{WIZARD_STEPS[step].title}</h3>
-              {step === 0 && basicsNode}
-              {step === 1 && purchaseNode}
-              {step === 2 && (
-                <div className="space-y-4">
-                  <WizardPreviewStrip name={name} category={selectedCategory} file={file} hex={hex} colorName={colorName.value} />
-                  {extendedNode}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <section aria-labelledby={id + '-basics'} className="space-y-3.5">
-                <h3 id={id + '-basics'} className="sr-only">基本信息</h3>
-                {basicsNode}
-              </section>
-              <section aria-labelledby={id + '-purchase'} className="space-y-3.5 border-t border-line pt-5">
-                <h3 id={id + '-purchase'} className="text-xs font-semibold tracking-wide text-dim">购入与穿着</h3>
-                {purchaseNode}
-              </section>
-              <section className="border-t border-line pt-3">
-                <h3>
-                  <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg py-1 text-left text-sm font-semibold text-ink hover:text-accent"
-                    aria-controls={id + '-attributes'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-                    <span>扩展属性 <span className="ml-1.5 text-xs font-normal text-dim">品牌、颜色、材质与备注</span></span>
-                    <ChevronDown size={16} aria-hidden="true" className={cn('shrink-0 text-dim transition-transform', expanded && 'rotate-180')} />
-                  </button>
-                </h3>
-                <div id={id + '-attributes'} hidden={!expanded} className="pt-3">
-                  {extendedNode}
-                </div>
-              </section>
-            </>
-          )}
-        </fieldset>
+      <form id={formId} noValidate onSubmit={handleFormSubmit} className={isWizard ? 'flex min-h-0 flex-1 flex-col' : undefined}>
+        {isWizard ? (
+          <>
+            <WizardStepper step={step} maxVisited={maxVisited} onSelectStep={goToStep} disabled={busy} />
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <div
+                className="flex h-full w-[300%] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]"
+                style={{ transform: `translateX(-${(step * 100) / 3}%)` }}
+              >
+                {WIZARD_STEPS.map((meta, index) => (
+                  <div
+                    key={meta.key}
+                    ref={(el) => { paneRefs.current[index] = el }}
+                    inert={step !== index}
+                    aria-hidden={step !== index}
+                    className="h-full w-1/3 shrink-0 overflow-y-auto overscroll-contain scroll-py-3"
+                  >
+                    <fieldset disabled={busy} className="min-w-0 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
+                      <h3 className="sr-only">{meta.title}</h3>
+                      {wizardStepsContent[index]}
+                    </fieldset>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : (
+          <fieldset disabled={busy} className="min-w-0 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
+            <section aria-labelledby={id + '-basics'} className="space-y-3.5">
+              <h3 id={id + '-basics'} className="sr-only">基本信息</h3>
+              {basicsNode}
+            </section>
+            <section aria-labelledby={id + '-purchase'} className="space-y-3.5 border-t border-line pt-5">
+              <h3 id={id + '-purchase'} className="text-xs font-semibold tracking-wide text-dim">购入与穿着</h3>
+              {purchaseNode}
+            </section>
+            <section className="border-t border-line pt-3">
+              <h3>
+                <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg py-1 text-left text-sm font-semibold text-ink hover:text-accent"
+                  aria-controls={id + '-attributes'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+                  <span>扩展属性 <span className="ml-1.5 text-xs font-normal text-dim">品牌、颜色、材质与备注</span></span>
+                  <ChevronDown size={16} aria-hidden="true" className={cn('shrink-0 text-dim transition-transform', expanded && 'rotate-180')} />
+                </button>
+              </h3>
+              <div id={id + '-attributes'} hidden={!expanded} className="pt-3">
+                {extendedNode}
+              </div>
+            </section>
+          </fieldset>
+        )}
       </form>
     </Dialog>
   )

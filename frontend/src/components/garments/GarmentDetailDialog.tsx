@@ -1,10 +1,11 @@
 import { Pencil, Plus, ScanLine, Upload, ZoomIn } from 'lucide-react'
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorMessage } from '@/api/client'
 import { addWear, uploadGarmentImage } from '@/api/garments'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { DatePicker } from '@/components/ui/DatePicker'
 import { Dialog } from '@/components/ui/Dialog'
 import { ErrorState, LoadingState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
@@ -12,6 +13,7 @@ import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/Tabs'
 import { cn } from '@/lib/cn'
 import { date, HEX_COLOR, money, number } from '@/lib/format'
 import { useApiData } from '@/lib/useApiData'
+import { useAppToday } from '@/lib/useAppToday'
 import type { DraftState } from '@/lib/useUnsavedChanges'
 import { usePrefsStore } from '@/stores/usePrefsStore'
 import { toast } from '@/stores/useToastStore'
@@ -28,7 +30,7 @@ const fields = [
 
 const notes = [['care_notes', '护理说明'], ['notes', '备注']] as const
 const sectionTitle = 'text-xs font-semibold tracking-wide text-dim'
-const tabClass = 'touch-target relative -mb-px min-h-10 border-b-2 border-transparent px-1 pb-2.5 pt-2 text-sm font-medium text-dim transition-colors hover:text-ink focus-visible:rounded-t-md focus-visible:-outline-offset-2 data-[state=active]:border-ink data-[state=active]:font-semibold data-[state=active]:text-ink'
+const tabClass = 'touch-target relative -mb-px min-h-10 border-b-2 border-transparent px-1 pb-2.5 pt-2 text-sm font-medium text-dim transition-colors hover:text-ink focus-visible:rounded-t-md focus-visible:-outline-offset-2 data-[state=active]:font-semibold data-[state=active]:text-ink'
 
 interface DetailProps {
   id: number
@@ -59,16 +61,28 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
   const [cutout, setCutout] = useState<GarmentDetail>()
   const busy = draft.busy
   const [actionError, setActionError] = useState('')
+  const defaultToday = useAppToday()
   const [file, setFile] = useState<File | null>(null)
-  const [wearDate, setWearDate] = useState('')
+  const [wearDate, setWearDate] = useState(defaultToday)
   const [note, setNote] = useState('')
   const [page, setPage] = useState(1)
+  const [activeTab, setActiveTab] = useState<'wear' | 'info'>('wear')
+  const [tabSlide, setTabSlide] = useState<'left' | 'right'>()
+  const tabListRef = useRef<HTMLDivElement>(null)
+  const [indicator, setIndicator] = useState({ left: 0, width: 0, ready: false })
   const { data, error, loading, reload } = useApiData<GarmentDetail>(path + '?wear_page=' + page, revision, 'previous-query')
   const [confirmation, setConfirmation] = useState<Confirmation>()
   const formId = useId()
   const currency = usePrefsStore((state) => state.preferences?.currency_symbol ?? '¥')
   const category = categories.find((item) => item.id === data?.category_id)
   const disabled = busy || loading
+
+  useLayoutEffect(() => {
+    const list = tabListRef.current
+    const activeEl = list?.querySelector<HTMLElement>(`[data-tab="${activeTab}"]`)
+    if (!activeEl) return
+    setIndicator({ left: activeEl.offsetLeft, width: activeEl.offsetWidth, ready: true })
+  }, [activeTab, Boolean(data)])
 
   function setBusy(next: string) {
     setAction(next)
@@ -77,12 +91,12 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
 
   function changeFile(next: File | null) {
     setFile(next)
-    draft.update({ dirty: Boolean(next || wearDate || note) })
+    draft.update({ dirty: Boolean(next || wearDate !== defaultToday || note) })
   }
 
   function discard() {
     setFile(null)
-    setWearDate('')
+    setWearDate(defaultToday)
     setNote('')
     setActionError('')
   }
@@ -99,7 +113,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
     setActionError('')
     try {
       await addWear(id, { worn_date: wearDate, note: note.trim() })
-      setWearDate('')
+      setWearDate(defaultToday)
       setNote('')
       draft.update({ dirty: file !== null })
       setPage(1)
@@ -146,12 +160,19 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
   return (
     <>
       <Dialog title={data?.name ?? '衣物详情'} onClose={onClose} size="large" busy={busy} footer={data && (
-        <div className="flex items-center justify-between gap-3">
-          <Button variant="ghost" className="text-danger hover:bg-danger-bg hover:text-danger" disabled={disabled}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button variant="ghost" className="px-2.5 text-danger hover:bg-danger-bg hover:text-danger" disabled={disabled}
             onClick={() => setConfirmation({ type: 'garment' })}>删除衣物</Button>
-          <Button variant="secondary" disabled={disabled} onClick={() => onEdit(data, discard)}>
-            <Pencil size={15} aria-hidden="true" />编辑衣物
-          </Button>
+          <div className="flex items-center gap-2">
+            {data.image_url && data.cutout_available && (
+              <Button variant="secondary" disabled={disabled} onClick={() => setCutout(data)}>
+                <ScanLine size={15} aria-hidden="true" />涂抹抠图
+              </Button>
+            )}
+            <Button variant="secondary" disabled={disabled} onClick={() => onEdit(data, discard)}>
+              <Pencil size={15} aria-hidden="true" />编辑衣物
+            </Button>
+          </div>
         </div>
       )}>
         {error && <ErrorState message={error} retry={reload} />}
@@ -188,34 +209,44 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                   <span aria-hidden="true" className="mx-1.5">·</span>持有 <span className="font-medium text-ink">{number(data.holding_days)} 天</span>
                   <span aria-hidden="true" className="mx-1.5 hidden sm:inline">·</span><span className="hidden sm:inline">日均 <span className="font-medium text-ink">{money(data.daily_cost, currency)}</span></span>
                 </p>
-                {data.image_url && data.cutout_available && <Button variant="secondary" size="small" className="self-start"
-                  disabled={disabled} onClick={() => setCutout(data)}><ScanLine size={15} aria-hidden="true" />涂抹抠图</Button>}
               </div>
             </div>
           </div>
 
-          <Tabs defaultValue="wear">
-            <TabList aria-label="衣物详情" className="flex gap-6 border-b border-line px-4 sm:px-6">
-              <Tab value="wear" className={tabClass}>穿着打卡</Tab>
-              <Tab value="info" className={tabClass}>衣物档案</Tab>
+          <Tabs
+            value={activeTab}
+            onValueChange={(next) => {
+              const value = next as 'wear' | 'info'
+              if (value === activeTab) return
+              setTabSlide(value === 'info' ? 'right' : 'left')
+              setActiveTab(value)
+            }}
+            className="overflow-x-hidden"
+          >
+            <TabList ref={tabListRef} aria-label="衣物详情" className="relative flex gap-6 border-b border-line px-4 sm:px-6">
+              <Tab value="wear" data-tab="wear" className={tabClass}>穿着打卡</Tab>
+              <Tab value="info" data-tab="info" className={tabClass}>衣物档案</Tab>
+              {indicator.ready && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-0 h-0.5 bg-ink motion-safe:transition-[left,width] motion-safe:duration-250 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]"
+                  style={{ left: indicator.left, width: indicator.width }}
+                />
+              )}
             </TabList>
             {actionError && <p role="alert" className="mx-4 mt-4 rounded-xl bg-danger-bg p-3 text-sm text-danger sm:mx-6">{actionError}</p>}
-            <TabPanel value="wear" className="space-y-5 px-4 py-4 sm:px-6 sm:py-5">
+            <TabPanel value="wear" className={cn('space-y-5 px-4 py-4 sm:px-6 sm:py-5', tabSlide === 'left' && 'tab-slide-left')}>
               <form className="grid gap-3 rounded-2xl bg-rail/75 p-3.5 sm:grid-cols-[10.5rem_minmax(0,1fr)_auto] sm:items-end sm:p-4"
                 onSubmit={(event) => void recordWear(event)}>
                 <div className="min-w-0">
-                  <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2">
-                    <label htmlFor={formId + '-date'} className="text-sm font-medium text-ink">穿着日期</label>
-                    <span id={formId + '-date-hint'} className="text-xs text-dim">留空默认今天</span>
-                  </div>
-                  <Input id={formId + '-date'} name="worn_date" type="date" min="0001-01-01" max="9999-12-31"
-                    aria-describedby={formId + '-date-hint'} value={wearDate} disabled={disabled}
-                    onChange={(event) => { setWearDate(event.target.value); draft.update({ dirty: Boolean(file || event.target.value || note) }) }} />
+                  <label htmlFor={formId + '-date'} className="form-label">穿着日期</label>
+                  <DatePicker id={formId + '-date'} name="worn_date" label="穿着日期" value={wearDate} disabled={disabled}
+                    onChange={(next) => { setWearDate(next); draft.update({ dirty: Boolean(file || next !== defaultToday || note) }) }} />
                 </div>
                 <div className="min-w-0">
                   <label htmlFor={formId + '-note'} className="form-label">备注</label>
                   <Input id={formId + '-note'} name="note" value={note} disabled={disabled} placeholder="日常通勤、户外徒步（选填）"
-                    onChange={(event) => { setNote(event.target.value); draft.update({ dirty: Boolean(file || wearDate || event.target.value) }) }} />
+                    onChange={(event) => { setNote(event.target.value); draft.update({ dirty: Boolean(file || wearDate !== defaultToday || event.target.value) }) }} />
                 </div>
                 <Button type="submit" variant="primary" disabled={disabled} busy={action === 'wear'} className="w-full sm:w-auto">
                   {action !== 'wear' && <Plus size={16} aria-hidden="true" />}{action === 'wear' ? '记录中…' : '记录穿着'}
@@ -247,7 +278,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                 </div>}
               </section>
             </TabPanel>
-            <TabPanel value="info" className="space-y-5 px-4 py-4 sm:px-6 sm:py-5">
+            <TabPanel value="info" className={cn('space-y-5 px-4 py-4 sm:px-6 sm:py-5', tabSlide === 'right' && 'tab-slide-right')}>
               <section className="space-y-2.5">
                 <h3 className={sectionTitle}>资产与持有</h3>
                 <Metrics values={costs} className="grid grid-cols-2 gap-x-4 gap-y-3.5 sm:grid-cols-3"

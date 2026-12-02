@@ -1,6 +1,7 @@
 import { Check, Pipette } from 'lucide-react'
 import { useEffect, useId, useState, type ComponentProps, type RefObject } from 'react'
 import { ColorPickerDialog } from '@/components/ui/ColorPickerDialog'
+import { DatePicker } from '@/components/ui/DatePicker'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
@@ -38,8 +39,6 @@ export const WIZARD_STEPS = [
   { key: 'purchase', title: '购入台账' },
   { key: 'details', title: '外观细节' },
 ] as const
-
-const dateControlClass = 'max-sm:px-2 max-[359px]:px-1 max-[359px]:text-sm'
 
 export function normalizeColorHex(value: string) {
   const hex = value.trim().toLowerCase()
@@ -85,7 +84,7 @@ export function WizardStepper({ step, maxVisited, onSelectStep, disabled }: {
   disabled?: boolean
 }) {
   return (
-    <nav aria-label="添加步骤" className="sticky top-0 z-10 border-b border-line bg-panel">
+    <nav aria-label="添加步骤" className="shrink-0 border-b border-line bg-panel">
       <div className="bg-rail/45 px-4 py-2 sm:px-6">
         <ol className="grid grid-cols-3 gap-1.5 sm:gap-2">
           {WIZARD_STEPS.map((item, index) => {
@@ -316,17 +315,15 @@ export function PurchaseFields({
       </div>
       <div className="min-w-0">
         <label className="form-label" htmlFor={id + '-purchase_date'}>购入日期 <span aria-hidden="true" className="text-danger">*</span></label>
-        <Input
+        <DatePicker
           id={id + '-purchase_date'}
           name="purchase_date"
-          type="date"
+          label="购入日期"
           value={purchaseDate}
-          onChange={(event) => onPurchaseDateChange(event.target.value)}
-          className={dateControlClass}
-          min="0001-01-01"
-          max="9999-12-31"
-          required
-          {...controlErrorProps(errorId, invalid, 'purchase_date')}
+          onChange={onPurchaseDateChange}
+          disabled={busy}
+          invalid={invalid?.field === 'purchase_date'}
+          describedBy={invalid?.field === 'purchase_date' ? errorId : undefined}
         />
         <FieldError id={errorId} invalid={invalid} field="purchase_date" />
       </div>
@@ -368,21 +365,18 @@ export function PurchaseFields({
       {status === 'sold' && (
         <>
           <div className="col-start-1 min-w-0">
-            <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-1">
-              <label className="text-sm font-medium text-ink" htmlFor={id + '-sold_date'}>售出日期</label>
-              <span id={id + '-sold-hint'} className="text-xs text-dim">留空今天</span>
-            </div>
-            <Input
+            <label className="form-label" htmlFor={id + '-sold_date'}>售出日期</label>
+            <DatePicker
               id={id + '-sold_date'}
               name="sold_date"
-              type="date"
-              min="0001-01-01"
-              max="9999-12-31"
-              className={dateControlClass}
+              label="售出日期"
+              placeholder="留空今天"
+              clearable
               value={soldDate}
-              onChange={(event) => onSoldDateChange(event.target.value)}
-              {...controlErrorProps(errorId, invalid, 'sold_date')}
-              aria-describedby={invalid?.field === 'sold_date' ? id + '-sold-hint ' + errorId : id + '-sold-hint'}
+              onChange={onSoldDateChange}
+              disabled={busy}
+              invalid={invalid?.field === 'sold_date'}
+              describedBy={invalid?.field === 'sold_date' ? errorId : undefined}
             />
             <FieldError id={errorId} invalid={invalid} field="sold_date" />
           </div>
@@ -420,18 +414,17 @@ export function WizardPreviewStrip({ name, category, file, hex, colorName }: {
   }, [file])
 
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-line bg-canvas/80 p-2.5">
-      <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-panel ring-1 ring-line">
+    <div className="flex items-center gap-3.5 rounded-xl border border-line bg-canvas/80 p-3">
+      <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-panel ring-1 ring-line">
         {url
           ? <img src={url} alt="" className="size-full object-cover" />
           : <GarmentSilhouette category={category} color={hex} variant="contain" />}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-ink">{name.trim() || '未命名衣物'}</p>
-        <p className="mt-0.5 truncate text-xs text-dim">
+        <p className="truncate text-base leading-snug font-semibold text-ink">{name.trim() || '未命名衣物'}</p>
+        <p className="mt-0.5 truncate text-sm text-dim">
           {category?.name ?? '未选品类'}
-          {' · '}
-          {colorName.trim() ? colorName.trim() : (file ? '已上传照片' : '选色可预览剪影')}
+          {colorName.trim() ? ` · ${colorName.trim()}` : ''}
         </p>
       </div>
     </div>

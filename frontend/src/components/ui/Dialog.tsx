@@ -15,11 +15,12 @@ interface DialogProps {
   role?: 'dialog' | 'alertdialog'
   priority?: boolean
   className?: string
+  bodyClassName?: string
 }
 
 const sizes = { small: 'max-w-md', normal: 'max-w-2xl', large: 'max-w-4xl' }
 
-export function Dialog({ title, description, children, footer, onClose, size = 'normal', busy, role = 'dialog', priority = false, className }: DialogProps) {
+export function Dialog({ title, description, children, footer, onClose, size = 'normal', busy, role = 'dialog', priority = false, className, bodyClassName }: DialogProps) {
   const returnFocus = useRef<HTMLElement | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const layer = priority ? 'z-[80]' : 'z-50'
@@ -63,7 +64,7 @@ export function Dialog({ title, description, children, footer, onClose, size = '
                 <Button variant="ghost" size="icon" disabled={busy} aria-label="关闭窗口"><X size={18} aria-hidden="true" /></Button>
               </Radix.Close>}
             </div>
-            <div className="min-h-0 grow overflow-y-auto overscroll-contain scroll-py-3">
+            <div className={cn('min-h-0 grow overflow-y-auto overscroll-contain scroll-py-3', bodyClassName)}>
               {children}
             </div>
             {footer && <div className="shrink-0 border-t border-line/80 bg-panel px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6">
