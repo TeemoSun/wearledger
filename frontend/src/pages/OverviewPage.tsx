@@ -1,9 +1,9 @@
-import { ArrowUpRight, CalendarClock, ChartNoAxesColumn, CircleDollarSign, Layers, Shirt } from 'lucide-react'
+import { CalendarClock, ChartNoAxesColumn, CircleDollarSign, Layers, Shirt } from 'lucide-react'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeading } from '@/components/layout/PageHeading'
 import { Badge } from '@/components/ui/Badge'
-import { Button, buttonClass } from '@/components/ui/Button'
+import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/EmptyState'
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/Tabs'
@@ -145,9 +145,7 @@ export default function OverviewPage() {
 
   return (
     <>
-      <PageHeading title="衣橱概览" description="看看衣橱里有什么、花了多少、哪些衣物最常穿。">
-        <Link to="/wardrobe" className={buttonClass('secondary')}>查看衣橱<ArrowUpRight size={16} aria-hidden="true" /></Link>
-      </PageHeading>
+      <PageHeading title="衣橱概览" />
       {error && <Card><ErrorState message={error} retry={reload} /></Card>}
       {!data && loading && <Card><LoadingState /></Card>}
       {data && <div className="space-y-5">
