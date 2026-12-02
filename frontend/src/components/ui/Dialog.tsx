@@ -14,11 +14,12 @@ interface DialogProps {
   busy?: boolean
   role?: 'dialog' | 'alertdialog'
   priority?: boolean
+  className?: string
 }
 
 const sizes = { small: 'max-w-md', normal: 'max-w-2xl', large: 'max-w-4xl' }
 
-export function Dialog({ title, description, children, footer, onClose, size = 'normal', busy, role = 'dialog', priority = false }: DialogProps) {
+export function Dialog({ title, description, children, footer, onClose, size = 'normal', busy, role = 'dialog', priority = false, className }: DialogProps) {
   const returnFocus = useRef<HTMLElement | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const layer = priority ? 'z-[80]' : 'z-50'
@@ -32,7 +33,7 @@ export function Dialog({ title, description, children, footer, onClose, size = '
           <Radix.Content
             role={role}
             aria-busy={busy}
-            className={cn('dialog-enter pointer-events-auto flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-float sm:rounded-2xl', sizes[size], sheet && 'dialog-sheet max-sm:max-h-[92dvh] max-sm:rounded-t-2xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0')}
+            className={cn('dialog-enter pointer-events-auto flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-float sm:rounded-2xl', sizes[size], sheet && 'dialog-sheet max-sm:max-h-[92dvh] max-sm:rounded-t-2xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0', className)}
             {...(!description ? { 'aria-describedby': undefined } : {})}
             onEscapeKeyDown={(event) => { if (!onClose || busy) event.preventDefault() }}
             onInteractOutside={(event) => { if (!onClose || busy) event.preventDefault() }}
@@ -62,7 +63,7 @@ export function Dialog({ title, description, children, footer, onClose, size = '
                 <Button variant="ghost" size="icon" disabled={busy} aria-label="关闭窗口"><X size={18} aria-hidden="true" /></Button>
               </Radix.Close>}
             </div>
-            <div className="min-h-0 overflow-y-auto overscroll-contain scroll-py-3">
+            <div className="min-h-0 grow overflow-y-auto overscroll-contain scroll-py-3">
               {children}
             </div>
             {footer && <div className="shrink-0 border-t border-line/80 bg-panel px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6">
