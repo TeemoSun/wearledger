@@ -188,10 +188,11 @@ wearledger/
   - 使用 `crypto/rand` 生成随机文件名（如 `<uuid>.<ext>` 与 `<uuid>_thumb.jpg`），存放于 `$DATA_DIR/uploads/`，数据库仅存文件名。
   - 若解码成功，自动依据 EXIF 方向或直接等比缩放生成最长边不超过 `640px` 的 JPEG 缩略图（采用 `golang.org/x/image/draw` 的 `CatmullRom`），确保画廊页面高速加载。
   - 替换或删除衣物时同步清理旧的图片文件。
-- 部署默认启用自动抠图（GPU 优先、无核显自动回退 CPU），保存原图的同一次数据库更新会登记待处理状态。后台领取任务并调用内网抠图容器，生成长边最多 1600 px 的透明展示图和 640 px 缩略图。结果与上传版本绑定，换图或删除时清理衍生文件。
-- 抠图容器（`cutout/server.py`）按需加载镜像内置的 `silueta.onnx`。Silueta 接收 320×320 的 RGB 图像，使用第一个输出生成前景掩码。在此分辨率上依次执行羽化（`CUTOUT_MASK_FEATHER=1.5`）、低置信度压制（`CUTOUT_MASK_THRESHOLD=0.15`）和 gamma 校正（`CUTOUT_MASK_GAMMA=2.5`），再将掩码缩放到展示图尺寸。
-- `CUTOUT_IDLE_UNLOAD=600` 表示闲置 600 秒后卸载模型，下次推理时按 `CUTOUT_MODE` 重新加载。设为 `0` 则模型常驻。
-- 抠图失败时仍可访问原图，可通过鉴权接口 `POST /api/garments/{id}/image/cutout` 重试。输出使用现有鉴权图片路由。
+- 衣物详情返回 `cutout_available`，表示后端是否已配置抠图服务。用户在「涂抹抠图」中标记保留和去除，再预览或保存结果。
+- `POST /api/garments/{id}/image/cutout/preview` 生成长边最多 800 px 的透明 PNG 预览。`PUT /api/garments/{id}/image/cutout` 保存长边最多 1600 px 的透明展示图和 640 px 缩略图，返回更新后的衣物数据。
+- 两个接口都接收 `image_path`、`cutout_path`（缺省或空字符串表示尚无抠图）和 `points`。提示点为 `[x, y, label]`，其中坐标相对于应用 EXIF 朝向后的图片归一化到 `[0, 1)`，标签 `1` 表示保留、`0` 表示去除。最多 64 个点，至少一个保留点。原图或已保存的抠图被替换后返回 `409`，需重新打开编辑器。
+- sidecar 通过 EdgeSAM ONNX 生成遮罩，重复编辑时复用最近一张图的编码。预览不入库，保存后清理上次抠图文件。旧版已保存的透明图片继续可用。
+- 容器按需加载 ONNX Runtime CPU 或 OpenVINO GPU。默认空闲 600 秒后释放模型及缓存，`CUTOUT_IDLE_UNLOAD=0` 表示常驻。遮罩边缘由 `CUTOUT_MASK_FEATHER` 控制。
 - 访问：`GET /api/uploads/{filename}` 受 `requireAuth` 保护，严格校验文件名格式 `^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif)$` 且 `filepath.Clean` 防穿越，返回 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: default-src 'none'`。
 
 ---

@@ -15,7 +15,6 @@ import (
 
 	"github.com/TeemoSun/wearledger/internal/api"
 	"github.com/TeemoSun/wearledger/internal/config"
-	"github.com/TeemoSun/wearledger/internal/cutout"
 	"github.com/TeemoSun/wearledger/internal/database"
 	"github.com/TeemoSun/wearledger/internal/media"
 )
@@ -87,18 +86,6 @@ func serve() error {
 	handler, err := api.New(cfg, store, storage, loc)
 	if err != nil {
 		return err
-	}
-	if cfg.CutoutURL != "" {
-		workerCtx, cancel := context.WithCancel(ctx)
-		workerDone := make(chan struct{})
-		go func() {
-			defer close(workerDone)
-			cutout.Run(workerCtx, store, storage, cfg.CutoutURL)
-		}()
-		defer func() {
-			cancel()
-			<-workerDone
-		}()
 	}
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,

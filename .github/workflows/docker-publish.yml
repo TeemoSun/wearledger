@@ -118,12 +118,20 @@ jobs:
                                         (1360, 1460), (900, 1000)], fill="#3c567c")
           buffer = io.BytesIO()
           image.save(buffer, format="JPEG")
-          with urlopen(Request(base + "/cutout", data=buffer.getvalue()), timeout=15) as response:
-              assert response.headers.get_content_type() == "image/png"
-              result = Image.open(io.BytesIO(response.read()))
-              assert result.size == (1600, 1200)
-              low, high = result.getchannel("A").getextrema()
-              assert low < 64 and high > 192
+          headers = {"X-Cutout-Points": "[[0.50,0.45,1],[0.50,0.57,1],[0.10,0.90,0]]"}
+          for preview, size in [(True, (800, 600)), (False, (1600, 1200))]:
+              if preview:
+                  headers["X-Cutout-Preview"] = "1"
+              else:
+                  headers.pop("X-Cutout-Preview")
+              with urlopen(Request(base + "/cutout", data=buffer.getvalue(), headers=headers), timeout=15) as response:
+                  assert response.headers.get_content_type() == "image/png"
+                  assert response.headers["X-Cutout-Model"] == "edgesam"
+                  result = Image.open(io.BytesIO(response.read()))
+                  assert result.size == size
+                  alpha = result.getchannel("A")
+                  assert alpha.getpixel((size[0] // 2, size[1] // 2)) > 192
+                  assert alpha.getpixel((size[0] // 10, size[1] // 10)) < 64
           # After the first request the model must be loaded and resolved to CPU.
           with urlopen(base + "/health", timeout=3) as response:
               health = json.load(response)
