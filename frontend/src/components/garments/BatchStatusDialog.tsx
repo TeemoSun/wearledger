@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { api, ApiError, errorMessage, json } from '@/api/client'
 import { Button } from '@/components/ui/Button'
+import { DatePicker } from '@/components/ui/DatePicker'
 import { Dialog } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
@@ -15,6 +16,7 @@ export function BatchStatusDialog({ selected, currency, draft, onClose, onSaved,
 }) {
   const id = useId()
   const [status, setStatus] = useState<GarmentStatus | ''>('')
+  const [soldDate, setSoldDate] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const [conflict, setConflict] = useState(false)
   const { busy } = draft
@@ -82,7 +84,8 @@ export function BatchStatusDialog({ selected, currency, draft, onClose, onSaved,
         {status === 'sold' && <fieldset disabled={busy} className="space-y-3">
           <div>
             <label htmlFor={id + '-sale-date'} className="form-label">售出日期</label>
-            <Input id={id + '-sale-date'} name="sold_date" type="date" min="0001-01-01" max="9999-12-31" />
+            <DatePicker id={id + '-sale-date'} name="sold_date" label="售出日期" placeholder="选择日期（选填）" clearable
+              value={soldDate} onChange={setSoldDate} disabled={busy} />
             <p className="mt-1 text-xs text-dim">留空时保留已有日期，新售出的衣物使用今天。</p>
           </div>
           <div>
