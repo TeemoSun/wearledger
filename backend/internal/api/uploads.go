@@ -68,9 +68,6 @@ func (s *server) putImage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	images := database.Images{ImagePath: original, ThumbPath: thumb}
-	if s.cfg.CutoutURL != "" {
-		images.CutoutStatus = database.CutoutPending
-	}
 	now := s.now()
 	garment, old, err := s.db.SetImages(r.Context(), id, images, now.Unix())
 	if err != nil {
@@ -134,25 +131,4 @@ type uploadResponseWriter struct {
 func (w uploadResponseWriter) WriteHeader(status int) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.ResponseWriter.WriteHeader(status)
-}
-
-func (s *server) retryCutout(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	if s.cfg.CutoutURL == "" {
-		problem(w, http.StatusServiceUnavailable, "自动抠图服务未启用")
-		return
-	}
-	garment, err := s.db.RetryCutout(r.Context(), id)
-	if errors.Is(err, database.ErrNotFound) {
-		problem(w, http.StatusConflict, "当前图片无需重试抠图")
-		return
-	}
-	if err != nil {
-		dataError(w, err)
-		return
-	}
-	writeGarment(w, http.StatusAccepted, garment, s.now(), nil)
 }

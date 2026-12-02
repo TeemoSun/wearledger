@@ -35,6 +35,7 @@ type server struct {
 	limiter    *security.LoginLimiter
 	bcryptSlot chan struct{}
 	uploadSlot chan struct{}
+	cutoutSlot chan struct{}
 	dummyHash  []byte
 }
 
@@ -47,7 +48,7 @@ func New(cfg config.Config, db *database.Store, storage *media.Storage, loc *tim
 		cfg: cfg, db: db, media: storage, location: loc,
 		tokens: security.NewTokens(cfg.JWTSecret), limiter: security.NewLoginLimiter(),
 		network:    security.Network{TrustProxy: cfg.TrustProxy, TrustedProxies: cfg.TrustedProxies},
-		bcryptSlot: make(chan struct{}, 4), uploadSlot: make(chan struct{}, 2), dummyHash: dummyHash,
+		bcryptSlot: make(chan struct{}, 4), uploadSlot: make(chan struct{}, 2), cutoutSlot: make(chan struct{}, 1), dummyHash: dummyHash,
 	}
 	return s.routes(), nil
 }
@@ -88,7 +89,8 @@ func (s *server) routes() http.Handler {
 				r.Post("/wear", s.addWear)
 				r.Delete("/wear/{logId}", s.deleteWear)
 				r.Post("/image", s.putImage)
-				r.Post("/image/cutout", s.retryCutout)
+				r.Post("/image/cutout/preview", s.refineCutout)
+				r.Put("/image/cutout", s.refineCutout)
 				r.Delete("/image", s.deleteImage)
 			})
 			r.Get("/uploads/{filename}", s.getUpload)

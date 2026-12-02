@@ -91,7 +91,7 @@ ALTER TABLE garments ADD COLUMN IF NOT EXISTS cutout_thumb_path TEXT NOT NULL DE
 ALTER TABLE garments ADD COLUMN IF NOT EXISTS cutout_status TEXT NOT NULL DEFAULT ''
     CHECK (cutout_status IN ('', 'pending', 'ready', 'failed'));
 ALTER TABLE garments ADD COLUMN IF NOT EXISTS cutout_claim_until BIGINT NOT NULL DEFAULT 0;
-CREATE INDEX IF NOT EXISTS garments_pending_cutout_idx ON garments(id) WHERE cutout_status = 'pending';
+UPDATE garments SET cutout_status = '', cutout_claim_until = 0 WHERE cutout_status IN ('pending', 'failed');
 CREATE INDEX IF NOT EXISTS garments_category_idx ON garments(category_id);
 CREATE INDEX IF NOT EXISTS wear_logs_garment_date_idx ON wear_logs(garment_id, worn_date DESC, id DESC);
 `

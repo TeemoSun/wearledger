@@ -1,4 +1,4 @@
-import { Pencil, Plus, Upload, ZoomIn } from 'lucide-react'
+import { Pencil, Plus, ScanLine, Upload, ZoomIn } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { api, errorMessage } from '@/api/client'
 import { addWear, uploadGarmentImage } from '@/api/garments'
@@ -19,8 +19,7 @@ import type { Category, GarmentDetail, WearLog } from '@/types/api'
 import { GarmentImage } from './GarmentImage'
 import { SeasonBadges, StatusBadge } from './GarmentBadges'
 import { ImagePicker } from './ImagePicker'
-
-const hasPendingCutout = (garment: GarmentDetail) => garment.cutout_status === 'pending'
+import { GarmentCutoutDialog } from './GarmentCutoutDialog'
 
 const fields = [
   ['brand', '品牌'], ['size', '尺码'], ['color', '颜色'], ['material', '材质'],
@@ -57,13 +56,14 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
   const path = `/garments/${id}`
   const [action, setAction] = useState('')
   const [zoom, setZoom] = useState(false)
+  const [cutout, setCutout] = useState<GarmentDetail>()
   const busy = draft.busy
   const [actionError, setActionError] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [wearDate, setWearDate] = useState('')
   const [note, setNote] = useState('')
   const [page, setPage] = useState(1)
-  const { data, error, loading, reload } = useApiData<GarmentDetail>(path + '?wear_page=' + page, revision, 'previous-query', hasPendingCutout)
+  const { data, error, loading, reload } = useApiData<GarmentDetail>(path + '?wear_page=' + page, revision, 'previous-query')
   const [confirmation, setConfirmation] = useState<Confirmation>()
   const formId = useId()
   const currency = usePrefsStore((state) => state.preferences?.currency_symbol ?? '¥')
@@ -126,19 +126,6 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
     }
   }
 
-  async function retryCutout() {
-    setBusy('cutout')
-    setActionError('')
-    try {
-      await api(path + '/image/cutout', { method: 'POST' })
-      reload()
-      onChanged()
-    } catch (error) {
-      setActionError(errorMessage(error))
-    } finally {
-      setBusy('')
-    }
-  }
 
   const confirmCopy = confirmation?.type === 'garment'
     ? { title: '删除衣物？', description: `“${data?.name}”的资料、图片和穿着记录都会永久删除。`, action: '删除衣物' }
@@ -201,9 +188,8 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                   <span aria-hidden="true" className="mx-1.5">·</span>持有 <span className="font-medium text-ink">{number(data.holding_days)} 天</span>
                   <span aria-hidden="true" className="mx-1.5 hidden sm:inline">·</span><span className="hidden sm:inline">日均 <span className="font-medium text-ink">{money(data.daily_cost, currency)}</span></span>
                 </p>
-                {data.cutout_status === 'pending' && <p role="status" className="text-xs text-dim">正在抠图…</p>}
-                {data.cutout_status === 'failed' && <Button variant="secondary" size="small" className="self-start" disabled={disabled}
-                  onClick={() => void retryCutout()}>重试抠图</Button>}
+                {data.image_url && data.cutout_available && <Button variant="secondary" size="small" className="self-start"
+                  disabled={disabled} onClick={() => setCutout(data)}><ScanLine size={15} aria-hidden="true" />涂抹抠图</Button>}
               </div>
             </div>
           </div>
@@ -313,6 +299,11 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
           </Tabs>
         </>}
       </Dialog>
+      {cutout && <GarmentCutoutDialog garment={cutout}
+        onDirtyChange={(dirty) => draft.update({ dirty: Boolean(dirty || file || wearDate || note) })}
+        onSaving={(saving) => setBusy(saving ? 'cutout' : '')}
+        onClose={() => { setCutout(undefined); reload() }}
+        onSaved={() => { setCutout(undefined); updated('抠图已保存') }} />}
       {zoom && data && <Dialog title="查看原图" size="large" onClose={() => setZoom(false)}>
         <GarmentImage garment={data} category={category} variant="contain" priority="high" showOriginal className="h-[min(70dvh,48rem)]" />
       </Dialog>}

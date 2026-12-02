@@ -33,7 +33,6 @@ const GarmentDetailDialog = lazy(loadGarmentDetailDialog)
 const loadGarmentFormDialog = () => import('@/components/garments/GarmentFormDialog')
 const GarmentFormDialog = lazy(loadGarmentFormDialog)
 
-const hasPendingCutout = (page: GarmentPage) => page.items.some((garment) => garment.cutout_status === 'pending')
 
 const pageSize = 24
 const all = 'all'
@@ -84,7 +83,7 @@ export default function WardrobePage() {
   filterQuery.set('page', String(page))
   filterQuery.set('page_size', String(pageSize))
 
-  const wardrobe = useApiData<GarmentPage>('/garments?' + filterQuery.toString(), 0, 'previous-query', hasPendingCutout)
+  const wardrobe = useApiData<GarmentPage>('/garments?' + filterQuery.toString(), 0, 'previous-query')
   const catalog = useCategories()
   const updating = q.trim() !== search.trim() || wardrobe.loading
   const stale = updating || wardrobe.stale

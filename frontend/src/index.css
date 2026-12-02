@@ -198,3 +198,9 @@
   .touch-target, .choice { min-height: 44px; }
   .touch-square { min-width: 44px; min-height: 44px; }
 }
+
+.cutout-checker {
+  background-color: var(--rail);
+  background-image: conic-gradient(var(--subtle) 25%, transparent 0 50%, var(--subtle) 0 75%, transparent 0);
+  background-size: 1rem 1rem;
+}
