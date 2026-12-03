@@ -13,6 +13,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/TeemoSun/wearledger/internal/aiintake"
 	"github.com/TeemoSun/wearledger/internal/api"
 	"github.com/TeemoSun/wearledger/internal/config"
 	"github.com/TeemoSun/wearledger/internal/database"
@@ -87,6 +88,20 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	worker, err := aiintake.NewWorker(store, storage, cfg.CutoutURL, cfg.AIKeySeed())
+	if err != nil {
+		return err
+	}
+	workCtx, stopWork := context.WithCancel(ctx)
+	workDone := make(chan struct{})
+	go func() {
+		defer close(workDone)
+		worker.Run(workCtx)
+	}()
+	defer func() {
+		stopWork()
+		<-workDone
+	}()
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           handler,

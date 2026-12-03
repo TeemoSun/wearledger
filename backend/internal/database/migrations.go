@@ -94,6 +94,32 @@ ALTER TABLE garments ADD COLUMN IF NOT EXISTS cutout_claim_until BIGINT NOT NULL
 UPDATE garments SET cutout_status = '', cutout_claim_until = 0 WHERE cutout_status IN ('pending', 'failed');
 CREATE INDEX IF NOT EXISTS garments_category_idx ON garments(category_id);
 CREATE INDEX IF NOT EXISTS wear_logs_garment_date_idx ON wear_logs(garment_id, worn_date DESC, id DESC);
+ALTER TABLE garments ALTER COLUMN purchase_price DROP NOT NULL;
+CREATE TABLE IF NOT EXISTS ai_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    base_url TEXT NOT NULL,
+    model TEXT NOT NULL,
+    effort TEXT NOT NULL CHECK (effort IN ('low', 'high', 'max')),
+    encrypted_key TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_intake_jobs (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    request_key TEXT NOT NULL,
+    original_path TEXT NOT NULL,
+    thumb_path TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','failed','done')),
+    stage TEXT NOT NULL DEFAULT '',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT NOT NULL DEFAULT '',
+    garment_id BIGINT REFERENCES garments(id) ON DELETE SET NULL,
+    lease_until BIGINT NOT NULL DEFAULT 0,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    UNIQUE (user_id, request_key)
+);
+CREATE INDEX IF NOT EXISTS ai_intake_jobs_queue_idx ON ai_intake_jobs(id)
+    WHERE status IN ('queued', 'running');
 `
 
 const migrationLockID int64 = 0x776561726c656467

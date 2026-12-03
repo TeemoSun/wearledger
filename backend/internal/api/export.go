@@ -73,12 +73,22 @@ func (s *server) exportCSV(w http.ResponseWriter, r *http.Request) {
 	today := s.now().Format(database.DateLayout)
 	for _, garment := range snapshot.Garments {
 		g := service.WithMetrics(garment, today)
+		price, net, holding, daily, since := money(g.PurchasePrice), money(g.NetCost), strconv.Itoa(g.HoldingDays), money(g.DailyCost), strconv.Itoa(g.DaysSinceLastWorn)
+		if g.PriceUnknown {
+			price, net, daily = "", "", ""
+		}
+		if g.PurchaseDate == "" {
+			holding, daily = "", ""
+			if g.LastWornAt == nil {
+				since = ""
+			}
+		}
 		if err := writer.Write([]string{
 			strconv.FormatInt(g.ID, 10), csvText(g.Name), strconv.FormatInt(g.CategoryID, 10),
 			csvText(categories[g.CategoryID]), strings.Join(g.Seasons, ","), g.PurchaseDate,
-			money(g.PurchasePrice), g.Status, optionalText(g.SoldDate), optionalMoney(g.SoldPrice),
-			strconv.Itoa(g.WearCount), optionalText(g.LastWornAt), money(g.NetCost), optionalMoney(g.CPW),
-			strconv.Itoa(g.HoldingDays), money(g.DailyCost), strconv.Itoa(g.DaysSinceLastWorn),
+			price, g.Status, optionalText(g.SoldDate), optionalMoney(g.SoldPrice),
+			strconv.Itoa(g.WearCount), optionalText(g.LastWornAt), net, optionalMoney(g.CPW),
+			holding, daily, since,
 			csvText(g.Brand), csvText(g.Size), csvText(g.Color), csvText(g.ColorHex), csvText(g.Material),
 			csvText(g.StorageLocation), csvText(g.PurchaseChannel), csvText(g.CareNotes), csvText(g.Notes),
 			g.ImagePath, g.ThumbPath, strconv.FormatInt(g.CreatedAt, 10), strconv.FormatInt(g.UpdatedAt, 10),

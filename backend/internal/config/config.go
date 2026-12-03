@@ -18,19 +18,20 @@ import (
 const defaultProxies = "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
 type Config struct {
-	Port           string
-	DataDir        string
-	DatabaseURL    string
-	UploadsDir     string
-	StaticDir      string
-	TZ             string
-	AuthUsername   string
-	AuthPassword   string
-	JWTSecret      string
-	TrustProxy     bool
-	TrustedProxies []netip.Prefix
-	CookieSecure   string
-	CutoutURL      string
+	Port            string
+	DataDir         string
+	DatabaseURL     string
+	UploadsDir      string
+	StaticDir       string
+	TZ              string
+	AuthUsername    string
+	AuthPassword    string
+	JWTSecret       string
+	TrustProxy      bool
+	TrustedProxies  []netip.Prefix
+	CookieSecure    string
+	CutoutURL       string
+	AIEncryptionKey string
 }
 
 func Port() (string, error) {
@@ -51,7 +52,7 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if err := validateEnv("DATA_DIR", "UPLOADS_DIR", "STATIC_DIR", "TZ", "AUTH_USERNAME", "AUTH_PASSWORD",
-		"JWT_SECRET", "TRUST_PROXY", "TRUSTED_PROXIES", "COOKIE_SECURE", "DATABASE_URL"); err != nil {
+		"JWT_SECRET", "TRUST_PROXY", "TRUSTED_PROXIES", "COOKIE_SECURE", "DATABASE_URL", "AI_ENCRYPTION_KEY"); err != nil {
 		return Config{}, err
 	}
 	databaseURL, err := loadDatabaseURL()
@@ -64,17 +65,21 @@ func Load() (Config, error) {
 		staticDir = "../frontend/dist"
 	}
 	cfg := Config{
-		Port:         port,
-		DataDir:      dataDir,
-		DatabaseURL:  databaseURL,
-		UploadsDir:   filepath.Clean(env("UPLOADS_DIR", filepath.Join(dataDir, "uploads"))),
-		StaticDir:    strings.TrimSpace(staticDir),
-		TZ:           env("TZ", "Asia/Shanghai"),
-		AuthUsername: strings.TrimSpace(os.Getenv("AUTH_USERNAME")),
-		AuthPassword: os.Getenv("AUTH_PASSWORD"),
-		JWTSecret:    os.Getenv("JWT_SECRET"),
-		CookieSecure: strings.ToLower(env("COOKIE_SECURE", "false")),
-		CutoutURL:    env("CUTOUT_URL", ""),
+		Port:            port,
+		DataDir:         dataDir,
+		DatabaseURL:     databaseURL,
+		UploadsDir:      filepath.Clean(env("UPLOADS_DIR", filepath.Join(dataDir, "uploads"))),
+		StaticDir:       strings.TrimSpace(staticDir),
+		TZ:              env("TZ", "Asia/Shanghai"),
+		AuthUsername:    strings.TrimSpace(os.Getenv("AUTH_USERNAME")),
+		AuthPassword:    os.Getenv("AUTH_PASSWORD"),
+		JWTSecret:       os.Getenv("JWT_SECRET"),
+		CookieSecure:    strings.ToLower(env("COOKIE_SECURE", "false")),
+		CutoutURL:       env("CUTOUT_URL", ""),
+		AIEncryptionKey: os.Getenv("AI_ENCRYPTION_KEY"),
+	}
+	if cfg.AIEncryptionKey != "" && len(cfg.AIEncryptionKey) < 32 {
+		return Config{}, fmt.Errorf("AI_ENCRYPTION_KEY 至少需要 32 字节")
 	}
 	if cfg.CutoutURL != "" {
 		endpoint, err := url.Parse(cfg.CutoutURL)
@@ -282,4 +287,11 @@ func env(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func (c Config) AIKeySeed() string {
+	if c.AIEncryptionKey != "" {
+		return c.AIEncryptionKey
+	}
+	return c.JWTSecret
 }

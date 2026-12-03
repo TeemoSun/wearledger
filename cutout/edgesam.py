@@ -47,6 +47,50 @@ class EdgeSAM:
             raise ValueError("could not refine foreground")
         return best_mask
 
+    def automatic(self, encoded, box, keep, remove):
+        x1, y1, x2, y2 = box
+        corners = [(x1, y1, 2), (x2, y2, 3)]
+        variants = [corners]
+        if keep:
+            variants.append(corners + keep)
+        if remove:
+            variants.append(corners + keep + remove)
+        _, width, height = encoded
+        ranked = []
+        for prompts in variants:
+            _, masks = self.candidates(encoded, prompts)
+            for logits in masks:
+                if not np.isfinite(logits).all():
+                    continue
+                h, w = logits.shape
+                valid_h, valid_w = max(1, round(height * h / ENCODER_SIZE)), max(1, round(width * w / ENCODER_SIZE))
+                visible = logits[:valid_h, :valid_w]
+                mask = visible > 0
+                ys, xs = np.nonzero(mask)
+                if not len(xs) or not .005 <= mask.mean() <= .96:
+                    continue
+                expected = np.array(box)
+                extent = np.array([xs.min() / valid_w, ys.min() / valid_h,
+                                   (xs.max() + 1) / valid_w, (ys.max() + 1) / valid_h])
+                slack = .06
+                outside = ((xs / valid_w < x1 - slack) | (xs / valid_w > x2 + slack)
+                           | (ys / valid_h < y1 - slack) | (ys / valid_h > y2 + slack))
+                stability = np.count_nonzero(visible > 1) / max(1, np.count_nonzero(visible > -1))
+
+                def agree(points, wanted):
+                    if not points:
+                        return 1.0
+                    return np.mean([mask[min(valid_h - 1, int(y * valid_h)),
+                                         min(valid_w - 1, int(x * valid_w))] == wanted for x, y, _ in points])
+
+                # Use all hints to compare masks, weighting foreground and geometry above negative hints.
+                score = (1.8 * agree(keep, True) + .45 * agree(remove, False) + .45 * stability
+                         - .9 * np.abs(extent - expected).sum() - 1.3 * outside.mean())
+                ranked.append((score, logits))
+        if not ranked:
+            raise ValueError("could not find an automatic foreground")
+        return max(ranked, key=lambda candidate: candidate[0])[1]
+
 
 def mask_image(logits, encoded, size):
     _, width, height = encoded

@@ -1,14 +1,19 @@
+import type { AIJob } from '@/api/ai'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 import { seasonInfo } from '@/lib/catalog'
 import { date, money, number } from '@/lib/format'
 import type { Category, Garment, ViewMode } from '@/types/api'
+import { AIIntakeCard, IntakePhoto, IntakeRetry, IntakeStatus } from './AIIntakeCard'
 import { GarmentImage } from './GarmentImage'
 import { StatusBadge } from './GarmentBadges'
 
 interface CollectionProps {
   items: Garment[]
+  aiJobs?: AIJob[]
+  retryingJobs?: ReadonlySet<number>
+  onRetryJob: (job: AIJob) => void
   categories: Map<number, Category>
   view: ViewMode
   currency: string
@@ -24,7 +29,8 @@ interface CollectionProps {
   }
 }
 
-type ViewProps = Omit<CollectionProps, 'view'>
+type Entry = { key: string; garment: Garment } | { key: string; job: AIJob }
+type ViewProps = Omit<CollectionProps, 'view' | 'items' | 'aiJobs'> & { entries: Entry[] }
 
 function Selection({ garment, selection, className }: {
   garment: Garment; selection: NonNullable<CollectionProps['selection']>; className?: string
@@ -46,12 +52,19 @@ function QuickWear({ garment, pending, wear, disabled, size = 'label', className
 }
 
 function seasonText(garment: Garment) {
-  return garment.seasons.length === 4 ? '四季' : garment.seasons.map((season) => seasonInfo[season].short).join('、')
+  return garment.seasons.length === 4 ? '四季' : (garment.seasons.map((season) => seasonInfo[season].short).join('、') || '—')
 }
 
-function MobileLedger({ items, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection }: ViewProps) {
+function MobileLedger({ entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob }: ViewProps) {
   return <ul aria-label="衣物清单" className="rounded-xl border border-line bg-panel shadow-panel md:hidden">
-    {items.map((garment) => <li key={garment.id} className="data-row px-2.5 py-2.5 has-checked:bg-mark">
+    {entries.map((entry) => {
+      if ('job' in entry) return <li key={entry.key} className="data-row flex min-h-16 items-start gap-2 px-2.5 py-2.5">
+        <IntakePhoto job={entry.job} compact />
+        <div className="min-w-0 flex-1"><IntakeStatus job={entry.job} /></div>
+        <IntakeRetry job={entry.job} retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} className="shrink-0 max-sm:min-h-11" />
+      </li>
+      const { garment } = entry
+      return <li key={entry.key} className="data-row px-2.5 py-2.5 has-checked:bg-mark">
       <div className="flex items-start gap-2">
         {selection && <Selection garment={garment} selection={selection} className="shrink-0" />}
         <div className="min-w-0 flex-1">
@@ -65,7 +78,7 @@ function MobileLedger({ items, categories, currency, detailHref, preloadDetail, 
       </div>
       <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)] gap-2 px-0.5 tabular-nums">
         {[
-          ['购入金额', money(garment.purchase_price, currency)],
+          ['购入金额', money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)],
           ['穿着次数', number(garment.wear_count) + ' 次'],
           ['单次成本', money(garment.cpw, currency)],
         ].map(([label, value]) => <div key={label} className="min-w-0">
@@ -78,12 +91,13 @@ function MobileLedger({ items, categories, currency, detailHref, preloadDetail, 
         <span>{seasonText(garment)}</span>
         <time dateTime={garment.purchase_date} className="ml-auto">{date(garment.purchase_date)}</time>
       </div>
-    </li>)}
+    </li>
+    })}
   </ul>
 }
 
 function GarmentTable(props: ViewProps) {
-  const { items, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection } = props
+  const { entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob } = props
   return <>
     <MobileLedger {...props} />
     <div className="hidden overflow-x-auto rounded-xl border border-line bg-panel shadow-panel md:block" tabIndex={0} role="region" aria-label="衣物表格">
@@ -103,9 +117,22 @@ function GarmentTable(props: ViewProps) {
           </tr>
         </thead>
         <tbody>
-          {items.map((garment) => {
+          {entries.map((entry) => {
+            if ('job' in entry) return <tr key={entry.key} className="data-row">
+              {selection && <td />}
+              <td className="px-3 py-2.5" colSpan={7}>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <IntakePhoto job={entry.job} compact />
+                  <IntakeStatus job={entry.job} />
+                </div>
+              </td>
+              <td className="px-3 py-2.5 text-right">
+                <IntakeRetry job={entry.job} retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} />
+              </td>
+            </tr>
+            const { garment } = entry
             const category = categories.get(garment.category_id)
-            return <tr key={garment.id} className="data-row hover:bg-canvas has-checked:bg-mark">
+            return <tr key={entry.key} className="data-row hover:bg-canvas has-checked:bg-mark">
               {selection && <td className="pl-2"><Selection garment={garment} selection={selection} /></td>}
               <th scope="row" className="max-w-64 px-3 py-2.5 text-left font-normal">
                 <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail}
@@ -120,7 +147,7 @@ function GarmentTable(props: ViewProps) {
               <td className="px-2 py-2.5 text-xs whitespace-nowrap text-dim">{seasonText(garment)}</td>
               <td className="px-2 py-2.5 whitespace-nowrap"><StatusBadge status={garment.status} /></td>
               <td className="px-2 py-2.5 whitespace-nowrap text-dim"><time dateTime={garment.purchase_date}>{date(garment.purchase_date)}</time></td>
-              <td className="max-w-40 px-2 py-2.5 text-right font-semibold wrap-anywhere">{money(garment.purchase_price, currency)}</td>
+              <td className="max-w-40 px-2 py-2.5 text-right font-semibold wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</td>
               <td className="px-2 py-2.5 text-right whitespace-nowrap">{number(garment.wear_count)} 次</td>
               <td className="max-w-40 px-2 py-2.5 text-right wrap-anywhere">{money(garment.cpw, currency)}</td>
               <td className="px-3 py-2.5 text-right whitespace-nowrap"><QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} /></td>
@@ -132,11 +159,14 @@ function GarmentTable(props: ViewProps) {
   </>
 }
 
-function GarmentGallery({ items, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection }: ViewProps) {
+function GarmentGallery({ entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob }: ViewProps) {
   return <div className="grid grid-cols-2 gap-2.5 min-[470px]:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-5">
-    {items.map((garment, index) => {
+    {entries.map((entry, index) => {
+      if ('job' in entry) return <AIIntakeCard key={entry.key} job={entry.job}
+        retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} />
+      const { garment } = entry
       const category = categories.get(garment.category_id)
-      return <article key={garment.id} className="relative flex min-w-0 flex-col rounded-xl border border-line bg-panel shadow-panel has-checked:border-accent">
+      return <article key={entry.key} className="relative flex min-w-0 flex-col rounded-xl border border-line bg-panel shadow-panel has-checked:border-accent">
         <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail} className="group block min-w-0 rounded-t-[inherit]">
           <div className="relative">
             <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} className="rounded-t-xl border-b border-line" />
@@ -153,7 +183,7 @@ function GarmentGallery({ items, categories, currency, detailHref, preloadDetail
         {selection && <Selection garment={garment} selection={selection} className="absolute top-2 left-2 size-10 border border-line bg-panel shadow-panel has-checked:border-accent" />}
         <div className="mt-auto px-2.5 pb-2.5 sm:px-3 sm:pb-3">
           <div className="grid gap-y-0.5 sm:flex sm:min-h-11 sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-2 xl:min-h-0">
-            <span className="font-semibold wrap-anywhere">{money(garment.purchase_price, currency)}</span>
+            <span className="font-semibold wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</span>
             <time dateTime={garment.purchase_date} className="text-xs text-dim">{date(garment.purchase_date)}</time>
           </div>
           <div className="mt-1.5 flex items-baseline justify-between gap-1 border-t border-line pt-1.5 text-xs text-dim sm:mt-2 sm:pt-2">
@@ -167,6 +197,18 @@ function GarmentGallery({ items, categories, currency, detailHref, preloadDetail
   </div>
 }
 
-export function GarmentCollection({ view, ...props }: CollectionProps) {
-  return view === 'table' ? <GarmentTable {...props} /> : <GarmentGallery {...props} />
+export function GarmentCollection({ view, items, aiJobs = [], ...props }: CollectionProps) {
+  const current = new Map(items.map((garment) => [garment.id, garment]))
+  const entries: Entry[] = []
+  for (const job of aiJobs) {
+    const key = 'ai-' + job.id
+    if (job.status !== 'done') {
+      entries.push({ key, job })
+    } else if (job.garment) {
+      entries.push({ key, garment: current.get(job.garment.id) ?? job.garment })
+      current.delete(job.garment.id)
+    }
+  }
+  for (const garment of current.values()) entries.push({ key: 'garment-' + garment.id, garment })
+  return view === 'table' ? <GarmentTable {...props} entries={entries} /> : <GarmentGallery {...props} entries={entries} />
 }

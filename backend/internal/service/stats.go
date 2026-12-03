@@ -85,11 +85,17 @@ func BuildOverview(snapshot database.Snapshot, localNow time.Time) Overview {
 		statusIndex[status] = i
 		out.Statuses = append(out.Statuses, StatusStats{Status: status})
 	}
+	knownPrices := make(map[int64]int, len(snapshot.Categories))
+	for _, garment := range snapshot.Garments {
+		if !garment.PriceUnknown {
+			knownPrices[garment.CategoryID]++
+		}
+	}
 	for _, category := range snapshot.Categories {
 		item := CategoryStats{CategoryID: category.ID, Name: category.Name, GroupName: category.GroupName,
 			Breakdown: Breakdown{Count: category.Count, TotalPrice: round2(category.TotalPrice)}}
-		if category.Count > 0 {
-			item.AveragePrice = round2(category.TotalPrice / float64(category.Count))
+		if count := knownPrices[category.ID]; count > 0 {
+			item.AveragePrice = round2(category.TotalPrice / float64(count))
 		}
 		out.Categories = append(out.Categories, item)
 	}
@@ -102,12 +108,16 @@ func BuildOverview(snapshot database.Snapshot, localNow time.Time) Overview {
 		out.MonthlySpend = append(out.MonthlySpend, MonthlySpend{Month: month})
 	}
 	years := make(map[int]Breakdown)
+	var costedWears int64
 	for _, garment := range snapshot.Garments {
 		g := WithMetrics(garment, today)
 		out.Summary.TotalCount++
 		out.Summary.TotalWearCount += int64(g.WearCount)
-		out.Summary.TotalPrice += g.PurchasePrice
-		out.Summary.TotalNetCost += g.NetCost
+		if !g.PriceUnknown {
+			out.Summary.TotalPrice += g.PurchasePrice
+			out.Summary.TotalNetCost += g.NetCost
+			costedWears += int64(g.WearCount)
+		}
 		if g.Status == "active" {
 			out.Summary.ActiveCount++
 		}
@@ -119,7 +129,7 @@ func BuildOverview(snapshot database.Snapshot, localNow time.Time) Overview {
 		if index, ok := statusIndex[g.Status]; ok {
 			out.Statuses[index].add(g.PurchasePrice)
 		}
-		if purchase, err := time.Parse(database.DateLayout, g.PurchaseDate); err == nil {
+		if purchase, err := time.Parse(database.DateLayout, g.PurchaseDate); err == nil && !g.PriceUnknown {
 			if index, ok := monthIndex[purchase.Format("2006-01")]; ok {
 				out.MonthlySpend[index].add(g.PurchasePrice)
 			}
@@ -129,6 +139,8 @@ func BuildOverview(snapshot database.Snapshot, localNow time.Time) Overview {
 		}
 		if g.CPW != nil {
 			out.BestCPWGarments = append(out.BestCPWGarments, g)
+		}
+		if g.WearCount > 0 {
 			out.MostWornGarments = append(out.MostWornGarments, g)
 		}
 		if (g.Status == "active" || g.Status == "stored" || g.Status == "idle") &&
@@ -137,8 +149,8 @@ func BuildOverview(snapshot database.Snapshot, localNow time.Time) Overview {
 		}
 	}
 
-	if out.Summary.TotalWearCount > 0 {
-		average := round2(out.Summary.TotalNetCost / float64(out.Summary.TotalWearCount))
+	if costedWears > 0 {
+		average := round2(out.Summary.TotalNetCost / float64(costedWears))
 		out.Summary.AverageCPW = &average
 	}
 	out.Summary.TotalNetCost = round2(out.Summary.TotalNetCost)

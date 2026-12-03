@@ -81,7 +81,8 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const [saved, setSaved] = useState<Garment>()
   const [editedPurchaseDate, setEditedPurchaseDate] = useState<string>()
   const purchaseDate = editedPurchaseDate ?? saved?.purchase_date ?? garment?.purchase_date ?? appToday
-  const [purchasePrice, setPurchasePrice] = useState(String(garment?.purchase_price ?? 0))
+  const [purchasePrice, setPurchasePrice] = useState(garment?.purchase_price_unknown ? '' : String(garment?.purchase_price ?? 0))
+  const allowIncomplete = Boolean(garment && (!garment.purchase_date || garment.purchase_price_unknown || !garment.seasons.length))
   const [wearCount, setWearCount] = useState(String(garment?.wear_count ?? 0))
   const [soldDate, setSoldDate] = useState(garment?.sold_date ?? '')
   const [soldPrice, setSoldPrice] = useState(garment?.sold_price != null ? String(garment.sold_price) : '')
@@ -195,11 +196,11 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   function validateUpTo(maxStep: number): ValidationIssue | undefined {
     if (!name.trim()) return { step: 0, field: 'name', message: '请填写衣物名称。', controlId: id + '-name' }
     if (!categoryId) return { step: 0, field: 'category', message: '请选择衣物品类。', ref: categoryTrigger }
-    if (!selectedSeasons.length) return { step: 0, field: 'season', message: '请至少选择一个适穿季节。', ref: firstSeason }
+    if (!allowIncomplete && !selectedSeasons.length) return { step: 0, field: 'season', message: '请至少选择一个适穿季节。', ref: firstSeason }
     if (maxStep < 1) return undefined
 
-    if (!isValidNonNegNumber(purchasePrice)) return { step: 1, field: 'purchase_price', message: '请输入大于或等于零的购入金额。', controlId: id + '-purchase_price' }
-    if (!isValidIsoDate(purchaseDate)) return { step: 1, field: 'purchase_date', message: '请选择有效的购入日期。', controlId: id + '-purchase_date' }
+    if ((!allowIncomplete || purchasePrice.trim()) && !isValidNonNegNumber(purchasePrice)) return { step: 1, field: 'purchase_price', message: '请输入大于或等于零的购入金额。', controlId: id + '-purchase_price' }
+    if ((!allowIncomplete || purchaseDate) && !isValidIsoDate(purchaseDate)) return { step: 1, field: 'purchase_date', message: '请选择有效的购入日期。', controlId: id + '-purchase_date' }
     const trimmedCount = wearCount.trim()
     if (!/^\d+$/.test(trimmedCount) || Number(trimmedCount) > Number.MAX_SAFE_INTEGER) {
       return { step: 1, field: 'wear_count', message: '请输入大于或等于零的整数次数。', controlId: id + '-wear_count' }
@@ -255,6 +256,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
       status,
       purchase_date: purchaseDate,
       purchase_price: Number(purchasePrice.trim()),
+      purchase_price_unknown: !purchasePrice.trim(),
       sold_date: status === 'sold' ? trimmedSoldDate || null : null,
       sold_price: status === 'sold' && trimmedSoldPrice ? Number(trimmedSoldPrice) : null,
       brand: attrs.brand.trim(),
@@ -287,7 +289,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
         setFieldDirty(false)
         draft.update({ dirty: file !== null })
         const previous = saved ?? garment
-        onChanged(!previous || previous.category_id !== input.category_id || previous.purchase_price !== input.purchase_price)
+        onChanged(!previous || previous.category_id !== input.category_id || previous.purchase_price !== input.purchase_price || Boolean(previous.purchase_price_unknown) !== Boolean(input.purchase_price_unknown))
       }
       if (file) {
         uploading = true
@@ -334,6 +336,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
       status={status}
       onStatusChange={(next) => { setStatus(next); fieldChanged(); if (invalid?.field.startsWith('sold_')) setInvalid(undefined) }}
       showStatusInline={!isWizard}
+      seasonOptional={allowIncomplete}
       selectedSeasons={selectedSeasons}
       onToggleSeason={toggleSeason}
       onSelectAllSeasons={() => { setSelectedSeasons([...seasons]); fieldChanged(); clearFieldError('season') }}
@@ -350,6 +353,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
       invalid={invalid}
       busy={busy}
       isEdit={!isWizard}
+      allowIncomplete={allowIncomplete}
       currency={currency}
       purchaseDate={purchaseDate}
       onPurchaseDateChange={(value) => { setEditedPurchaseDate(value); fieldChanged(); clearFieldError('purchase_date') }}

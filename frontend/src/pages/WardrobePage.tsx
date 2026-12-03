@@ -1,9 +1,11 @@
-import { ArrowLeft, ArrowRight, CheckSquare, LayoutGrid, List, Plus, Search, Shirt, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckSquare, LayoutGrid, List, Plus, Search, Shirt, Sparkles, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { aiJobsPath, retryAIJob, uploadAIJob, type AIJob, type AIJobs } from '@/api/ai'
 import { errorMessage } from '@/api/client'
 import { addWear } from '@/api/garments'
 import { categoryOptions } from '@/components/garments/categoryOptions'
+import { ImagePicker } from '@/components/garments/ImagePicker'
 import { GarmentCollection } from '@/components/garments/GarmentCollection'
 import { WardrobeFilterSheet } from '@/components/garments/WardrobeFilterSheet'
 import { PageHeading } from '@/components/layout/PageHeading'
@@ -39,6 +41,9 @@ const all = 'all'
 const defaultSort = 'purchase_date_desc'
 const emptyCategories: Category[] = []
 const emptyPending: ReadonlySet<number> = new Set()
+const hasRunningJobs = (data: AIJobs) => data.jobs.some((item) => item.status === 'queued' || item.status === 'running')
+const emptyJobs: AIJob[] = []
+const headingAction = 'whitespace-nowrap max-sm:min-h-11! max-sm:gap-1 max-sm:px-2 max-sm:py-1.5'
 const emptySelection: ReadonlyMap<number, Garment> = new Map()
 const views = [{ id: 'gallery', label: '画廊视图', icon: LayoutGrid }, { id: 'table', label: '表格视图', icon: List }] as const
 const compactSortLabels: Record<Exclude<GarmentSort, typeof defaultSort>, string> = {
@@ -85,6 +90,13 @@ export default function WardrobePage() {
 
   const wardrobe = useApiData<GarmentPage>('/garments?' + filterQuery.toString(), 0, 'previous-query')
   const catalog = useCategories()
+  const { data: jobData, error: jobError, reload: reloadJobs } = useApiData<AIJobs>(aiJobsPath, 0, 'same-query', hasRunningJobs)
+  const [localJobs, setLocalJobs] = useState<{ snapshot?: AIJobs; jobs: AIJob[] }>()
+  const [uploading, setUploading] = useState(false)
+  const uploadSlot = useRef(false)
+  const [retryUpload, setRetryUpload] = useState<{ file: File; key: string }>()
+  const retrySlot = useRef(new Set<number>())
+  const [retrying, setRetrying] = useState<ReadonlySet<number>>(emptyPending)
   const updating = q.trim() !== search.trim() || wardrobe.loading
   const stale = updating || wardrobe.stale
   const currency = preferences?.currency_symbol ?? '¥'
@@ -200,6 +212,80 @@ export default function WardrobePage() {
     }
   }
 
+  function updateAIJob(job: AIJob) {
+    setLocalJobs((current) => ({
+      snapshot: jobData,
+      jobs: [job, ...(current?.snapshot === jobData ? current?.jobs ?? [] : []).filter((item) => item.id !== job.id)],
+    }))
+    reloadJobs()
+  }
+
+  async function submitAIPhoto(file: File, requestKey?: string) {
+    if (uploadSlot.current) return
+    const key = requestKey ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (part) => part.toString(16).padStart(2, '0')).join('')
+    uploadSlot.current = true
+    setUploading(true)
+    try {
+      const job = await uploadAIJob(file, key)
+      setRetryUpload(undefined)
+      updateAIJob(job)
+      const next = new URLSearchParams(window.location.search)
+      for (const field of ['q', 'season', 'category_id', 'status', 'page', 'sort']) next.delete(field)
+      setSearch('')
+      setSelection(undefined)
+      setParams(next, { preventScrollReset: true })
+      toast('照片已上传，正在自动录入')
+    } catch (error) {
+      setRetryUpload({ file, key })
+      toast(errorMessage(error), 'error')
+    } finally {
+      uploadSlot.current = false
+      setUploading(false)
+    }
+  }
+
+  async function retryJob(job: AIJob) {
+    if (retrySlot.current.has(job.id)) return
+    retrySlot.current.add(job.id)
+    setRetrying(new Set(retrySlot.current))
+    try {
+      updateAIJob(await retryAIJob(job.id))
+    } catch (error) {
+      toast(errorMessage(error), 'error')
+      reloadJobs()
+    } finally {
+      retrySlot.current.delete(job.id)
+      setRetrying(new Set(retrySlot.current))
+    }
+  }
+
+  const jobs = new Map((jobData?.jobs ?? emptyJobs).map((job) => [job.id, job]))
+  if (localJobs && localJobs.snapshot === jobData) {
+    for (const job of localJobs.jobs) {
+      if (job.status !== 'done' || !jobs.has(job.id)) jobs.set(job.id, job)
+    }
+  }
+  const displayJobs = page === 1 && !hasFilters && sort === defaultSort
+    ? Array.from(jobs.values()).sort((left, right) => right.id - left.id)
+    : emptyJobs
+  const runningJobs = displayJobs.filter((job) => job.status === 'queued' || job.status === 'running').length
+  const doneKey = (jobData?.jobs ?? emptyJobs).filter((job) => job.status === 'done').map((job) => job.id).join(',')
+  const reloadWardrobe = wardrobe.reload
+  const reloadCatalog = catalog.reload
+  useEffect(() => {
+    if (doneKey) {
+      reloadWardrobe()
+      reloadCatalog()
+    }
+  }, [doneKey, reloadWardrobe, reloadCatalog])
+  useEffect(() => {
+    function refreshOnReturn() {
+      if (document.visibilityState === 'visible') reloadJobs()
+    }
+    document.addEventListener('visibilitychange', refreshOnReturn)
+    return () => document.removeEventListener('visibilitychange', refreshOnReturn)
+  }, [reloadJobs])
+
   const items = wardrobe.data?.items ?? []
   const allOnPage = items.length > 0 && Boolean(selected && items.every((item) => selected.has(item.id)))
 
@@ -227,11 +313,35 @@ export default function WardrobePage() {
   return (
     <>
       <PageHeading compactMobile title="我的衣橱" description="查找衣物、管理状态，随手记录每一次穿着。">
-        <Button variant="primary" onClick={() => setEditor({})} onFocus={() => void loadGarmentFormDialog()} onPointerEnter={() => void loadGarmentFormDialog()} disabled={!categories.length}
-          className="max-sm:relative max-sm:min-h-9! max-sm:py-1.5 max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1">
-          <Plus size={18} aria-hidden="true" />添加衣物
-        </Button>
+        <div className="flex min-w-0 flex-wrap justify-end gap-1.5 sm:gap-2">
+          {jobData?.available && jobData.configured ? (
+            <ImagePicker file={null} disabled={uploading || !categories.length}
+              onChange={(file) => { if (file) void submitAIPhoto(file) }}
+              onError={(message) => toast(message, 'error')}
+              trigger={(open, expanded) => <Button variant="secondary" className={headingAction} onClick={open}
+                aria-haspopup="dialog" aria-expanded={expanded} disabled={!categories.length} busy={uploading}>
+                {!uploading && <Sparkles size={15} className="shrink-0" aria-hidden="true" />}AI 添加衣物
+              </Button>} />
+          ) : jobData ? (
+            <Link to="/settings#ai-settings" className={cn(buttonClass('secondary'), headingAction)}>
+              <Sparkles size={15} className="shrink-0" aria-hidden="true" />AI 添加衣物
+            </Link>
+          ) : (
+            <Button variant="secondary" className={headingAction} disabled={!jobError} onClick={reloadJobs}>
+              <Sparkles size={15} aria-hidden="true" />AI 添加衣物
+            </Button>
+          )}
+          <Button variant="primary" onClick={() => setEditor({})} onFocus={() => void loadGarmentFormDialog()} onPointerEnter={() => void loadGarmentFormDialog()}
+            disabled={!categories.length} className={headingAction}>
+            <Plus size={17} className="shrink-0" aria-hidden="true" />添加衣物
+          </Button>
+        </div>
       </PageHeading>
+      {retryUpload && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2">
+        <p role="status" className="mr-auto text-sm text-dim">照片未能上传</p>
+        <Button size="small" variant="secondary" busy={uploading} onClick={() => void submitAIPhoto(retryUpload.file, retryUpload.key)}>重试上传</Button>
+        <Button size="small" variant="ghost" disabled={uploading} onClick={() => setRetryUpload(undefined)}>取消</Button>
+      </div>}
       {catalog.error && <Card className="mb-4"><ErrorState message={catalog.error} retry={catalog.reload} /></Card>}
       {!catalog.loading && !catalog.error && categories.length === 0 && (
         <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
@@ -297,6 +407,7 @@ export default function WardrobePage() {
             {updating ? wardrobe.data ? <>正在更新<span className="hidden sm:inline">结果</span>…</> : '正在查找衣物…'
               : wardrobe.data && !stale ? <>共 {number(wardrobe.data.total)} 件<span className="hidden sm:inline">衣物</span></> : '衣物清单'}
           </p>
+          {runningJobs > 0 && <span className="text-xs text-dim" role="status">· {number(runningJobs)} 件自动处理中</span>}
           {sort !== defaultSort && <span className="min-w-0 truncate text-xs text-dim sm:hidden" title={sortLabels[sort]}>· {compactSortLabels[sort]}</span>}
         </div>
         <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
@@ -330,7 +441,8 @@ export default function WardrobePage() {
         <Button size="small" variant="primary" disabled={stale || !selected.size} onClick={openBatch}>更改状态</Button>
       </div>}
       {wardrobe.error && <Card className="mb-4"><ErrorState message={wardrobe.error} retry={wardrobe.reload} /></Card>}
-      {wardrobe.data && (items.length ? <GarmentCollection items={items} categories={categoryMap} view={view}
+      {(displayJobs.length > 0 || wardrobe.data) && (items.length || displayJobs.length ? <GarmentCollection items={items} categories={categoryMap} view={view}
+        aiJobs={displayJobs} retryingJobs={retrying} onRetryJob={(job) => void retryJob(job)}
         currency={currency} detailHref={detailHref} wear={(item) => void wear(item)}
         pending={pending} wearDisabled={stale} preloadDetail={loadGarmentDetailDialog}
         selection={selected && {
@@ -357,7 +469,7 @@ export default function WardrobePage() {
             setEditor({ garment })
           })}
           onChanged={wardrobe.reload}
-          onDeleted={() => { refresh(); closeDetail() }} />}
+          onDeleted={() => { refresh(); reloadJobs(); closeDetail() }} />}
       </Suspense>
       <Suspense fallback={null}>
         {editor && <GarmentFormDialog garment={editor.garment} categories={categories} draft={formDraft}

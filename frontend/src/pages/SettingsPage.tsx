@@ -2,6 +2,7 @@ import { Download, LogOut, Save, UserRound } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useBlocker } from 'react-router-dom'
 import { apiResponse, errorMessage } from '@/api/client'
+import { AISettingsCard } from '@/components/settings/AISettingsCard'
 import { PageHeading } from '@/components/layout/PageHeading'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -151,6 +152,8 @@ export default function SettingsPage() {
               : prefsError ? <ErrorState message={prefsError} retry={retryPreferences} /> : <LoadingState label="正在加载偏好…" />}
           </Card>
         </section>
+
+        <AISettingsCard />
 
         <section aria-labelledby="theme-settings">
           <Card className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-6">

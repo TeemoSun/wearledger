@@ -197,6 +197,14 @@ wearledger/
 
 ---
 
+### AI 自动录入
+
+- `ai_settings` 保存 HTTPS Base URL、模型、思考等级和 AES-GCM 加密的 API Key。API 响应与数据导出不包含密钥。更改模型服务地址时需填写该地址的密钥。
+- `ai_intake_jobs` 保存上传原图和缩略图、任务阶段、尝试次数、失败原因、租约及衣物关联。前端上传使用 `Idempotency-Key`。一个后台 worker 顺序处理，租约到期可恢复。创建衣物和任务成功状态在同一 PostgreSQL 事务提交。
+- 模型以实际品类 ID 和归一化框、提示点作为输出。内部 `POST /cutout/auto` 接收 `X-Cutout-Guide`（`box`、`keep`、`remove`），复用 EdgeSAM 的图像编码。本地候选从框、正点和负点中计算。模型核对原图、保留与去除像素，最多请求一次自动修正，独立再次验收合格后入库。无法确定唯一主体、抠图质量或结构化资料时任务失败。
+- 请求默认 `reasoning_effort=high` 与 `max_tokens=16384`，优先流式读取。输出达到限制时降思考级别，结构错误时调整温度并重申格式。暂时性网络或服务错误有有限次数的退避重试。任务重试复用原图。
+- AI 录入的购入日期为空，购入金额在 PostgreSQL 中为 NULL。响应以 `purchase_price_unknown` 标记未知金额，CSV 留空，未知金额不计入成本和 CPW，未知日期不计入按购入日期统计。默认购入日期排序只为未知日期使用当地录入日排序。
+
 ## 7. 安全与认证设计
 
 - **启动校验**：要求 `AUTH_USERNAME` 非空、`AUTH_PASSWORD` 长度为 8-72 字节且非弱占位符、`JWT_SECRET` >= 16 字节且非弱占位符；每次启动调用 `SyncAdmin`，若 `.env` 凭据变化则自动更新哈希、自增 `token_version` 并吊销旧 Refresh Token。
@@ -210,6 +218,8 @@ wearledger/
 ---
 
 ## 8. API 接口清单
+
+AI 录入的认证接口包括 `GET/PUT /api/ai/settings`、`POST /api/ai/settings/test`、`GET/POST /api/ai/jobs` 与 `POST /api/ai/jobs/{id}/retry`。上传使用单张图片的 multipart `file` 字段并返回 `202`。列表返回待处理、处理中、失败及最近完成的任务，完成任务带已入库衣物，方便同位置替换。
 
 - `GET /api/health`：公开健康检查（执行 PostgreSQL `SELECT 1` 与 uploads 目录可写探测）
 - `POST /api/auth/login` / `POST /api/auth/refresh` / `POST /api/auth/logout` / `GET /api/auth/me`

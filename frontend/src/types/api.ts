@@ -56,6 +56,7 @@ export interface GarmentFields {
   seasons: Season[]
   purchase_date: string
   purchase_price: number
+  purchase_price_unknown?: boolean
   status: GarmentStatus
   sold_date: string | null
   sold_price: number | null
