@@ -36,11 +36,19 @@ func ValidDate(value string) bool {
 }
 
 func ValidateGarment(input *database.GarmentInput, today string) error {
+	return validateGarment(input, today, false)
+}
+
+func ValidateGarmentEdit(input *database.GarmentInput, today string) error {
+	return validateGarment(input, today, true)
+}
+
+func validateGarment(input *database.GarmentInput, today string, allowIncomplete bool) error {
 	input.Name = strings.TrimSpace(input.Name)
 	if input.Name == "" || input.CategoryID <= 0 {
 		return fmt.Errorf("请填写衣物名称并选择品类")
 	}
-	if len(input.Seasons) == 0 {
+	if !allowIncomplete && len(input.Seasons) == 0 {
 		return fmt.Errorf("请至少选择一个季节")
 	}
 	for _, season := range input.Seasons {
@@ -48,8 +56,14 @@ func ValidateGarment(input *database.GarmentInput, today string) error {
 			return fmt.Errorf("季节无效")
 		}
 	}
-	if !ValidDate(input.PurchaseDate) {
+	if (!allowIncomplete || input.PurchaseDate != "") && !ValidDate(input.PurchaseDate) {
 		return fmt.Errorf("购入日期必须为有效的 YYYY-MM-DD 日期")
+	}
+	if input.PriceUnknown {
+		if !allowIncomplete {
+			return fmt.Errorf("请输入购入金额")
+		}
+		input.PurchasePrice = 0
 	}
 	if input.PurchasePrice < 0 {
 		return fmt.Errorf("购入金额不能为负数")
@@ -128,17 +142,24 @@ func WithMetrics(g database.Garment, today string) Garment {
 		}
 	}
 	var cpw *float64
-	if g.WearCount > 0 {
+	if g.WearCount > 0 && !g.PriceUnknown {
 		value := round2(net / float64(g.WearCount))
 		cpw = &value
 	}
-	holding := max(1, daysBetween(g.PurchaseDate, end))
+	holding := 0
+	daily := 0.0
+	if g.PurchaseDate != "" {
+		holding = max(1, daysBetween(g.PurchaseDate, end))
+		if !g.PriceUnknown {
+			daily = round2(net / float64(holding))
+		}
+	}
 	last := g.PurchaseDate
 	if g.LastWornAt != nil {
 		last = *g.LastWornAt
 	}
 	result := Garment{Garment: g, Metrics: Metrics{
-		NetCost: net, CPW: cpw, HoldingDays: holding, DailyCost: round2(net / float64(holding)),
+		NetCost: net, CPW: cpw, HoldingDays: holding, DailyCost: daily,
 		DaysSinceLastWorn: daysBetween(last, today),
 	}}
 	if g.ImagePath != "" {

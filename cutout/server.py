@@ -102,7 +102,7 @@ def load_model(mode):
     return infer, device, "cpu"
 
 
-def refine(data, points, model, preview):
+def refine(data, points, model, preview, guide=None):
     with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP", "GIF")) as source:
         if max(source.size) > 8000 or source.width * source.height > 25_000_000:
             raise ValueError("image dimensions exceed limit")
@@ -113,7 +113,7 @@ def refine(data, points, model, preview):
         image = ImageOps.exif_transpose(source).convert("RGBA")
 
     image.thumbnail((DISPLAY_EDGE, DISPLAY_EDGE), Image.Resampling.LANCZOS)
-    logits, encoded = model.run(image, hashlib.sha256(data).digest(), points)
+    logits, encoded = model.run(image, hashlib.sha256(data).digest(), points, guide)
     if preview:
         image.thumbnail((800, 800), Image.Resampling.LANCZOS)
     mask = mask_image(logits, encoded, image.size)
@@ -145,6 +145,29 @@ def parse_points(value):
     return points
 
 
+def parse_guide(value):
+    if not value or len(value) > 4096:
+        raise ValueError("missing automatic guide")
+    guide = json.loads(value)
+    if not isinstance(guide, dict):
+        raise ValueError("invalid automatic guide")
+    box = guide.get("box")
+    if (not isinstance(box, list) or len(box) != 4
+            or any(type(value) not in (int, float) or not 0 <= value < 1 for value in box)
+            or box[0] >= box[2] or box[1] >= box[3]):
+        raise ValueError("invalid box")
+
+    def points(name, label):
+        values = guide.get(name, [])
+        if (not isinstance(values, list) or len(values) > 16
+                or any(not isinstance(p, list) or len(p) != 2
+                       or any(type(v) not in (int, float) or not 0 <= v < 1 for v in p) for p in values)):
+            raise ValueError("invalid automatic point")
+        return [(x, y, label) for x, y in values]
+
+    return box, points("keep", 1), points("remove", 0)
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 20
 
@@ -157,11 +180,15 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(data, "application/json")
 
     def do_POST(self):
-        if self.path != "/cutout":
+        if self.path not in ("/cutout", "/cutout/auto"):
             self.send_error(404)
             return
+        guide, points = None, None
         try:
-            points = parse_points(self.headers.get("X-Cutout-Points"))
+            if self.path == "/cutout/auto":
+                guide = parse_guide(self.headers.get("X-Cutout-Guide"))
+            else:
+                points = parse_points(self.headers.get("X-Cutout-Points"))
         except ValueError:
             self.send_error(400, "Valid foreground prompts are required")
             return
@@ -179,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(data) != size:
                 self.send_error(400, "Incomplete image")
                 return
-            output = refine(data, points, self.server.model, self.headers.get("X-Cutout-Preview") == "1")
+            output = refine(data, points, self.server.model, self.headers.get("X-Cutout-Preview") == "1", guide)
             self.respond(output, "image/png")
             mode, device = self.server.model.describe()
             logging.info("cutout device=%s elapsed_ms=%.0f", device, 1000 * (perf_counter() - started))
@@ -257,13 +284,13 @@ class LazyModel:
             device = self._device or f"model unloaded (loads on demand, idle limit {IDLE_UNLOAD_SECONDS or '∞'}s)"
             return mode, device
 
-    def run(self, image, key, points):
+    def run(self, image, key, points, guide=None):
         with self._lock:
             if self._model is None:
                 self._model, self._device, self._mode = load_model(self.mode_requested)
                 logging.info("cutout model loaded: %s", self._device)
             try:
-                return self._predict(image, key, points)
+                return self._predict(image, key, points, guide)
             except (RuntimeError, TypeError) as error:
                 if self.mode_requested != "auto" or self._mode != "gpu":
                     raise
@@ -271,14 +298,16 @@ class LazyModel:
                 self._model, self._device = load_cpu_model()
                 self._mode = "cpu"
                 self._encoded = None
-                return self._predict(image, key, points)
+                return self._predict(image, key, points, guide)
             finally:
                 self._last_used = monotonic()
 
-    def _predict(self, image, key, points):
+    def _predict(self, image, key, points, guide):
         if key != self._image_key or self._encoded is None:
             self._encoded = self._model.encode(image)
             self._image_key = key
+        if guide is not None:
+            return self._model.automatic(self._encoded, *guide), self._encoded
         return self._model.prompted(self._encoded, points), self._encoded
 
 

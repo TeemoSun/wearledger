@@ -166,6 +166,14 @@ docker compose exec cutout python -c "from urllib.request import urlopen; print(
 
 ---
 
+## AI 自动录入
+
+在「设置 → AI 录入模型」填写 OpenAI 兼容的 HTTPS 基础地址、支持图片输入的模型名和 API Key，可先测试连接再保存。默认推理强度为中等（GLM-5.3-Flash 的 `high`），每次请求输出预算为 16,384 tokens，包含推理 token。录入时只把去除元数据的工作图和抠图验收图发给模型服务。原图和透明图保存在本机。
+
+衣橱顶部的「AI 添加衣物」支持拍照和相册。上传成功后马上出现不可打开的「自动处理中」卡片，可离开页面。后台逐张识别名称、品类、颜色等，由本地 EdgeSAM 抠图，再用原图、保留像素和去除像素做视觉验收。有明确问题时允许一次自动修正和再次验收。失败会保留原图，点击卡片的「重试」即可重新排队。成功后卡片替换为正常衣物。购入日期和金额留空，在衣物详情中可补充。
+
+模型请求的输出被截断时自动降低推理强度。结构不符合要求时调整温度并加强 JSON 提示。限流、超时和服务端错误会有限退避重试，仍失败时可在衣橱里重试整个任务。系统升级时请同时更新 WearLedger 主镜像与 `cutout` 镜像。主服务需要访问设置页填写的视觉 API，`cutout` 继续使用内部网络。
+
 ## 常用环境变量速查
 
 | 变量名 | 默认值 / 示例 | 说明 |
@@ -184,6 +192,7 @@ docker compose exec cutout python -c "from urllib.request import urlopen; print(
 | `CUTOUT_MASK_FEATHER` | `1.5` | 遮罩羽化半径，以 1600 px 长边为基准 |
 | `CUTOUT_RENDER_GID` | `109` | Intel 渲染节点属组 ID（用 `stat -c '%g' /dev/dri/renderD128` 获取），GPU 权限异常时校准 |
 | `CUTOUT_URL` | `http://cutout:7000/cutout` | Compose 内已固定注入主应用；本地裸跑后端时留空即禁用涂抹抠图 |
+| `AI_ENCRYPTION_KEY` | 留空 | 可选的模型密钥加密种子，至少 32 字节；留空由 `JWT_SECRET` 派生。轮换所用种子后需重新保存视觉模型密钥 |
 | `DATA_DIR` / `UPLOADS_DIR` / `STATIC_DIR` | `./data` / `$DATA_DIR/uploads` / `../frontend/dist` | 本地裸跑后端时的数据、图片上传目录与静态前端目录（Compose 内已固定） |
 
 ---

@@ -101,6 +101,7 @@ func (s *server) listGarments(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	filter.TimeZone = s.location.String()
 	garments, total, err := s.db.Garments(r.Context(), filter)
 	if err != nil {
 		internalError(w, err)
@@ -148,12 +149,16 @@ func (s *server) getGarment(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, http.StatusOK, response)
 }
 
-func decodeGarment(w http.ResponseWriter, r *http.Request, now time.Time) (database.GarmentInput, bool) {
+func decodeGarment(w http.ResponseWriter, r *http.Request, now time.Time, editing bool) (database.GarmentInput, bool) {
 	var input database.GarmentInput
 	if !decodeJSON(w, r, &input, false) {
 		return input, false
 	}
-	if err := service.ValidateGarment(&input, now.Format(database.DateLayout)); err != nil {
+	validate := service.ValidateGarment
+	if editing {
+		validate = service.ValidateGarmentEdit
+	}
+	if err := validate(&input, now.Format(database.DateLayout)); err != nil {
 		problem(w, http.StatusBadRequest, err.Error())
 		return input, false
 	}
@@ -162,7 +167,7 @@ func decodeGarment(w http.ResponseWriter, r *http.Request, now time.Time) (datab
 
 func (s *server) createGarment(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
-	input, ok := decodeGarment(w, r, now)
+	input, ok := decodeGarment(w, r, now, false)
 	if !ok {
 		return
 	}
@@ -176,7 +181,7 @@ func (s *server) updateGarment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	input, ok := decodeGarment(w, r, now)
+	input, ok := decodeGarment(w, r, now, true)
 	if !ok {
 		return
 	}
@@ -187,6 +192,9 @@ func (s *server) updateGarment(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, database.ErrConflict):
 		problem(w, http.StatusConflict, "衣物资料已被其他页面修改，请刷新后重试")
+		return
+	case errors.Is(err, database.ErrIncompleteGarment):
+		problem(w, http.StatusBadRequest, "请保留适穿季节、购入日期和金额")
 		return
 	case errors.Is(err, database.ErrWearCountBelowLogs):
 		problem(w, http.StatusBadRequest, "穿着次数不能少于已记录的打卡次数")

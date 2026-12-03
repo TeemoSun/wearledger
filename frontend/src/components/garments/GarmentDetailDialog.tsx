@@ -151,8 +151,8 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
   const visiblePages = Math.max(1, Math.ceil((data?.wear_total ?? 0) / 12))
   const currentPage = data?.wear_page ?? 1
   const costs = data ? [
-    ['购入金额', money(data.purchase_price, currency)], ['净投入', money(data.net_cost, currency)],
-    ['持有天数', number(data.holding_days) + ' 天'], ['日均成本', money(data.daily_cost, currency)],
+    ['购入金额', money(data.purchase_price_unknown ? null : data.purchase_price, currency)], ['净投入', money(data.purchase_price_unknown ? null : data.net_cost, currency)],
+    ['持有天数', data.holding_days > 0 ? number(data.holding_days) + ' 天' : '—'], ['日均成本', money(data.purchase_price_unknown || !data.purchase_date ? null : data.daily_cost, currency)],
     ['购入日期', date(data.purchase_date)], ['最近穿着', date(data.last_worn_at)],
     ...(data.status === 'sold' ? [['售出日期', date(data.sold_date)], ['售出金额', money(data.sold_price, currency)]] : []),
   ] : []
@@ -205,9 +205,9 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                   </div>
                 </div>
                 <p className="text-xs leading-5 wrap-anywhere text-dim">
-                  购入 <span className="font-medium text-ink">{money(data.purchase_price, currency)}</span>
-                  <span aria-hidden="true" className="mx-1.5">·</span>持有 <span className="font-medium text-ink">{number(data.holding_days)} 天</span>
-                  <span aria-hidden="true" className="mx-1.5 hidden sm:inline">·</span><span className="hidden sm:inline">日均 <span className="font-medium text-ink">{money(data.daily_cost, currency)}</span></span>
+                  购入 <span className="font-medium text-ink">{money(data.purchase_price_unknown ? null : data.purchase_price, currency)}</span>
+                  <span aria-hidden="true" className="mx-1.5">·</span>持有 <span className="font-medium text-ink">{data.holding_days > 0 ? number(data.holding_days) + ' 天' : '—'}</span>
+                  <span aria-hidden="true" className="mx-1.5 hidden sm:inline">·</span><span className="hidden sm:inline">日均 <span className="font-medium text-ink">{money(data.purchase_price_unknown || !data.purchase_date ? null : data.daily_cost, currency)}</span></span>
                 </p>
               </div>
             </div>

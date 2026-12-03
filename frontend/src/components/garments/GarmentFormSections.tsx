@@ -134,6 +134,7 @@ export function BasicsFields({
   status,
   onStatusChange,
   showStatusInline,
+  seasonOptional,
   selectedSeasons,
   onToggleSeason,
   onSelectAllSeasons,
@@ -156,6 +157,7 @@ export function BasicsFields({
   status: GarmentStatus
   onStatusChange: (status: GarmentStatus) => void
   showStatusInline: boolean
+  seasonOptional?: boolean
   selectedSeasons: Season[]
   onToggleSeason: (season: Season) => void
   onSelectAllSeasons: () => void
@@ -223,7 +225,7 @@ export function BasicsFields({
 
       <fieldset aria-labelledby={id + '-season-label'} className="min-w-0" {...controlErrorProps(errorId, invalid, 'season')}>
         <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span id={id + '-season-label'} className="text-sm font-medium text-ink">适穿季节 <span aria-hidden="true" className="text-danger">*</span></span>
+          <span id={id + '-season-label'} className="text-sm font-medium text-ink">适穿季节 {!seasonOptional && <span aria-hidden="true" className="text-danger">*</span>}</span>
           <button
             type="button"
             aria-pressed={selectedSeasons.length === seasons.length}
@@ -263,6 +265,7 @@ export function PurchaseFields({
   invalid,
   busy,
   isEdit,
+  allowIncomplete,
   currency,
   purchaseDate,
   onPurchaseDateChange,
@@ -283,6 +286,7 @@ export function PurchaseFields({
   invalid?: { field: string; message: string }
   busy: boolean
   isEdit: boolean
+  allowIncomplete: boolean
   currency: string
   purchaseDate: string
   onPurchaseDateChange: (value: string) => void
@@ -301,24 +305,25 @@ export function PurchaseFields({
   return (
     <div className="grid grid-cols-1 gap-3 min-[320px]:grid-cols-2">
       <div className="min-w-0">
-        <label className="form-label" htmlFor={id + '-purchase_price'}>购入金额 <span aria-hidden="true" className="text-danger">*</span></label>
+        <label className="form-label" htmlFor={id + '-purchase_price'}>购入金额 {!allowIncomplete && <span aria-hidden="true" className="text-danger">*</span>}</label>
         <PriceInput
           id={id + '-purchase_price'}
           name="purchase_price"
           currency={currency}
           value={purchasePrice}
           onChange={(event) => onPurchasePriceChange(event.target.value)}
-          required
+          required={!allowIncomplete}
           {...controlErrorProps(errorId, invalid, 'purchase_price')}
         />
         <FieldError id={errorId} invalid={invalid} field="purchase_price" />
       </div>
       <div className="min-w-0">
-        <label className="form-label" htmlFor={id + '-purchase_date'}>购入日期 <span aria-hidden="true" className="text-danger">*</span></label>
+        <label className="form-label" htmlFor={id + '-purchase_date'}>购入日期 {!allowIncomplete && <span aria-hidden="true" className="text-danger">*</span>}</label>
         <DatePicker
           id={id + '-purchase_date'}
           name="purchase_date"
           label="购入日期"
+          clearable={allowIncomplete}
           value={purchaseDate}
           onChange={onPurchaseDateChange}
           disabled={busy}

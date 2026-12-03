@@ -15,6 +15,8 @@ export function ImagePicker({
   placeholderPreview,
   previewSize = 'small',
   aside,
+  trigger,
+  onError,
 }: {
   file: File | null
   onChange: (file: File | null) => void
@@ -23,9 +25,12 @@ export function ImagePicker({
   placeholderPreview?: ReactNode
   previewSize?: 'small' | 'large'
   aside?: ReactNode
+  trigger?: (open: () => void, expanded: boolean) => ReactNode
+  onError?: (message: string) => void
 }) {
   const galleryInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
+  const focusTarget = useRef<HTMLElement | null>(null)
   const tileRef = useRef<HTMLButtonElement>(null)
   const errorId = useId()
   const [preview, setPreview] = useState<{ file: File; url: string }>()
@@ -40,15 +45,25 @@ export function ImagePicker({
     return () => URL.revokeObjectURL(url)
   }, [file])
 
+  function openMenu() {
+    focusTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setMenuOpen(true)
+  }
+
+  function reportError(message: string) {
+    if (onError) onError(message)
+    else setError(message)
+  }
+
   function select(files: FileList | null) {
     if (!files?.length || disabled) return
     const selected = files[0]
-    if (files.length > 1) { setError('每次可上传一张图片'); return }
+    if (files.length > 1) { reportError('每次可上传一张图片'); return }
     if (!(allowed.includes(selected.type) || (!selected.type && /\.(jpe?g|png|webp|gif)$/i.test(selected.name)))) {
-      setError('请选择 JPEG、PNG、WebP 或 GIF 图片')
+      reportError('请选择 JPEG、PNG、WebP 或 GIF 图片')
       return
     }
-    if (selected.size > 10 * 1024 * 1024) { setError('单张图片不能超过 10 MB'); return }
+    if (selected.size > 10 * 1024 * 1024) { reportError('单张图片不能超过 10 MB'); return }
     setError('')
     onChange(selected)
   }
@@ -77,9 +92,9 @@ export function ImagePicker({
       <input ref={cameraInput} hidden type="file" accept={acceptTypes} capture="environment" disabled={disabled} aria-label="拍照上传图片"
         onChange={(event) => { select(event.currentTarget.files); event.currentTarget.value = '' }} />
 
-      <div className="flex items-center gap-3.5 sm:gap-4">
+      {trigger ? trigger(openMenu, menuOpen) : <div className="flex items-center gap-3.5 sm:gap-4">
         <div className={cn('relative shrink-0 rounded-2xl transition-colors', !disabled && dragging && 'ring-2 ring-accent')}>
-          <button ref={tileRef} type="button" disabled={disabled} onClick={() => setMenuOpen(true)}
+          <button ref={tileRef} type="button" disabled={disabled} onClick={openMenu}
             aria-haspopup="dialog" aria-expanded={menuOpen}
             aria-label={hasVisual ? '更换衣物照片' : '添加衣物照片'}
             aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}
@@ -111,11 +126,11 @@ export function ImagePicker({
         </div>
 
         {aside ? <div className="min-w-0 flex-1">{aside}</div> : (
-          <Button variant="secondary" size="small" disabled={disabled} onClick={() => setMenuOpen(true)}>
+          <Button variant="secondary" size="small" disabled={disabled} onClick={openMenu}>
             {hasVisual ? '更换图片' : '选择或拍照'}
           </Button>
         )}
-      </div>
+      </div>}
 
       {error && <p id={errorId} className="mt-2 text-xs text-danger" role="alert">{error}</p>}
 
@@ -132,10 +147,12 @@ export function ImagePicker({
                 }}
                 onCloseAutoFocus={(event) => {
                   event.preventDefault()
-                  tileRef.current?.focus()
+                  if (focusTarget.current?.isConnected) focusTarget.current.focus()
+                  else tileRef.current?.focus()
                 }}>
                 <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-control/35 sm:hidden" />
                 <Radix.Title className="sr-only">选择图片来源</Radix.Title>
+                {trigger && <Radix.Description className="sr-only">选图后会自动上传并开始 AI 录入。</Radix.Description>}
                 <div className="divide-y divide-line p-2 sm:p-2">
                   <button type="button" onClick={() => openSource('camera')}
                     className="touch-target flex min-h-12 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-rail focus-visible:-outline-offset-2">

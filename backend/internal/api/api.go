@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/TeemoSun/wearledger/internal/aiintake"
 	"github.com/TeemoSun/wearledger/internal/config"
 	"github.com/TeemoSun/wearledger/internal/database"
 	"github.com/TeemoSun/wearledger/internal/media"
@@ -37,6 +38,8 @@ type server struct {
 	uploadSlot chan struct{}
 	cutoutSlot chan struct{}
 	dummyHash  []byte
+	aiClient   *aiintake.Client
+	aiSecrets  *aiintake.Secrets
 }
 
 func New(cfg config.Config, db *database.Store, storage *media.Storage, loc *time.Location) (http.Handler, error) {
@@ -44,8 +47,12 @@ func New(cfg config.Config, db *database.Store, storage *media.Storage, loc *tim
 	if err != nil {
 		return nil, err
 	}
+	secrets, err := aiintake.NewSecrets(cfg.AIKeySeed())
+	if err != nil {
+		return nil, err
+	}
 	s := &server{
-		cfg: cfg, db: db, media: storage, location: loc,
+		cfg: cfg, db: db, media: storage, location: loc, aiClient: aiintake.NewClient(), aiSecrets: secrets,
 		tokens: security.NewTokens(cfg.JWTSecret), limiter: security.NewLoginLimiter(),
 		network:    security.Network{TrustProxy: cfg.TrustProxy, TrustedProxies: cfg.TrustedProxies},
 		bcryptSlot: make(chan struct{}, 4), uploadSlot: make(chan struct{}, 2), cutoutSlot: make(chan struct{}, 1), dummyHash: dummyHash,
@@ -72,6 +79,12 @@ func (s *server) routes() http.Handler {
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
+			r.Get("/ai/settings", s.getAISettings)
+			r.Put("/ai/settings", s.putAISettings)
+			r.Post("/ai/settings/test", s.testAISettings)
+			r.Get("/ai/jobs", s.listAIJobs)
+			r.Post("/ai/jobs", s.createAIJob)
+			r.Post("/ai/jobs/{id}/retry", s.retryAIJob)
 			r.Get("/preferences", s.getPreferences)
 			r.Put("/preferences", s.putPreferences)
 			r.Get("/categories", s.listCategories)
@@ -110,6 +123,8 @@ func requestTimeout(next http.Handler) http.Handler {
 		switch {
 		case r.URL.Path == "/api/health":
 			timeout = 2 * time.Second
+		case r.URL.Path == "/api/ai/settings/test":
+			timeout = 45 * time.Second
 		case strings.HasPrefix(r.URL.Path, "/api/export/"):
 			timeout = 60 * time.Second
 		}
