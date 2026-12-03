@@ -297,3 +297,79 @@ func TestWebPChecksFrameDimensionsBeforeDecode(t *testing.T) {
 		t.Fatalf("expected WebP dimension rejection, got %v", err)
 	}
 }
+
+func TestPNGAndWebPExifOrientation(t *testing.T) {
+	// Both fixtures are 16x8 with a dark left half and a light right half.
+	const webpFixture = "UklGRigAAABXRUJQVlA4TBwAAAAvD8ABAA9wHPPjmB/HfP7jAWLBZP7SnSlE9D9y"
+	webp, err := base64.StdEncoding.DecodeString(webpFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewGray(image.Rect(0, 0, 16, 8))
+	for y := range 8 {
+		for x := range 16 {
+			shade := uint8(30)
+			if x >= 8 {
+				shade = 230
+			}
+			img.SetGray(x, y, color.Gray{Y: shade})
+		}
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, img); err != nil {
+		t.Fatal(err)
+	}
+	exif := jpegWithOrientation([]byte{0xff, 0xd8}, 6, binary.LittleEndian)[6:]
+	tiff := exif[6:]
+	// A PNG eXIf chunk contains raw TIFF data, with a CRC over the type and data.
+	pngChunk := binary.BigEndian.AppendUint32(nil, uint32(len(tiff)))
+	pngChunk = append(pngChunk, []byte("eXIf")...)
+	pngChunk = append(pngChunk, tiff...)
+	pngChunk = binary.BigEndian.AppendUint32(pngChunk, crc32.ChecksumIEEE(pngChunk[4:]))
+	pngData := append(bytes.Clone(encoded.Bytes()[:33]), pngChunk...)
+	pngData = append(pngData, encoded.Bytes()[33:]...)
+
+	// Write VP8X with the EXIF bit and dimensions, followed by the VP8L and EXIF chunks.
+	webpData := append(bytes.Clone(webp[:12]), []byte("VP8X\x0a\x00\x00\x00\x08\x00\x00\x00\x0f\x00\x00\x07\x00\x00")...)
+	webpData = append(webpData, webp[12:]...)
+	webpData = append(webpData, []byte("EXIF")...)
+	webpData = binary.LittleEndian.AppendUint32(webpData, uint32(len(exif)))
+	webpData = append(webpData, exif...)
+	binary.LittleEndian.PutUint32(webpData[4:8], uint32(len(webpData)-8))
+
+	for _, tc := range []struct {
+		name string
+		data []byte
+	}{{"PNG", pngData}, {"WebP", webpData}} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, err := New(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			original, thumbnail, err := store.Save(bytes.NewReader(tc.data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			src, err := store.VisionImage(original, 896)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file, _, err := store.Open(thumbnail)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			thumb, err := jpeg.Decode(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, img := range []image.Image{src, thumb} {
+				top := color.GrayModel.Convert(img.At(4, 2)).(color.Gray).Y
+				bottom := color.GrayModel.Convert(img.At(4, 13)).(color.Gray).Y
+				if img.Bounds().Size() != image.Pt(8, 16) || top > 45 || bottom < 215 {
+					t.Errorf("oriented image = %v, top=%d bottom=%d", img.Bounds(), top, bottom)
+				}
+			}
+		})
+	}
+}

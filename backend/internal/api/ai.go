@@ -256,3 +256,25 @@ func (s *server) requireAIReady(w http.ResponseWriter, r *http.Request) bool {
 	}
 	return false
 }
+
+func (s *server) deleteAIJob(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	user := r.Context().Value(sessionKey{}).(session).user
+	// Complete file cleanup even when the browser disconnects during deletion.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	defer cancel()
+	job, err := s.db.DeleteFailedAIJob(ctx, user.ID, id)
+	if errors.Is(err, database.ErrNotFound) {
+		problem(w, http.StatusConflict, "仅失败的任务可以移除")
+		return
+	}
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	s.removeImages(database.Images{ImagePath: job.OriginalPath, ThumbPath: job.ThumbPath})
+	w.WriteHeader(http.StatusNoContent)
+}

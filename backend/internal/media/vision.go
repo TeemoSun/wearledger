@@ -32,11 +32,7 @@ func (s *Storage) VisionImage(name string, longEdge int) (*image.RGBA, error) {
 	if err != nil {
 		return nil, ErrFormat
 	}
-	if format == "jpeg" {
-		if src, ok := img.(image.RGBA64Image); ok {
-			img = orientedJPEG{src, jpegOrientation(data)}
-		}
-	}
+	img = orientImage(img, data, format)
 	bounds := img.Bounds()
 	if format == "gif" {
 		bounds = image.Rect(0, 0, cfg.Width, cfg.Height)

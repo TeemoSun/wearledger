@@ -96,7 +96,7 @@ func TestJobRetryRepairsAndSavesExactlyOnce(t *testing.T) {
 	}))
 	defer model.Close()
 
-	worker, err := NewWorker(store, storage, sidecar.URL+"/cutout", seed)
+	worker, err := NewWorker(store, storage, cutout.NewClient(storage, sidecar.URL+"/cutout"), seed)
 	if err != nil {
 		t.Fatal(err)
 	}

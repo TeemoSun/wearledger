@@ -101,13 +101,7 @@ func (s *Storage) Save(reader io.Reader) (original, thumb string, err error) {
 	} else if bounds.Dx() != cfg.Width || bounds.Dy() != cfg.Height {
 		return "", "", ErrFormat
 	}
-	if name == "jpeg" {
-		if orientation := jpegOrientation(data); orientation != 1 {
-			if source, ok := img.(image.RGBA64Image); ok {
-				img = orientedJPEG{source, orientation}
-			}
-		}
-	}
+	img = orientImage(img, data, name)
 
 	key, err := imageKey()
 	if err != nil {

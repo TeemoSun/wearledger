@@ -10,16 +10,19 @@ import (
 
 func TestRequestTimeouts(t *testing.T) {
 	for _, tc := range []struct {
-		path string
-		want time.Duration
+		method string
+		path   string
+		want   time.Duration
 	}{
-		{"/api/garments", 15 * time.Second},
-		{"/api/export/csv", 60 * time.Second},
-		{"/api/export/json", 60 * time.Second},
-		{"/api/health", 2 * time.Second},
+		{http.MethodGet, "/api/garments", 15 * time.Second},
+		{http.MethodGet, "/api/export/csv", 60 * time.Second},
+		{http.MethodGet, "/api/export/json", 60 * time.Second},
+		{http.MethodGet, "/api/health", 2 * time.Second},
+		{http.MethodPost, "/api/garments/1/image/cutout/preview", 40 * time.Second},
+		{http.MethodPut, "/api/garments/1/image/cutout", 40 * time.Second},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, nil)
+			req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 			before := time.Now()
 			var ctx context.Context
 			requestTimeout(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {

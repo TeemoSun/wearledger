@@ -312,6 +312,7 @@ export function PurchaseFields({
           currency={currency}
           value={purchasePrice}
           onChange={(event) => onPurchasePriceChange(event.target.value)}
+          placeholder={allowIncomplete ? '留空表示未知' : undefined}
           required={!allowIncomplete}
           {...controlErrorProps(errorId, invalid, 'purchase_price')}
         />

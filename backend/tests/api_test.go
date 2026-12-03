@@ -23,6 +23,7 @@ import (
 
 	"github.com/TeemoSun/wearledger/internal/api"
 	"github.com/TeemoSun/wearledger/internal/config"
+	"github.com/TeemoSun/wearledger/internal/cutout"
 	"github.com/TeemoSun/wearledger/internal/database"
 	"github.com/TeemoSun/wearledger/internal/media"
 	"github.com/TeemoSun/wearledger/internal/service"
@@ -86,7 +87,7 @@ func setupWithCutout(t *testing.T, behindProxy bool, endpoint string) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := api.New(cfg, store, uploads, loc)
+	handler, err := api.New(cfg, store, uploads, loc, cutout.NewClient(uploads, endpoint))
 	if err != nil {
 		t.Fatal(err)
 	}

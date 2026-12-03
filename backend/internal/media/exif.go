@@ -5,7 +5,74 @@ import (
 	"encoding/binary"
 	"image"
 	"image/color"
+	"io"
+
+	"golang.org/x/image/riff"
 )
+
+func orientImage(img image.Image, data []byte, format string) image.Image {
+	orientation := uint16(1)
+	switch format {
+	case "jpeg":
+		orientation = jpegOrientation(data)
+	case "png":
+		orientation = pngOrientation(data)
+	case "webp":
+		orientation = webpOrientation(data)
+	}
+	if source, ok := img.(image.RGBA64Image); ok && orientation > 1 {
+		return orientedImage{source, orientation}
+	}
+	return img
+}
+
+func pngOrientation(data []byte) uint16 {
+	// The image decoder has already checked the PNG signature and image data.
+	if len(data) < 8 {
+		return 1
+	}
+	data = data[8:]
+	for len(data) >= 12 {
+		size := uint64(binary.BigEndian.Uint32(data[:4]))
+		if size > uint64(len(data)-12) {
+			break
+		}
+		end := 8 + int(size)
+		switch string(data[4:8]) {
+		case "eXIf":
+			if orientation := tiffOrientation(data[8:end]); orientation != 0 {
+				return orientation
+			}
+		case "IEND":
+			return 1
+		}
+		data = data[end+4:]
+	}
+	return 1
+}
+
+func webpOrientation(data []byte) uint16 {
+	kind, chunks, err := riff.NewReader(bytes.NewReader(data))
+	if err != nil || kind != (riff.FourCC{'W', 'E', 'B', 'P'}) {
+		return 1
+	}
+	for {
+		id, size, reader, err := chunks.Next()
+		if err != nil || size > uint32(len(data)) {
+			return 1
+		}
+		if id == (riff.FourCC{'E', 'X', 'I', 'F'}) {
+			exif, err := io.ReadAll(reader)
+			if err != nil {
+				return 1
+			}
+			exif, _ = bytes.CutPrefix(exif, []byte("Exif\x00\x00"))
+			if orientation := tiffOrientation(exif); orientation != 0 {
+				return orientation
+			}
+		}
+	}
+}
 
 func jpegOrientation(data []byte) uint16 {
 	if len(data) < 2 || data[0] != 0xff || data[1] != 0xd8 {
@@ -73,12 +140,12 @@ func tiffOrientation(data []byte) uint16 {
 }
 
 // Present the orientation to the scaler without allocating another full-size image.
-type orientedJPEG struct {
+type orientedImage struct {
 	image.RGBA64Image
 	orientation uint16
 }
 
-func (img orientedJPEG) Bounds() image.Rectangle {
+func (img orientedImage) Bounds() image.Rectangle {
 	bounds := img.RGBA64Image.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
 	if img.orientation >= 5 {
@@ -87,11 +154,11 @@ func (img orientedJPEG) Bounds() image.Rectangle {
 	return image.Rect(0, 0, w, h)
 }
 
-func (img orientedJPEG) At(x, y int) color.Color {
+func (img orientedImage) At(x, y int) color.Color {
 	return img.RGBA64At(x, y)
 }
 
-func (img orientedJPEG) RGBA64At(x, y int) color.RGBA64 {
+func (img orientedImage) RGBA64At(x, y int) color.RGBA64 {
 	bounds := img.RGBA64Image.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
 	switch img.orientation {

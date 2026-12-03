@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -11,9 +12,12 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+	"unicode"
 )
 
 const (
@@ -24,9 +28,10 @@ const (
 )
 
 var (
-	ErrOutputLimit = errors.New("视觉模型达到输出上限")
-	ErrJSON        = errors.New("视觉模型返回的资料格式不正确")
-	errTransient   = errors.New("视觉服务暂时不可用")
+	ErrOutputLimit    = errors.New("视觉模型达到输出上限")
+	ErrJSON           = errors.New("视觉模型返回的资料格式不正确")
+	errTransient      = errors.New("视觉服务暂时不可用")
+	errBlockedAddress = errors.New("provider address is blocked")
 )
 
 type Provider struct {
@@ -78,6 +83,7 @@ func NewClient() *Client {
 				if err != nil {
 					return nil, err
 				}
+				var lastErr error
 				for _, ip := range addrs {
 					ip = ip.Unmap()
 					// Private LAN providers are supported. Block local process and link-local addresses.
@@ -88,8 +94,12 @@ func NewClient() *Client {
 					if dialErr == nil {
 						return conn, nil
 					}
+					lastErr = dialErr
 				}
-				return nil, errors.New("could not connect to provider")
+				if lastErr != nil {
+					return nil, lastErr
+				}
+				return nil, errBlockedAddress
 			},
 			ForceAttemptHTTP2:     true,
 			TLSHandshakeTimeout:   7 * time.Second,
@@ -153,6 +163,8 @@ func (e *providerFailure) Error() string {
 		return "视觉服务拒绝访问，请检查 API Key 和模型权限"
 	case http.StatusNotFound:
 		return "视觉接口或模型不存在，请检查 API 地址和模型名"
+	case 0:
+		return "视觉服务返回错误，请检查模型配置"
 	case http.StatusTooManyRequests:
 		return "视觉服务限流，请稍后重试"
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
@@ -162,23 +174,106 @@ func (e *providerFailure) Error() string {
 	}
 }
 
-func DecodeObject(raw string, target any) error {
-	raw = strings.TrimSpace(raw)
-	if strings.HasPrefix(raw, "```") && strings.HasSuffix(raw, "```") {
-		if _, rest, ok := strings.Cut(raw, "\n"); ok {
-			raw = strings.TrimSpace(strings.TrimSuffix(rest, "```"))
+// Some compatible gateways return an error envelope with HTTP 200, including in SSE.
+func envelopeFailure(raw json.RawMessage) *providerFailure {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	failure := &providerFailure{detail: string(raw)}
+	var fields struct {
+		Status json.RawMessage `json:"status"`
+		Code   json.RawMessage `json:"code"`
+		Type   string          `json:"type"`
+		Param  string          `json:"param"`
+	}
+	if json.Unmarshal(raw, &fields) != nil {
+		return failure
+	}
+	for _, rawCode := range []json.RawMessage{fields.Status, fields.Code} {
+		code, err := strconv.Atoi(strings.Trim(string(rawCode), "\""))
+		if err == nil && code >= 400 && code <= 599 {
+			failure.status = code
+			return failure
 		}
 	}
-	if !strings.HasPrefix(raw, "{") {
+	for _, code := range []string{strings.Trim(string(fields.Code), "\""), fields.Type} {
+		switch code {
+		case "invalid_api_key", "authentication_error":
+			failure.status = http.StatusUnauthorized
+		case "permission_denied", "permission_error":
+			failure.status = http.StatusForbidden
+		case "model_not_found", "not_found_error":
+			failure.status = http.StatusNotFound
+		case "rate_limit_exceeded", "rate_limit_error":
+			failure.status = http.StatusTooManyRequests
+		case "server_error", "internal_server_error", "api_error":
+			failure.status = http.StatusInternalServerError
+		case "invalid_request_error", "invalid_parameter", "unsupported_parameter", "invalid_value":
+			failure.status = http.StatusBadRequest
+		}
+		if failure.status != 0 {
+			return failure
+		}
+	}
+	switch fields.Param {
+	case "response_format", "reasoning_effort", "stream":
+		failure.status = http.StatusBadRequest
+	}
+	return failure
+}
+
+type connectionFailure struct {
+	message string
+	cause   error
+}
+
+func (e *connectionFailure) Error() string { return e.message }
+func (e *connectionFailure) Unwrap() error { return e.cause }
+
+func classifyConnection(err error) error {
+	var dns *net.DNSError
+	var cert *tls.CertificateVerificationError
+	var tlsHeader tls.RecordHeaderError
+	message := ""
+	switch {
+	case errors.As(err, &dns) && dns.IsNotFound:
+		message = "无法解析视觉 API 域名，请检查 API 地址"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		message = "视觉 API 拒绝连接，请检查地址、端口和服务状态"
+	case errors.As(err, &cert):
+		message = "视觉 API 的 TLS 证书校验失败，请检查证书和域名"
+	case errors.As(err, &tlsHeader):
+		message = "视觉 API 无法建立 TLS 连接，请检查 HTTPS 地址和端口"
+	case errors.Is(err, errBlockedAddress):
+		message = "视觉 API 地址不可访问，请检查 API 地址"
+	default:
+		return &connectionFailure{message: errTransient.Error(), cause: errors.Join(errTransient, err)}
+	}
+	return &connectionFailure{message: message, cause: err}
+}
+
+func DecodeObject(raw string, target any) error {
+	raw = strings.TrimSpace(raw)
+	if strings.HasPrefix(raw, "```") {
+		if _, rest, ok := strings.Cut(raw, "\n"); ok {
+			raw = strings.TrimSpace(rest)
+		}
+	}
+	start := strings.IndexByte(raw, '{')
+	if start < 0 || strings.HasPrefix(raw, "[") || strings.HasPrefix(raw, "\"") {
 		return ErrJSON
 	}
-	decoder := json.NewDecoder(strings.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
+	decoder := json.NewDecoder(strings.NewReader(raw[start:]))
+	var object json.RawMessage
+	if err := decoder.Decode(&object); err != nil {
 		return ErrJSON
 	}
-	var extra json.RawMessage
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+	// Accept surrounding prose or a Markdown fence only around a single object.
+	tail := strings.TrimSpace(raw[start+int(decoder.InputOffset()):])
+	if strings.ContainsAny(tail, "{}") || strings.HasPrefix(tail, "[") || strings.HasPrefix(tail, "\"") || json.Valid([]byte(tail)) {
+		return ErrJSON
+	}
+	if err := json.Unmarshal(object, target); err != nil {
 		return ErrJSON
 	}
 	return nil
@@ -230,12 +325,19 @@ func (c *Client) JSON(ctx context.Context, provider Provider, picture []byte, pr
 			}
 			parts[1].Text = prompt + "\n上次格式校验未通过。逐项检查枚举、字段类型和坐标，输出符合结构的单个 JSON 对象。"
 		case errors.As(failure, &httpFailure) && (httpFailure.status == 400 || httpFailure.status == 422):
+			fields := strings.FieldsFunc(strings.ToLower(httpFailure.detail), func(r rune) bool {
+				return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+			})
 			switch {
-			case request.Format != nil && strings.Contains(httpFailure.detail, "response_format"):
+			case request.Format != nil && slices.Contains(fields, "response_format"):
 				request.Format = nil
-			case request.Effort != "" && strings.Contains(httpFailure.detail, "reasoning_effort"):
-				request.Effort = ""
-			case request.Stream && strings.Contains(httpFailure.detail, "stream"):
+			case request.Effort != "" && slices.Contains(fields, "reasoning_effort"):
+				if request.Effort == "max" {
+					request.Effort = "high"
+				} else {
+					request.Effort = ""
+				}
+			case request.Stream && slices.Contains(fields, "stream"):
 				request.Stream = false
 			default:
 				return failure
@@ -280,20 +382,29 @@ func (c *Client) completion(ctx context.Context, provider Provider, payload prov
 	req.Header.Set("Accept", "text/event-stream, application/json")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return "", errTransient
+		return "", classifyConnection(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 8192))
-		return "", &providerFailure{status: res.StatusCode, detail: strings.ToLower(string(body)), delay: retryDelay(res.Header.Get("Retry-After"))}
+		return "", &providerFailure{status: res.StatusCode, detail: string(body), delay: retryDelay(res.Header.Get("Retry-After"))}
 	}
 	body := io.LimitReader(res.Body, maxProviderBody+1)
 	if strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/event-stream") {
-		return readStream(body)
+		return readStream(body, retryDelay(res.Header.Get("Retry-After")))
 	}
 	var response providerResponse
 	if err := json.NewDecoder(body).Decode(&response); err != nil {
-		return "", ErrJSON
+		var syntax *json.SyntaxError
+		var valueType *json.UnmarshalTypeError
+		if errors.As(err, &syntax) || errors.As(err, &valueType) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			return "", ErrJSON
+		}
+		return "", classifyConnection(err)
+	}
+	if failure := envelopeFailure(response.Error); failure != nil {
+		failure.delay = retryDelay(res.Header.Get("Retry-After"))
+		return "", failure
 	}
 	if len(response.Choices) == 0 {
 		return "", ErrJSON
@@ -302,7 +413,7 @@ func (c *Client) completion(ctx context.Context, provider Provider, payload prov
 	return checkAnswer(ch.Message.Content, ch.Finish)
 }
 
-func readStream(body io.Reader) (string, error) {
+func readStream(body io.Reader, delay time.Duration) (string, error) {
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 4096), 1024*1024)
 	var answer strings.Builder
@@ -322,8 +433,9 @@ func readStream(body io.Reader) (string, error) {
 		if err := json.Unmarshal([]byte(data), &response); err != nil {
 			return "", ErrJSON
 		}
-		if len(response.Error) > 0 && string(response.Error) != "null" {
-			return "", errTransient
+		if failure := envelopeFailure(response.Error); failure != nil {
+			failure.delay = delay
+			return "", failure
 		}
 		if len(response.Choices) == 0 {
 			continue
@@ -337,7 +449,10 @@ func readStream(body io.Reader) (string, error) {
 			finish = ch.Finish
 		}
 	}
-	if scanner.Err() != nil || (finish == "" && !terminated) {
+	if err := scanner.Err(); err != nil {
+		return "", classifyConnection(err)
+	}
+	if finish == "" && !terminated {
 		return "", errTransient
 	}
 	return checkAnswer(answer.String(), finish)

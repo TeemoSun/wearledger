@@ -331,7 +331,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
         </>}
       </Dialog>
       {cutout && <GarmentCutoutDialog garment={cutout}
-        onDirtyChange={(dirty) => draft.update({ dirty: Boolean(dirty || file || wearDate || note) })}
+        onDirtyChange={(dirty) => draft.update({ dirty: Boolean(dirty || file || wearDate !== defaultToday || note) })}
         onSaving={(saving) => setBusy(saving ? 'cutout' : '')}
         onClose={() => { setCutout(undefined); reload() }}
         onSaved={() => { setCutout(undefined); updated('抠图已保存') }} />}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TeemoSun/wearledger/internal/cutout"
 	"github.com/TeemoSun/wearledger/internal/database"
 	"github.com/TeemoSun/wearledger/internal/media"
 )
@@ -23,21 +24,21 @@ const (
 type Worker struct {
 	store   *database.Store
 	storage *media.Storage
-	cutout  string
+	cutout  *cutout.Client
 	client  *Client
 	secrets *Secrets
 }
 
-func NewWorker(store *database.Store, storage *media.Storage, cutoutURL, seed string) (*Worker, error) {
+func NewWorker(store *database.Store, storage *media.Storage, cutoutClient *cutout.Client, seed string) (*Worker, error) {
 	secrets, err := NewSecrets(seed)
 	if err != nil {
 		return nil, err
 	}
-	return &Worker{store: store, storage: storage, cutout: cutoutURL, client: NewClient(), secrets: secrets}, nil
+	return &Worker{store: store, storage: storage, cutout: cutoutClient, client: NewClient(), secrets: secrets}, nil
 }
 
 func (w *Worker) Run(ctx context.Context) {
-	if w.cutout == "" {
+	if !w.cutout.Enabled() {
 		return
 	}
 	timer := time.NewTimer(0)
@@ -156,7 +157,7 @@ func (w *Worker) process(ctx context.Context, job database.AIJob) error {
 	if err := stage("segmenting"); err != nil {
 		return err
 	}
-	data, mask, err := cutImage(ctx, w.storage, w.cutout, job.OriginalPath, guide)
+	data, mask, err := cutImage(ctx, w.cutout, job.OriginalPath, guide)
 	if err != nil {
 		return err
 	}
@@ -196,7 +197,7 @@ func (w *Worker) process(ctx context.Context, job database.AIJob) error {
 		if !valid {
 			return errors.New("无法可靠地修复抠图边界")
 		}
-		revised, next, err := cutImage(ctx, w.storage, w.cutout, job.OriginalPath, guide)
+		revised, next, err := cutImage(ctx, w.cutout, job.OriginalPath, guide)
 		if err != nil {
 			return err
 		}

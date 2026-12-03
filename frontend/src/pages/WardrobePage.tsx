@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, CheckSquare, LayoutGrid, List, Plus, Search, Shirt, Sparkles, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { aiJobsPath, retryAIJob, uploadAIJob, type AIJob, type AIJobs } from '@/api/ai'
+import { aiJobsPath, deleteAIJob, retryAIJob, uploadAIJob, type AIJob, type AIJobs } from '@/api/ai'
 import { errorMessage } from '@/api/client'
 import { addWear } from '@/api/garments'
 import { categoryOptions } from '@/components/garments/categoryOptions'
@@ -92,6 +92,8 @@ export default function WardrobePage() {
   const catalog = useCategories()
   const { data: jobData, error: jobError, reload: reloadJobs } = useApiData<AIJobs>(aiJobsPath, 0, 'same-query', hasRunningJobs)
   const [localJobs, setLocalJobs] = useState<{ snapshot?: AIJobs; jobs: AIJob[] }>()
+  const [removedJobs, setRemovedJobs] = useState<ReadonlySet<number>>(emptyPending)
+  const [jobToRemove, setJobToRemove] = useState<AIJob>()
   const [uploading, setUploading] = useState(false)
   const uploadSlot = useRef(false)
   const [retryUpload, setRetryUpload] = useState<{ file: File; key: string }>()
@@ -259,16 +261,31 @@ export default function WardrobePage() {
     }
   }
 
+  async function removeJob(job: AIJob) {
+    try {
+      await deleteAIJob(job.id)
+      setRemovedJobs((current) => new Set(current).add(job.id))
+      toast('已移除失败的录入任务')
+    } finally {
+      reloadJobs()
+    }
+  }
+
+  const items = wardrobe.data?.items ?? []
   const jobs = new Map((jobData?.jobs ?? emptyJobs).map((job) => [job.id, job]))
   if (localJobs && localJobs.snapshot === jobData) {
     for (const job of localJobs.jobs) {
       if (job.status !== 'done' || !jobs.has(job.id)) jobs.set(job.id, job)
     }
   }
+  for (const id of removedJobs) jobs.delete(id)
+  const allJobs = Array.from(jobs.values())
+  const runningJobs = allJobs.filter((job) => job.status === 'queued' || job.status === 'running').length
+  const currentGarmentIDs = new Set(items.map((item) => item.id))
   const displayJobs = page === 1 && !hasFilters && sort === defaultSort
-    ? Array.from(jobs.values()).sort((left, right) => right.id - left.id)
+    ? allJobs.filter((job) => job.status !== 'done' || (job.garment_id !== undefined && currentGarmentIDs.has(job.garment_id)))
+      .sort((left, right) => right.id - left.id)
     : emptyJobs
-  const runningJobs = displayJobs.filter((job) => job.status === 'queued' || job.status === 'running').length
   const doneKey = (jobData?.jobs ?? emptyJobs).filter((job) => job.status === 'done').map((job) => job.id).join(',')
   const reloadWardrobe = wardrobe.reload
   const reloadCatalog = catalog.reload
@@ -286,7 +303,6 @@ export default function WardrobePage() {
     return () => document.removeEventListener('visibilitychange', refreshOnReturn)
   }, [reloadJobs])
 
-  const items = wardrobe.data?.items ?? []
   const allOnPage = items.length > 0 && Boolean(selected && items.every((item) => selected.has(item.id)))
 
   function toggleSelection(garments: Garment[], remove: boolean) {
@@ -442,7 +458,7 @@ export default function WardrobePage() {
       </div>}
       {wardrobe.error && <Card className="mb-4"><ErrorState message={wardrobe.error} retry={wardrobe.reload} /></Card>}
       {(displayJobs.length > 0 || wardrobe.data) && (items.length || displayJobs.length ? <GarmentCollection items={items} categories={categoryMap} view={view}
-        aiJobs={displayJobs} retryingJobs={retrying} onRetryJob={(job) => void retryJob(job)}
+        aiJobs={displayJobs} retryingJobs={retrying} onRetryJob={(job) => void retryJob(job)} onRemoveJob={setJobToRemove}
         currency={currency} detailHref={detailHref} wear={(item) => void wear(item)}
         pending={pending} wearDisabled={stale} preloadDetail={loadGarmentDetailDialog}
         selection={selected && {
@@ -491,6 +507,8 @@ export default function WardrobePage() {
             wardrobe.reload()
           }} />}
       </Suspense>
+      {jobToRemove && <ConfirmDialog title="移除失败的录入任务？" description="这次上传的照片将一起删除。"
+        action="移除任务" onClose={() => setJobToRemove(undefined)} onConfirm={() => removeJob(jobToRemove)} />}
       {protection.confirmation && <ConfirmDialog {...protection.confirmation} />}
     </>
   )

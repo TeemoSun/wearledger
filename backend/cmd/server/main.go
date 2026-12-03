@@ -16,6 +16,7 @@ import (
 	"github.com/TeemoSun/wearledger/internal/aiintake"
 	"github.com/TeemoSun/wearledger/internal/api"
 	"github.com/TeemoSun/wearledger/internal/config"
+	"github.com/TeemoSun/wearledger/internal/cutout"
 	"github.com/TeemoSun/wearledger/internal/database"
 	"github.com/TeemoSun/wearledger/internal/media"
 )
@@ -84,11 +85,12 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	handler, err := api.New(cfg, store, storage, loc)
+	cutoutClient := cutout.NewClient(storage, cfg.CutoutURL)
+	handler, err := api.New(cfg, store, storage, loc, cutoutClient)
 	if err != nil {
 		return err
 	}
-	worker, err := aiintake.NewWorker(store, storage, cfg.CutoutURL, cfg.AIKeySeed())
+	worker, err := aiintake.NewWorker(store, storage, cutoutClient, cfg.AIKeySeed())
 	if err != nil {
 		return err
 	}

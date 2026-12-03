@@ -82,7 +82,8 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const [editedPurchaseDate, setEditedPurchaseDate] = useState<string>()
   const purchaseDate = editedPurchaseDate ?? saved?.purchase_date ?? garment?.purchase_date ?? appToday
   const [purchasePrice, setPurchasePrice] = useState(garment?.purchase_price_unknown ? '' : String(garment?.purchase_price ?? 0))
-  const allowIncomplete = Boolean(garment && (!garment.purchase_date || garment.purchase_price_unknown || !garment.seasons.length))
+  const currentGarment = saved ?? garment
+  const allowIncomplete = Boolean(currentGarment && (!currentGarment.purchase_date || currentGarment.purchase_price_unknown || !currentGarment.seasons.length))
   const [wearCount, setWearCount] = useState(String(garment?.wear_count ?? 0))
   const [soldDate, setSoldDate] = useState(garment?.sold_date ?? '')
   const [soldPrice, setSoldPrice] = useState(garment?.sold_price != null ? String(garment.sold_price) : '')
