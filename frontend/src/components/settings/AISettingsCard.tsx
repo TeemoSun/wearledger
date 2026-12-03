@@ -77,7 +77,11 @@ function ModelForm({ initial }: { initial: AISettings }) {
         <label htmlFor="ai-provider-key" className="form-label">API Key</label>
         <Input id="ai-provider-key" type="password" autoComplete="new-password" spellCheck={false}
           value={key} onChange={(event) => setKey(event.target.value)} disabled={!!busy}
-          placeholder={canKeepKey ? '已保存，留空可沿用' : '输入模型服务的 API Key'} required={!canKeepKey} />
+          placeholder={canKeepKey ? '已保存，留空可沿用' : '输入模型服务的 API Key'} required={!canKeepKey}
+          aria-describedby={saved.has_key && !saved.configured ? 'ai-provider-key-warning' : undefined} />
+        {saved.has_key && !saved.configured && <p id="ai-provider-key-warning" className="mt-2 text-sm text-caution">
+          原有 API Key 已无法解密，请重新填写并保存。
+        </p>}
       </div>
     </div>
     <p className="text-xs leading-5 text-dim">AI 录入会将处理用的照片发送给此模型服务。每次请求的输出上限为 {saved.max_tokens.toLocaleString('zh-CN')} tokens。</p>

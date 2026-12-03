@@ -10,7 +10,6 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"image/png"
-	"io"
 	"strconv"
 	"strings"
 	"unicode"
@@ -18,7 +17,6 @@ import (
 
 	"github.com/TeemoSun/wearledger/internal/cutout"
 	"github.com/TeemoSun/wearledger/internal/database"
-	"github.com/TeemoSun/wearledger/internal/media"
 	"github.com/TeemoSun/wearledger/internal/service"
 	imagedraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
@@ -267,18 +265,16 @@ func reasonableMask(img image.Image) bool {
 	return ratio >= .005 && ratio <= .96
 }
 
-func cutImage(ctx context.Context, storage *media.Storage, endpoint, name string, guide cutout.Guide) ([]byte, image.Image, error) {
-	reader, err := cutout.Auto(ctx, storage, endpoint, name, guide)
+func cutImage(ctx context.Context, client *cutout.Client, name string, guide cutout.Guide) ([]byte, image.Image, error) {
+	data, err := client.Auto(ctx, name, guide)
 	if err != nil {
+		if errors.Is(err, cutout.ErrInvalidImage) {
+			return nil, nil, errors.New("抠图结果读取失败")
+		}
 		if errors.Is(err, cutout.ErrNoMask) {
 			return nil, nil, errors.New("未识别到可靠的衣物边界")
 		}
 		return nil, nil, errors.New("本地抠图服务暂时不可用，请稍后重试")
-	}
-	defer reader.Close()
-	data, err := io.ReadAll(io.LimitReader(reader, media.MaxBytes+1))
-	if err != nil || len(data) > media.MaxBytes {
-		return nil, nil, errors.New("抠图结果读取失败")
 	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width < 1 || cfg.Height < 1 || max(cfg.Width, cfg.Height) > 1600 {

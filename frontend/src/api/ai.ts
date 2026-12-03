@@ -53,6 +53,10 @@ export function uploadAIJob(file: File, requestKey: string) {
   return api<AIJob>(aiJobsPath, { method: 'POST', headers: { 'Idempotency-Key': requestKey }, body })
 }
 
+export function deleteAIJob(id: number) {
+  return api<void>(`${aiJobsPath}/${id}`, { method: 'DELETE' })
+}
+
 export function retryAIJob(id: number) {
   return api<AIJob>(`${aiJobsPath}/${id}/retry`, { method: 'POST' })
 }

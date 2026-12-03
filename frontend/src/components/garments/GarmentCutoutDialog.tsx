@@ -206,7 +206,7 @@ export function GarmentCutoutDialog({ garment, onClose, onSaved, onDirtyChange, 
                   onPointerCancel={(event) => endStroke(event, false)} onLostPointerCapture={(event) => endStroke(event, false)}
                   onKeyDown={handleKeys} onBlur={() => setKeyboardPoint(undefined)}>
                   {imageFailed ? <p role="alert" className="px-4 text-center text-sm text-danger">原图加载失败，请重新打开抠图。</p>
-                    : <img src={garment.thumb_url || garment.image_url} className={cn(imageSize, 'pointer-events-none',
+                    : <img src={garment.image_url} className={cn(imageSize, 'pointer-events-none',
                         cutoutURL && 'max-sm:opacity-45')} draggable={false} alt={garment.name}
                         onLoad={() => setImageLoaded(true)} onError={() => setImageFailed(true)} />}
                   {cutoutURL && imageLoaded && <img src={cutoutURL} alt="" draggable={false}

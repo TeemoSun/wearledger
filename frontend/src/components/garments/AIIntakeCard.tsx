@@ -33,23 +33,32 @@ export function IntakeStatus({ job }: { job: AIJob }) {
   </div>
 }
 
-export function IntakeRetry({ job, retrying, onRetry, className }: {
-  job: AIJob; retrying?: boolean; onRetry: (job: AIJob) => void; className?: string
-}) {
-  return job.status === 'failed' && <Button variant="secondary" size="small" className={className} busy={retrying}
-    onClick={() => onRetry(job)} aria-label="重试 AI 录入">
-    {!retrying && <RotateCcw size={14} aria-hidden="true" />}重试
-  </Button>
+interface IntakeActionsProps {
+  job: AIJob
+  retrying?: boolean
+  onRetry: (job: AIJob) => void
+  onRemove: (job: AIJob) => void
+  className?: string
 }
 
-export function AIIntakeCard({ job, retrying, onRetry }: {
-  job: AIJob; retrying?: boolean; onRetry: (job: AIJob) => void
-}) {
+export function IntakeActions({ job, retrying, onRetry, onRemove, className }: IntakeActionsProps) {
+  return job.status === 'failed' && <div className={cn('flex flex-wrap gap-1.5', className)}>
+    <Button size="small" className="max-sm:min-h-11" busy={retrying}
+      onClick={() => onRetry(job)} aria-label="重试 AI 录入">
+      {!retrying && <RotateCcw size={14} aria-hidden="true" />}重试
+    </Button>
+    <Button variant="ghost" size="small" className="max-sm:min-h-11" disabled={retrying}
+      onClick={() => onRemove(job)} aria-label="移除失败的 AI 录入任务">移除</Button>
+  </div>
+}
+
+export function AIIntakeCard(props: IntakeActionsProps) {
+  const { job } = props
   return <article className="flex min-w-0 flex-col rounded-xl border border-line bg-panel shadow-panel" aria-label="AI 录入任务">
     <IntakePhoto job={job} />
     <div className="flex min-h-26 flex-1 flex-col gap-2 px-2.5 py-2.5 sm:min-h-32 sm:p-3">
       <IntakeStatus job={job} />
-      <IntakeRetry job={job} onRetry={onRetry} retrying={retrying} className="mt-auto self-start max-sm:min-h-11" />
+      <IntakeActions {...props} className="mt-auto self-start" />
     </div>
   </article>
 }

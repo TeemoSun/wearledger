@@ -2,13 +2,18 @@ package aiintake
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 )
 
@@ -102,5 +107,103 @@ func TestProviderDoesNotRetryAuthErrorsOrExhaustedLowBudget(t *testing.T) {
 				t.Fatalf("unexpected auth error: %v", err)
 			}
 		})
+	}
+}
+
+func TestProviderErrorEnvelopes(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				const body = `{"error":{"code":"invalid_api_key","message":"private upstream detail"}}`
+				if stream {
+					w.Header().Set("Content-Type", "text/event-stream")
+					fmt.Fprintf(w, "data: %s\n\n", body)
+				} else {
+					w.Header().Set("Content-Type", "application/json")
+					fmt.Fprint(w, body)
+				}
+			}))
+			defer server.Close()
+
+			client := &Client{http: server.Client()}
+			err := client.JSON(t.Context(), Provider{BaseURL: server.URL, Effort: "max"}, nil, "test", func(string) error {
+				t.Error("model validation ran on an error response")
+				return nil
+			})
+			var failure *providerFailure
+			if !errors.As(err, &failure) || failure.status != 401 || calls.Load() != 1 ||
+				!strings.Contains(failure.detail, "private upstream detail") || strings.Contains(err.Error(), "private upstream detail") {
+				t.Fatalf("error=%v calls=%d", err, calls.Load())
+			}
+		})
+	}
+}
+
+func TestProviderNegotiatesReasoningEffort(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req providerRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			http.Error(w, "bad request", 400)
+			return
+		}
+		switch call := calls.Add(1); call {
+		case 1, 2:
+			if want := []string{"max", "high"}[call-1]; req.Effort != want {
+				t.Errorf("effort=%q, want %q", req.Effort, want)
+			}
+			if call == 1 {
+				w.WriteHeader(http.StatusBadRequest)
+			}
+			fmt.Fprint(w, `{"error":{"type":"invalid_request_error","param":"reasoning_effort"}}`)
+		case 3:
+			if req.Effort != "" {
+				t.Errorf("effort=%q, want omitted", req.Effort)
+			}
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"以下是结果：\n{\"ok\":true,\"extra\":\"ignored\"}\n识别完成。"}}]}`)
+		default:
+			t.Errorf("unexpected attempt %d", call)
+		}
+	}))
+	defer server.Close()
+
+	client := &Client{http: server.Client()}
+	err := client.JSON(t.Context(), Provider{BaseURL: server.URL, Effort: "max"}, nil, "test", func(raw string) error {
+		var result struct{ OK bool }
+		if err := DecodeObject(raw, &result); err != nil || !result.OK {
+			return ErrJSON
+		}
+		return nil
+	})
+	if err != nil || calls.Load() != 3 {
+		t.Fatalf("error=%v calls=%d", err, calls.Load())
+	}
+}
+
+func TestDecodeObjectRejectsAmbiguousOrInvalidData(t *testing.T) {
+	for _, input := range []string{`[{"ok":true}]`, `{"ok":true} {"ok":false}`, `{"ok":"true"}`} {
+		var result struct{ OK bool }
+		if err := DecodeObject(input, &result); !errors.Is(err, ErrJSON) {
+			t.Errorf("DecodeObject(%q) = %v", input, err)
+		}
+	}
+}
+
+func TestProviderConnectionErrors(t *testing.T) {
+	for _, tc := range []struct {
+		cause   error
+		message string
+	}{
+		{&net.DNSError{IsNotFound: true, Name: "details.example"}, "无法解析"},
+		{syscall.ECONNREFUSED, "拒绝连接"},
+		{&tls.CertificateVerificationError{Err: errors.New("private details")}, "TLS 证书校验失败"},
+	} {
+		err := classifyConnection(tc.cause)
+		if !errors.Is(err, tc.cause) || errors.Is(err, errTransient) || !strings.Contains(err.Error(), tc.message) {
+			t.Errorf("cause %v produced %v", tc.cause, err)
+		}
 	}
 }

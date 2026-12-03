@@ -1,14 +1,13 @@
 package api
 
 import (
+	"bytes"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 
 	"github.com/TeemoSun/wearledger/internal/cutout"
 	"github.com/TeemoSun/wearledger/internal/database"
-	"github.com/TeemoSun/wearledger/internal/media"
 )
 
 type cutoutInput struct {
@@ -36,14 +35,6 @@ func (s *server) refineCutout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	select {
-	case s.cutoutSlot <- struct{}{}:
-		defer func() { <-s.cutoutSlot }()
-	default:
-		w.Header().Set("Retry-After", "1")
-		problem(w, http.StatusServiceUnavailable, "抠图服务正在处理另一张图，请重试")
-		return
-	}
 	source, err := s.db.CutoutSource(r.Context(), id)
 	if err != nil {
 		dataError(w, err)
@@ -55,29 +46,30 @@ func (s *server) refineCutout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	preview := r.Method == http.MethodPost
-	body, err := cutout.Refine(r.Context(), s.media, s.cfg.CutoutURL, source.ImagePath, points, preview)
-	if err != nil {
-		if errors.Is(err, cutout.ErrNoMask) {
-			problem(w, http.StatusUnprocessableEntity, "未能识别衣物边界，请调整笔画后重试")
-		} else {
-			slog.Warn("cutout service request failed", "garment_id", id, "error", err)
-			problem(w, http.StatusBadGateway, "抠图服务暂时不可用，请重试")
-		}
+	data, err := s.cutout.Refine(r.Context(), source.ImagePath, points, preview)
+	switch {
+	case errors.Is(err, cutout.ErrBusy):
+		w.Header().Set("Retry-After", "1")
+		problem(w, http.StatusServiceUnavailable, "抠图服务正在处理另一张图，请重试")
+		return
+	case errors.Is(err, cutout.ErrNoMask):
+		problem(w, http.StatusUnprocessableEntity, "未能识别衣物边界，请调整笔画后重试")
+		return
+	case errors.Is(err, cutout.ErrInvalidImage):
+		problem(w, http.StatusBadGateway, "抠图结果读取失败，请重试")
+		return
+	case err != nil:
+		slog.Warn("cutout service request failed", "garment_id", id, "error", err)
+		problem(w, http.StatusBadGateway, "抠图服务暂时不可用，请重试")
 		return
 	}
-	defer body.Close()
 	if preview {
-		png, err := io.ReadAll(io.LimitReader(body, media.MaxBytes+1))
-		if err != nil || len(png) > media.MaxBytes {
-			problem(w, http.StatusBadGateway, "生成抠图预览失败，请重试")
-			return
-		}
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write(png)
+		_, _ = w.Write(data)
 		return
 	}
 
-	full, thumb, err := s.media.SaveCutout(body)
+	full, thumb, err := s.media.SaveCutout(bytes.NewReader(data))
 	if err != nil {
 		internalError(w, err)
 		return

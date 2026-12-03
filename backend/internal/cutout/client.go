@@ -14,25 +14,44 @@ import (
 	"github.com/TeemoSun/wearledger/internal/media"
 )
 
-var ErrNoMask = errors.New("cutout service could not separate a foreground")
+var (
+	ErrNoMask       = errors.New("cutout service could not separate a foreground")
+	ErrBusy         = errors.New("cutout service is busy")
+	ErrInvalidImage = errors.New("could not read cutout result")
+)
 
-var manualClient = &http.Client{
-	Timeout:       12 * time.Second,
+type Client struct {
+	storage  *media.Storage
+	endpoint string
+	slot     chan struct{}
+}
+
+func NewClient(storage *media.Storage, endpoint string) *Client {
+	return &Client{storage: storage, endpoint: endpoint, slot: make(chan struct{}, 1)}
+}
+
+func (c *Client) Enabled() bool {
+	return c.endpoint != ""
+}
+
+var httpClient = &http.Client{
+	Timeout:       35 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-var autoClient = &http.Client{
-	Timeout:       35 * time.Second,
-	CheckRedirect: manualClient.CheckRedirect,
-}
-
-// Refine streams the stored original to the internal service. The caller closes the returned body.
-func Refine(ctx context.Context, storage *media.Storage, endpoint, original string, points [][]float64, preview bool) (io.ReadCloser, error) {
+// Refine fails fast if another inference is in progress.
+func (c *Client) Refine(ctx context.Context, original string, points [][]float64, preview bool) ([]byte, error) {
 	prompts, err := json.Marshal(points)
 	if err != nil {
 		return nil, err
 	}
-	return request(ctx, manualClient, storage, endpoint, original, "X-Cutout-Points", prompts, preview)
+	select {
+	case c.slot <- struct{}{}:
+		defer func() { <-c.slot }()
+	default:
+		return nil, ErrBusy
+	}
+	return c.request(ctx, c.endpoint, original, "X-Cutout-Points", prompts, preview)
 }
 
 type Guide struct {
@@ -41,8 +60,9 @@ type Guide struct {
 	Remove [][2]float64 `json:"remove,omitempty"`
 }
 
-func Auto(ctx context.Context, storage *media.Storage, endpoint, original string, guide Guide) (io.ReadCloser, error) {
-	u, err := url.Parse(endpoint)
+// Auto waits for the shared inference slot while its job is active.
+func (c *Client) Auto(ctx context.Context, original string, guide Guide) ([]byte, error) {
+	u, err := url.Parse(c.endpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -51,11 +71,17 @@ func Auto(ctx context.Context, storage *media.Storage, endpoint, original string
 	if err != nil {
 		return nil, err
 	}
-	return request(ctx, autoClient, storage, u.String(), original, "X-Cutout-Guide", prompts, false)
+	select {
+	case c.slot <- struct{}{}:
+		defer func() { <-c.slot }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return c.request(ctx, u.String(), original, "X-Cutout-Guide", prompts, false)
 }
 
-func request(ctx context.Context, client *http.Client, storage *media.Storage, endpoint, original, header string, prompts []byte, preview bool) (io.ReadCloser, error) {
-	file, info, err := storage.Open(original)
+func (c *Client) request(ctx context.Context, endpoint, original, header string, prompts []byte, preview bool) ([]byte, error) {
+	file, info, err := c.storage.Open(original)
 	if err != nil {
 		return nil, err
 	}
@@ -70,15 +96,19 @@ func request(ctx context.Context, client *http.Client, storage *media.Storage, e
 	if preview {
 		req.Header.Set("X-Cutout-Preview", "1")
 	}
-	res, err := client.Do(req)
+	res, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
+	defer res.Body.Close()
 	if res.StatusCode == http.StatusOK && res.Header.Get("Content-Type") == "image/png" &&
 		res.Header.Get("X-Cutout-Model") == "edgesam" {
-		return res.Body, nil
+		data, err := io.ReadAll(io.LimitReader(res.Body, media.MaxBytes+1))
+		if err != nil || len(data) > media.MaxBytes {
+			return nil, ErrInvalidImage
+		}
+		return data, nil
 	}
-	res.Body.Close()
 	if res.StatusCode == http.StatusUnprocessableEntity {
 		return nil, ErrNoMask
 	}

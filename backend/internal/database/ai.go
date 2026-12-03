@@ -161,3 +161,8 @@ func (s *Store) FinishAIJob(ctx context.Context, job AIJob, fields GarmentInput,
 	}
 	return tx.Commit()
 }
+
+func (s *Store) DeleteFailedAIJob(ctx context.Context, user, id int64) (AIJob, error) {
+	return scanAIJob(s.db.QueryRowContext(ctx, `DELETE FROM ai_intake_jobs
+  WHERE user_id=$1 AND id=$2 AND status='failed' RETURNING `+aiJobColumns, user, id))
+}

@@ -219,7 +219,7 @@ wearledger/
 
 ## 8. API 接口清单
 
-AI 录入的认证接口包括 `GET/PUT /api/ai/settings`、`POST /api/ai/settings/test`、`GET/POST /api/ai/jobs` 与 `POST /api/ai/jobs/{id}/retry`。上传使用单张图片的 multipart `file` 字段并返回 `202`。列表返回待处理、处理中、失败及最近完成的任务，完成任务带已入库衣物，方便同位置替换。
+AI 录入的认证接口包括 `GET/PUT /api/ai/settings`、`POST /api/ai/settings/test`、`GET/POST /api/ai/jobs`、`POST /api/ai/jobs/{id}/retry` 与 `DELETE /api/ai/jobs/{id}`。上传使用单张图片的 multipart `file` 字段并返回 `202`。列表返回待处理、处理中、失败及最近完成的任务，完成任务带已入库衣物。衣橱仅使用当前衣物页中的数据展示已入库衣物。删除接口仅接受调用者自己的失败任务，成功时返回 `204` 并清理原图和缩略图，其余任务返回 `409`。
 
 - `GET /api/health`：公开健康检查（执行 PostgreSQL `SELECT 1` 与 uploads 目录可写探测）
 - `POST /api/auth/login` / `POST /api/auth/refresh` / `POST /api/auth/logout` / `GET /api/auth/me`

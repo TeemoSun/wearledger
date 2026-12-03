@@ -5,7 +5,7 @@ import { cn } from '@/lib/cn'
 import { seasonInfo } from '@/lib/catalog'
 import { date, money, number } from '@/lib/format'
 import type { Category, Garment, ViewMode } from '@/types/api'
-import { AIIntakeCard, IntakePhoto, IntakeRetry, IntakeStatus } from './AIIntakeCard'
+import { AIIntakeCard, IntakePhoto, IntakeActions, IntakeStatus } from './AIIntakeCard'
 import { GarmentImage } from './GarmentImage'
 import { StatusBadge } from './GarmentBadges'
 
@@ -14,6 +14,7 @@ interface CollectionProps {
   aiJobs?: AIJob[]
   retryingJobs?: ReadonlySet<number>
   onRetryJob: (job: AIJob) => void
+  onRemoveJob: (job: AIJob) => void
   categories: Map<number, Category>
   view: ViewMode
   currency: string
@@ -55,13 +56,13 @@ function seasonText(garment: Garment) {
   return garment.seasons.length === 4 ? '四季' : (garment.seasons.map((season) => seasonInfo[season].short).join('、') || '—')
 }
 
-function MobileLedger({ entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob }: ViewProps) {
+function MobileLedger({ entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob, onRemoveJob }: ViewProps) {
   return <ul aria-label="衣物清单" className="rounded-xl border border-line bg-panel shadow-panel md:hidden">
     {entries.map((entry) => {
-      if ('job' in entry) return <li key={entry.key} className="data-row flex min-h-16 items-start gap-2 px-2.5 py-2.5">
+      if ('job' in entry) return <li key={entry.key} className="data-row grid min-h-16 grid-cols-[auto_minmax(0,1fr)] items-start gap-2 px-2.5 py-2.5">
         <IntakePhoto job={entry.job} compact />
         <div className="min-w-0 flex-1"><IntakeStatus job={entry.job} /></div>
-        <IntakeRetry job={entry.job} retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} className="shrink-0 max-sm:min-h-11" />
+        <IntakeActions job={entry.job} retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} onRemove={onRemoveJob} className="col-start-2" />
       </li>
       const { garment } = entry
       return <li key={entry.key} className="data-row px-2.5 py-2.5 has-checked:bg-mark">
@@ -97,7 +98,7 @@ function MobileLedger({ entries, categories, currency, detailHref, preloadDetail
 }
 
 function GarmentTable(props: ViewProps) {
-  const { entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob } = props
+  const { entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob, onRemoveJob } = props
   return <>
     <MobileLedger {...props} />
     <div className="hidden overflow-x-auto rounded-xl border border-line bg-panel shadow-panel md:block" tabIndex={0} role="region" aria-label="衣物表格">
@@ -127,7 +128,7 @@ function GarmentTable(props: ViewProps) {
                 </div>
               </td>
               <td className="px-3 py-2.5 text-right">
-                <IntakeRetry job={entry.job} retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} />
+                <IntakeActions job={entry.job} retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} onRemove={onRemoveJob} />
               </td>
             </tr>
             const { garment } = entry
@@ -159,11 +160,11 @@ function GarmentTable(props: ViewProps) {
   </>
 }
 
-function GarmentGallery({ entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob }: ViewProps) {
+function GarmentGallery({ entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob, onRemoveJob }: ViewProps) {
   return <div className="grid grid-cols-2 gap-2.5 min-[470px]:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-5">
     {entries.map((entry, index) => {
       if ('job' in entry) return <AIIntakeCard key={entry.key} job={entry.job}
-        retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} />
+        retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} onRemove={onRemoveJob} />
       const { garment } = entry
       const category = categories.get(garment.category_id)
       return <article key={entry.key} className="relative flex min-w-0 flex-col rounded-xl border border-line bg-panel shadow-panel has-checked:border-accent">
@@ -204,9 +205,12 @@ export function GarmentCollection({ view, items, aiJobs = [], ...props }: Collec
     const key = 'ai-' + job.id
     if (job.status !== 'done') {
       entries.push({ key, job })
-    } else if (job.garment) {
-      entries.push({ key, garment: current.get(job.garment.id) ?? job.garment })
-      current.delete(job.garment.id)
+    } else if (job.garment_id !== undefined) {
+      const garment = current.get(job.garment_id)
+      if (garment) {
+        entries.push({ key: 'garment-' + garment.id, garment })
+        current.delete(garment.id)
+      }
     }
   }
   for (const garment of current.values()) entries.push({ key: 'garment-' + garment.id, garment })
