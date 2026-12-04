@@ -171,7 +171,7 @@ function GarmentGallery({ entries, categories, currency, detailHref, preloadDeta
         <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail} className="group block min-w-0 rounded-t-[inherit]">
           <div className="relative">
             <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} className="rounded-t-xl border-b border-line" />
-            {garment.status !== 'active' && <span className="absolute right-2 bottom-2"><StatusBadge status={garment.status} /></span>}
+            {garment.status !== 'active' && <span className="absolute right-1.5 bottom-1.5 rounded-md border border-line/80 bg-panel/90 shadow-panel backdrop-blur-xs sm:right-2 sm:bottom-2"><StatusBadge status={garment.status} /></span>}
           </div>
           <div className="min-w-0 px-2.5 pt-2 pb-1.5 sm:p-3">
             <h2 className="line-clamp-2 text-sm/5 font-semibold wrap-anywhere group-hover:text-accent sm:min-h-10 sm:text-[0.95rem]">{garment.name}</h2>
@@ -187,11 +187,17 @@ function GarmentGallery({ entries, categories, currency, detailHref, preloadDeta
             <span className="font-semibold wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</span>
             <time dateTime={garment.purchase_date} className="text-xs text-dim">{date(garment.purchase_date)}</time>
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-1 border-t border-line pt-1.5 text-xs text-dim sm:mt-2 sm:pt-2">
-            <span className="shrink-0">{number(garment.wear_count)} 次</span>
-            <span className="text-right wrap-anywhere">单次成本 <strong className="font-semibold text-ink">{money(garment.cpw, currency)}</strong></span>
+          {/* Mobile: the quick +1 sits beside the stats row so the photo and price stay the focal points. */}
+          <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-line pt-1.5 text-xs text-dim sm:mt-2 sm:pt-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
+              <span className="shrink-0">{number(garment.wear_count)} 次</span>
+              <span className="min-w-0 truncate">单次成本 <strong className="font-semibold text-ink">{money(garment.cpw, currency)}</strong></span>
+            </div>
+            <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} size="compact"
+              className="max-sm:-mr-1 max-sm:shrink-0 max-sm:border max-sm:border-line max-sm:bg-panel max-sm:shadow-panel sm:hidden" />
           </div>
-          <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} className="mt-1.5 w-full max-sm:min-h-11 sm:mt-2" />
+          <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled}
+            className="mt-2 hidden w-full min-h-11 sm:flex" />
         </div>
       </article>
     })}

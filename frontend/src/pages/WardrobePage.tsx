@@ -43,7 +43,7 @@ const emptyCategories: Category[] = []
 const emptyPending: ReadonlySet<number> = new Set()
 const hasRunningJobs = (data: AIJobs) => data.jobs.some((item) => item.status === 'queued' || item.status === 'running')
 const emptyJobs: AIJob[] = []
-const headingAction = 'whitespace-nowrap max-sm:min-h-11! max-sm:gap-1 max-sm:px-2 max-sm:py-1.5'
+const headingAction = 'whitespace-nowrap max-sm:min-h-10! max-sm:gap-1 max-sm:px-2.5 max-sm:py-1 max-sm:text-xs'
 const emptySelection: ReadonlyMap<number, Garment> = new Map()
 const views = [{ id: 'gallery', label: '画廊视图', icon: LayoutGrid }, { id: 'table', label: '表格视图', icon: List }] as const
 const compactSortLabels: Record<Exclude<GarmentSort, typeof defaultSort>, string> = {
@@ -329,29 +329,27 @@ export default function WardrobePage() {
   return (
     <>
       <PageHeading compactMobile title="我的衣橱" description="查找衣物、管理状态，随手记录每一次穿着。">
-        <div className="flex min-w-0 flex-wrap justify-end gap-1.5 sm:gap-2">
-          {jobData?.available && jobData.configured ? (
-            <ImagePicker file={null} disabled={uploading || !categories.length}
-              onChange={(file) => { if (file) void submitAIPhoto(file) }}
-              onError={(message) => toast(message, 'error')}
-              trigger={(open, expanded) => <Button variant="secondary" className={headingAction} onClick={open}
-                aria-haspopup="dialog" aria-expanded={expanded} disabled={!categories.length} busy={uploading}>
-                {!uploading && <Sparkles size={15} className="shrink-0" aria-hidden="true" />}AI 添加衣物
-              </Button>} />
-          ) : jobData ? (
-            <Link to="/settings#ai-settings" className={cn(buttonClass('secondary'), headingAction)}>
-              <Sparkles size={15} className="shrink-0" aria-hidden="true" />AI 添加衣物
-            </Link>
-          ) : (
-            <Button variant="secondary" className={headingAction} disabled={!jobError} onClick={reloadJobs}>
-              <Sparkles size={15} aria-hidden="true" />AI 添加衣物
-            </Button>
-          )}
-          <Button variant="primary" onClick={() => setEditor({})} onFocus={() => void loadGarmentFormDialog()} onPointerEnter={() => void loadGarmentFormDialog()}
-            disabled={!categories.length} className={headingAction}>
-            <Plus size={17} className="shrink-0" aria-hidden="true" />添加衣物
+        {jobData?.available && jobData.configured ? (
+          <ImagePicker file={null} disabled={uploading || !categories.length}
+            onChange={(file) => { if (file) void submitAIPhoto(file) }}
+            onError={(message) => toast(message, 'error')}
+            trigger={(open, expanded) => <Button variant="secondary" className={headingAction} onClick={open}
+              aria-haspopup="dialog" aria-expanded={expanded} disabled={!categories.length} busy={uploading}>
+              {!uploading && <Sparkles size={15} className="shrink-0" aria-hidden="true" />}AI 添加衣物
+            </Button>} />
+        ) : jobData ? (
+          <Link to="/settings#ai-settings" className={cn(buttonClass('secondary'), headingAction)}>
+            <Sparkles size={15} className="shrink-0" aria-hidden="true" />AI 添加衣物
+          </Link>
+        ) : (
+          <Button variant="secondary" className={headingAction} disabled={!jobError} onClick={reloadJobs}>
+            <Sparkles size={15} aria-hidden="true" />AI 添加衣物
           </Button>
-        </div>
+        )}
+        <Button variant="primary" onClick={() => setEditor({})} onFocus={() => void loadGarmentFormDialog()} onPointerEnter={() => void loadGarmentFormDialog()}
+          disabled={!categories.length} className={headingAction}>
+          <Plus size={17} className="shrink-0" aria-hidden="true" />添加衣物
+        </Button>
       </PageHeading>
       {retryUpload && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2">
         <p role="status" className="mr-auto text-sm text-dim">照片未能上传</p>

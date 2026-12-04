@@ -52,7 +52,7 @@ function SeasonChart({ seasons, currency }: { seasons: SeasonStats[]; currency: 
 
 function CategoryChart({ data, total, currency }: { data: (ChartDatum & { color: string })[]; total: number; currency: string }) {
   return (
-    <div className="relative h-44 min-w-0 sm:h-48" aria-hidden="true">
+    <div className="relative hidden h-48 min-w-0 sm:block" aria-hidden="true">
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <PieChart accessibilityLayer={false}>
           <Pie data={data} dataKey="count" nameKey="label" outerRadius="87%" innerRadius="67%" paddingAngle={data.length > 1 ? 2 : 0}

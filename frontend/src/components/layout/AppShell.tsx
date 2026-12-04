@@ -46,10 +46,14 @@ function Navigation({ mobile = false }: { mobile?: boolean }) {
 export function AppShell() {
   const { pathname } = useLocation()
   const main = useRef<HTMLElement>(null)
+  // On first mount leave focus where the browser put it so keyboard users can reach the skip
+  // link and navigation; only move focus to the content after an in-app route change.
+  const firstRender = useRef(true)
 
   useEffect(() => {
     const label = navigation.find(({ path }) => pathname === path)?.name
     document.title = label ? label + ' · WearLedger' : 'WearLedger'
+    if (firstRender.current) { firstRender.current = false; return }
     main.current?.focus({ preventScroll: true })
   }, [pathname])
 
