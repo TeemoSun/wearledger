@@ -133,6 +133,25 @@
   --series-alt: #8ba395;
   --focus: #e6a077;
   --silhouette: #a8a095;
+  /* Category data colors, dark variants: 13 passing colors lifted 8% toward white
+     (M3 dark content-color convention), the 2 failing ones computed to ≥3.4:1
+     (WCAG 1.4.11 non-text contrast on panel #232019). */
+  --category-0: #af674a;
+  --category-1: #638984;
+  --category-2: #b07b74;
+  --category-3: #928b62;
+  --category-4: #7991b5;
+  --category-5: #a582a6;
+  --category-6: #7f8a6f;
+  --category-7: #af825e;
+  --category-8: #8983a8;
+  --category-9: #648d9d;
+  --category-10: #b38383;
+  --category-11: #93867d;
+  --category-12: #6d74a3;
+  --category-13: #86966a;
+  --category-14: #9d7790;
+  --category-other: #7d7668;
 }
 
 @layer base {
