@@ -42,6 +42,7 @@ type AIJob struct {
 	ThumbPath    string `json:"-"`
 	Status       string `json:"status"`
 	Stage        string `json:"stage"`
+	Progress     int    `json:"progress"`
 	Attempts     int    `json:"attempts"`
 	ErrorMessage string `json:"error,omitempty"`
 	GarmentID    *int64 `json:"garment_id,omitempty"`
@@ -49,11 +50,11 @@ type AIJob struct {
 	UpdatedAt    int64  `json:"updated_at"`
 }
 
-const aiJobColumns = "id, original_path, thumb_path, status, stage, attempts, error_message, garment_id, created_at, updated_at"
+const aiJobColumns = "id, original_path, thumb_path, status, stage, progress, attempts, error_message, garment_id, created_at, updated_at"
 
 func scanAIJob(row scanner) (AIJob, error) {
 	var j AIJob
-	err := row.Scan(&j.ID, &j.OriginalPath, &j.ThumbPath, &j.Status, &j.Stage, &j.Attempts, &j.ErrorMessage, &j.GarmentID, &j.CreatedAt, &j.UpdatedAt)
+	err := row.Scan(&j.ID, &j.OriginalPath, &j.ThumbPath, &j.Status, &j.Stage, &j.Progress, &j.Attempts, &j.ErrorMessage, &j.GarmentID, &j.CreatedAt, &j.UpdatedAt)
 	return j, recordError(err)
 }
 
@@ -95,7 +96,7 @@ func (s *Store) ClaimAIJob(ctx context.Context, now, lease int64) (AIJob, error)
 	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", int64(0x7765617261696a6f)); err != nil {
 		return AIJob{}, err
 	}
-	job, err := scanAIJob(tx.QueryRowContext(ctx, `UPDATE ai_intake_jobs SET status='running', stage='recognizing', attempts=attempts+1, updated_at=$1, lease_until=$2
+	job, err := scanAIJob(tx.QueryRowContext(ctx, `UPDATE ai_intake_jobs SET status='running', stage='recognizing', progress=10, attempts=attempts+1, updated_at=$1, lease_until=$2
 		WHERE id=(SELECT id FROM ai_intake_jobs WHERE (status='queued' OR (status='running' AND lease_until <= $1))
 			AND NOT EXISTS (SELECT 1 FROM ai_intake_jobs WHERE status='running' AND lease_until > $1)
 			ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING `+aiJobColumns, now, lease))
@@ -114,9 +115,27 @@ func (s *Store) GarmentsByID(ctx context.Context, ids []int64) ([]Garment, error
 
 func (s *Store) MarkAIJobStage(ctx context.Context, job AIJob, stage string, now int64) error {
 	var id int64
-	err := s.db.QueryRowContext(ctx, `UPDATE ai_intake_jobs SET stage=$3, updated_at=$4
-		WHERE id=$1 AND status='running' AND attempts=$2 AND lease_until>$4 RETURNING id`, job.ID, job.Attempts, stage, now).Scan(&id)
+	err := s.db.QueryRowContext(ctx, `UPDATE ai_intake_jobs SET stage=$3, progress=$4, updated_at=$5
+		WHERE id=$1 AND status='running' AND attempts=$2 AND lease_until>$5 RETURNING id`, job.ID, job.Attempts, stage, stageProgress(stage), now).Scan(&id)
 	return recordError(err)
+}
+
+// stageProgress maps each pipeline stage to a coarse completion percentage so the UI can
+// render progress without reinterpreting stage names.
+func stageProgress(stage string) int {
+	switch stage {
+	case "recognizing":
+		return 10
+	case "segmenting":
+		return 35
+	case "reviewing":
+		return 60
+	case "repairing":
+		return 75
+	case "saving":
+		return 90
+	}
+	return 0
 }
 
 func (s *Store) RenewAIJob(ctx context.Context, job AIJob, now, lease int64) error {
@@ -132,7 +151,7 @@ func (s *Store) EndAIJob(ctx context.Context, job AIJob, message string, now int
 		status = "queued"
 	}
 	var id int64
-	err := s.db.QueryRowContext(ctx, `UPDATE ai_intake_jobs SET status=$3, stage='', error_message=$4, lease_until=0, updated_at=$5
+	err := s.db.QueryRowContext(ctx, `UPDATE ai_intake_jobs SET status=$3, stage='', progress=0, error_message=$4, lease_until=0, updated_at=$5
 		WHERE id=$1 AND status='running' AND attempts=$2 RETURNING id`, job.ID, job.Attempts, status, message, now).Scan(&id)
 	return recordError(err)
 }
@@ -154,7 +173,7 @@ func (s *Store) FinishAIJob(ctx context.Context, job AIJob, fields GarmentInput,
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE ai_intake_jobs SET status='done', stage='', original_path='', thumb_path='',
+	_, err = tx.ExecContext(ctx, `UPDATE ai_intake_jobs SET status='done', stage='', progress=100, original_path='', thumb_path='',
 		garment_id=$2, lease_until=0, updated_at=$3 WHERE id=$1`, job.ID, g.ID, now)
 	if err != nil {
 		return err

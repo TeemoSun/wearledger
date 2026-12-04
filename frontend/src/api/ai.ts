@@ -21,6 +21,8 @@ export interface AIJob {
   id: number
   status: 'queued' | 'running' | 'failed' | 'done'
   stage: '' | 'recognizing' | 'segmenting' | 'reviewing' | 'repairing' | 'saving'
+  /** Coarse completion percentage (0–100) maintained by the worker; 0 until running. */
+  progress?: number
   attempts: number
   error?: string
   thumb_url?: string
