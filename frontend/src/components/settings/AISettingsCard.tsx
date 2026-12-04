@@ -35,7 +35,7 @@ function ModelForm({ initial }: { initial: AISettings }) {
     try {
       if (action === 'test') {
         await testAISettings(input)
-        setNotice({ text: '连接成功，模型可以识别图片并返回结构化资料。' })
+        setNotice({ text: '连接成功，模型可以读取测试图片。' })
       } else {
         const result = await saveAISettings(input)
         setSaved(result)

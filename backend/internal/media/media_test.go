@@ -229,6 +229,50 @@ func jpegWithOrientation(data []byte, orientation uint16, order binary.ByteOrder
 	return append(out, data[2:]...)
 }
 
+// AI intake derives the segmentation box from VisionImage, while the cutout sidecar
+// re-reads the stored original and applies PIL's exif_transpose. Both must agree on the
+// orientation or every box for a rotated phone photo lands 90° off the garment.
+func TestVisionImageAppliesEXIFOrientationLikeTheCutoutSidecar(t *testing.T) {
+	const width, height = 800, 400
+	img := image.NewGray(image.Rect(0, 0, width, height))
+	shades := [4]uint8{30, 80, 150, 230}
+	for y := range height {
+		for x := range width {
+			img.SetGray(x, y, color.Gray{Y: shades[(y/(height/2))*2+x/(width/2)]})
+		}
+	}
+	var encoded bytes.Buffer
+	if err := jpeg.Encode(&encoded, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Orientation 6 rotates 90° CW, so the upright image is taller than it is wide.
+	original, _, err := store.Save(bytes.NewReader(jpegWithOrientation(encoded.Bytes(), 6, binary.BigEndian)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vision, err := store.VisionImage(original, 896)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, h := height, width
+	if vision.Bounds() != image.Rect(0, 0, w, h) {
+		t.Fatalf("vision bounds = %v, want %dx%d", vision.Bounds(), w, h)
+	}
+	// Same quadrant mapping the thumbnail test expects for orientation 6.
+	for i, quadrant := range [4]int{2, 0, 3, 1} {
+		x, y := w*(1+2*(i%2))/4, h*(1+2*(i/2))/4
+		got := int(color.GrayModel.Convert(vision.At(x, y)).(color.Gray).Y)
+		want := int(shades[quadrant])
+		if got < want-4 || got > want+4 {
+			t.Errorf("quadrant %d brightness = %d, want %d", i, got, want)
+		}
+	}
+}
+
 func TestStorageWriteIsAtomic(t *testing.T) {
 	store, err := New(t.TempDir())
 	if err != nil {

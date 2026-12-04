@@ -35,9 +35,9 @@ const recognizePrompt = `你为个人衣橱从一张照片录入一件主要衣�
 box 紧贴目标全部可见布料，覆盖两侧袖口和下摆。点以原图左上 [0,0]，右下 [1000,1000] 为准。keep 给 2–5 个衣服内的点，分布在衣身和袖子或裤腿。remove 给明确在背景的点，不确定可为空。只输出如下 JSON，坐标用整数：
 {"status":"ok","name":"卡其色圆领卫衣","category_id":3,"color":"卡其色","seasons":["spring","autumn"],"box":[4,204,878,831],"keep":[[490,490],[160,550]],"remove":[[716,699]]}`
 
-const repairPrompt = `ORIGINAL 是原图，KEPT 是分割后保留的原图像素，REMOVED 是被删掉的原图像素。目标衣物 {target}。验收报告：{defects}。
-如果有明确的局部错误，action=local，region 给错误区域。遗漏的衣料给 1–4 个 keep 点，误保留的背景给 1–4 个 remove 点。点离边界留一定距离。若漏掉大半件或位置偏离，action=relocalize，box 给可覆盖整个目标的紧贴框，并给至少两个新的 keep 点。无法可靠修复时 action=fail。
-坐标都按 ORIGINAL 单格图片左上(0,0)至右下(1000,1000)计算，不含标题。框的顺序是 xmin,ymin,xmax,ymax。数组元素是整数。未使用的框为 null。只输出一个 JSON：
+const repairPrompt = `这是原图，其中被当前抠图删掉的像素已染成红色半透明，保留的像素保持原样。目标衣物 {target}。验收报告：{defects}。
+如果有明确的局部错误，action=local，region 给错误区域。遗漏的衣料（染红）给 1–4 个 keep 点，误保留的背景（未染红）给 1–4 个 remove 点。点离边界留一定距离。若漏掉大半件或位置偏离，action=relocalize，box 给可覆盖整个目标的紧贴框，并给至少两个新的 keep 点。无法可靠修复时 action=fail。
+坐标都按这张图片左上(0,0)至右下(1000,1000)计算。框的顺序是 xmin,ymin,xmax,ymax。数组元素是整数。未使用的框为 null。只输出一个 JSON：
 {"action":"local","region":[600,450,875,820],"box":null,"keep":[],"remove":[[716,699]]}`
 
 type prediction struct {
@@ -237,6 +237,31 @@ func reviewBoard(original image.Image, mask image.Image) ([]byte, error) {
 		d.DrawString(label)
 	}
 	return jpegBytes(board)
+}
+
+// repairBoard paints the current cutout onto the original so the model reads coordinates
+// from a single image in the original frame: removed pixels are tinted red, kept pixels
+// are untouched. A side-by-side board would force the model to infer a panel offset.
+func repairBoard(original image.Image, mask image.Image) ([]byte, error) {
+	bounds := original.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if edge := max(w, h); edge > 470 {
+		w, h = max(1, w*470/edge), max(1, h*470/edge)
+	}
+	panel := image.NewRGBA(image.Rect(0, 0, w, h))
+	imagedraw.CatmullRom.Scale(panel, panel.Bounds(), original, bounds, draw.Src, nil)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			base := panel.RGBAAt(x, y)
+			if !foreground(mask, (float64(x)+.5)/float64(w), (float64(y)+.5)/float64(h)) {
+				// Blend a translucent red over removed pixels so they stay recognisable as fabric.
+				panel.SetRGBA(x, y, color.RGBA{
+					R: uint8((int(base.R)*2 + 220) / 3), G: uint8(int(base.G) * 2 / 3), B: uint8(int(base.B) * 2 / 3), A: base.A,
+				})
+			}
+		}
+	}
+	return jpegBytes(panel)
 }
 
 func jpegBytes(img image.Image) ([]byte, error) {

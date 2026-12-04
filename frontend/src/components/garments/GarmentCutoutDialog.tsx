@@ -1,6 +1,6 @@
 import { Eraser, Paintbrush, RotateCcw, Undo2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { ApiError, api, apiResponse, errorMessage, json } from '@/api/client'
+import { ApiError, apiResponse, errorMessage, json } from '@/api/client'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Dialog } from '@/components/ui/Dialog'
@@ -63,6 +63,18 @@ export function GarmentCutoutDialog({ garment, onClose, onSaved, onDirtyChange, 
     return { image_path: garment.image_path, cutout_path: garment.cutout_path ?? '', points: sampledPoints(next) }
   }
 
+  // The sidecar runs one inference at a time. A background AI job may hold the slot
+  // for a full CPU pass, so a 503 here is usually a brief queue rather than a real failure.
+  async function requestWithQueueRetry(path: string, init: RequestInit) {
+    try {
+      return await apiResponse(path, init)
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 503 || init.signal?.aborted) throw error
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      return apiResponse(path, init)
+    }
+  }
+
   async function updatePreview(next: Stroke[]) {
     setStrokes(next)
     onDirtyChange(next.length > 0)
@@ -76,7 +88,7 @@ export function GarmentCutoutDialog({ garment, onClose, onSaved, onDirtyChange, 
     request.current = controller
     setPreviewing(true)
     try {
-      const response = await apiResponse(path + '/preview', { ...json('POST', input(next)), signal: controller.signal })
+      const response = await requestWithQueueRetry(path + '/preview', { ...json('POST', input(next)), signal: controller.signal })
       const image = await response.blob()
       if (!controller.signal.aborted) setPreview(URL.createObjectURL(image))
     } catch (error) {
@@ -91,7 +103,7 @@ export function GarmentCutoutDialog({ garment, onClose, onSaved, onDirtyChange, 
     setSaving(true)
     onSaving(true)
     try {
-      await api(path, json('PUT', input(strokes)))
+      await requestWithQueueRetry(path, json('PUT', input(strokes)))
       onDirtyChange(false)
       onSaved()
     } catch (error) {
