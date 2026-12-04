@@ -71,10 +71,8 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
   return (
     <>
       <form noValidate onSubmit={(event) => void save(event)} className="space-y-4">
-        {/* Three short fields: view (Select), currency symbol (1–3 chars), idle days (number). The
-            narrow middle column signals "short answer" and keeps the row rhythm. */}
-        <fieldset disabled={busy} className="grid gap-x-3 gap-y-4 min-[420px]:grid-cols-[minmax(0,1fr)_7.5rem] sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)]">
-          <div>
+        <fieldset disabled={busy} className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)]">
+          <div className="col-span-2 sm:col-span-1">
             <label htmlFor={id + '-view'} className="form-label">衣橱默认视图 <span aria-hidden="true" className="text-danger">*</span></label>
             <Select id={id + '-view'} label="衣橱默认视图" required value={view} disabled={busy}
               onChange={(value) => setView(value as ViewMode)} options={[{ label: '画廊', value: 'gallery' }, { label: '表格', value: 'table' }]} />
@@ -94,8 +92,7 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
           </div>
         </fieldset>
         {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger">{error}</p>}
-        {/* Save sits under the fields it affects, on the same leading edge (HIG: proximity). */}
-        <div className="flex">
+        <div className="flex justify-end border-t border-line pt-3">
           <Button variant="primary" type="submit" busy={busy}>
             {!busy && <Save size={16} aria-hidden="true" />}{busy ? '保存中…' : '保存偏好'}
           </Button>
@@ -148,9 +145,16 @@ export default function SettingsPage() {
     <>
       <PageHeading title="设置" />
       <div className="max-w-4xl space-y-5">
+        <section aria-labelledby="theme-settings">
+          <Card className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl p-4 shadow-none sm:px-6 sm:py-4">
+            <h2 id="theme-settings" className="text-base font-semibold">界面主题</h2>
+            <ThemeToggle labels />
+          </Card>
+        </section>
+
         <section aria-labelledby="prefs-settings">
-          <Card className="p-4 sm:p-6">
-            <h2 id="prefs-settings" className="mb-4 text-lg font-semibold">衣橱偏好</h2>
+          <Card className="rounded-2xl p-4 shadow-none sm:p-6">
+            <h2 id="prefs-settings" className="mb-4 text-base font-semibold">衣橱偏好</h2>
             {preferences ? <PreferencesForm preferences={preferences} signingOut={signingOut} />
               : prefsError ? <ErrorState message={prefsError} retry={retryPreferences} /> : <LoadingState label="正在加载偏好…" />}
           </Card>
@@ -158,23 +162,13 @@ export default function SettingsPage() {
 
         <AISettingsCard />
 
-        <section aria-labelledby="theme-settings">
-          <Card className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-6">
-            <div>
-              <h2 id="theme-settings" className="text-lg font-semibold">界面主题</h2>
-              <p className="mt-1 text-sm leading-6 text-dim">主题会立即应用，并保存在当前浏览器。</p>
-            </div>
-            <ThemeToggle labels />
-          </Card>
-        </section>
-
         <section aria-labelledby="export-settings">
-          <Card className="space-y-3 p-4 sm:p-6">
-            <h2 id="export-settings" className="text-lg font-semibold">数据导出</h2>
+          <Card className="space-y-3 rounded-2xl p-4 shadow-none sm:p-6">
+            <h2 id="export-settings" className="text-base font-semibold">数据导出</h2>
             <div className="data-row grid gap-3 pb-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold">衣物清单</h3>
-                <p className="mt-1 text-sm leading-6 text-dim">CSV 包含衣物资料和成本数据，可用表格软件打开。</p>
+                <p className="mt-1 text-sm leading-5 text-dim">衣物资料和成本，可用表格软件打开。</p>
               </div>
               <Button className="justify-self-start sm:min-w-48" disabled={!!download} busy={download === 'csv'} onClick={() => void exportData('csv')}>
                 {download !== 'csv' && <Download size={16} aria-hidden="true" />}{download === 'csv' ? '导出中…' : '导出衣物清单（CSV）'}
@@ -183,7 +177,7 @@ export default function SettingsPage() {
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold">完整数据</h3>
-                <p className="mt-1 text-sm leading-6 text-dim">JSON 包含品类、衣物资料、穿着记录和偏好（不含图片文件），会保存到浏览器的下载位置。</p>
+                <p className="mt-1 text-sm leading-5 text-dim">品类、衣物、穿着记录和偏好（不含图片）。</p>
               </div>
               <Button className="justify-self-start sm:min-w-48" disabled={!!download} busy={download === 'json'} onClick={() => void exportData('json')}>
                 {download !== 'json' && <Download size={16} aria-hidden="true" />}{download === 'json' ? '导出中…' : '导出完整数据（JSON）'}
@@ -193,9 +187,9 @@ export default function SettingsPage() {
         </section>
 
         <section aria-labelledby="session-settings">
-          <Card className="flex flex-wrap items-end justify-between gap-4 p-4 sm:p-6">
+          <Card className="flex flex-wrap items-end justify-between gap-4 rounded-2xl p-4 shadow-none sm:p-6">
             <div className="min-w-0">
-              <h2 id="session-settings" className="text-lg font-semibold">当前会话</h2>
+              <h2 id="session-settings" className="text-base font-semibold">当前会话</h2>
               {user && <p className="mt-2 flex items-center gap-2 text-sm text-dim wrap-anywhere">
                 <UserRound size={16} aria-hidden="true" className="shrink-0" /><span>已登录账号 <strong className="font-semibold text-ink">{user.username}</strong></span>
               </p>}

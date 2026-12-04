@@ -42,15 +42,17 @@ function Selection({ garment, selection, className }: {
   </label>
 }
 
+const wearLabels = { label: '今天穿过 +1', compact: '+1', gallery: '穿过 +1' }
+
 function QuickWear({ garment, pending, wear, disabled, size = 'label', className }: {
-  garment: Garment; pending: boolean; wear: CollectionProps['wear']; disabled: boolean; size?: 'label' | 'compact'; className?: string
+  garment: Garment; pending: boolean; wear: CollectionProps['wear']; disabled: boolean; size?: keyof typeof wearLabels; className?: string
 }) {
-  // "title" gives first-time users the meaning of the bare "+1" on hover / long-press.
-  return <Button size={size === 'compact' ? 'icon' : 'small'} onClick={() => wear(garment)} busy={pending} disabled={disabled}
+  return <Button variant={size === 'gallery' ? 'ghost' : 'secondary'} size={size === 'compact' ? 'icon' : 'small'}
+    onClick={() => wear(garment)} busy={pending} disabled={disabled}
     aria-label={pending ? `记录中…（${garment.name}）` : `今天穿过 +1（${garment.name}）`}
     title={pending ? undefined : '今天穿过这件，记录一次'}
     className={cn('shrink-0 text-accent', className)}>
-    {size === 'compact' ? !pending && '+1' : pending ? '记录中…' : '今天穿过 +1'}
+    {pending ? size === 'label' && '记录中…' : wearLabels[size]}
   </Button>
 }
 
@@ -163,43 +165,42 @@ function GarmentTable(props: ViewProps) {
 }
 
 function GarmentGallery({ entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob, onRemoveJob }: ViewProps) {
-  return <div className="grid grid-cols-2 gap-2.5 min-[470px]:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-5">
+  return <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 min-[470px]:grid-cols-3 sm:gap-x-5 sm:gap-y-7 xl:grid-cols-4 2xl:grid-cols-5">
     {entries.map((entry, index) => {
       if ('job' in entry) return <AIIntakeCard key={entry.key} job={entry.job}
         retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} onRemove={onRemoveJob} />
       const { garment } = entry
       const category = categories.get(garment.category_id)
-      return <article key={entry.key} className="relative flex min-w-0 flex-col rounded-xl border border-line bg-panel shadow-panel has-checked:border-accent">
-        <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail} className="group block min-w-0 rounded-t-[inherit]">
+      return <article key={entry.key} className="relative flex min-w-0 flex-col rounded-2xl has-checked:bg-mark">
+        <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail} className="group block min-w-0 rounded-2xl">
           <div className="relative">
-            <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} className="rounded-t-xl border-b border-line" />
-            {garment.status !== 'active' && <span className="absolute right-1.5 bottom-1.5 rounded-md border border-line/80 bg-panel/90 shadow-panel backdrop-blur-xs sm:right-2 sm:bottom-2"><StatusBadge status={garment.status} /></span>}
+            <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} className="rounded-2xl ring-1 ring-line ring-inset sm:aspect-[4/5]" />
+            {garment.status !== 'active' && <span className="absolute right-2 bottom-2 rounded-md bg-panel shadow-panel"><StatusBadge status={garment.status} /></span>}
           </div>
-          <div className="min-w-0 px-2.5 pt-2 pb-1.5 sm:p-3">
-            <h2 className="line-clamp-2 text-sm/5 font-semibold wrap-anywhere group-hover:text-accent sm:min-h-10 sm:text-[0.95rem]">{garment.name}</h2>
-            <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-dim">
+          <div className="min-w-0 px-0.5 pt-2.5 pb-1.5">
+            <h2 className="line-clamp-2 text-sm/5 font-semibold wrap-anywhere group-hover:text-accent sm:text-base/5">{garment.name}</h2>
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-dim">
               {category && <><span className="truncate" title={category.name}>{category.name}</span><span aria-hidden="true">／</span></>}
               <span className="shrink-0">{seasonText(garment)}</span>
             </div>
           </div>
         </Link>
         {selection && <Selection garment={garment} selection={selection} className="absolute top-2 left-2 size-10 border border-line bg-panel shadow-panel has-checked:border-accent" />}
-        <div className="mt-auto px-2.5 pb-2.5 sm:px-3 sm:pb-3">
-          {/* Price is the primary figure; the date sits beside it and yields first. */}
-          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
-            <span className="font-semibold wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</span>
-            <time dateTime={garment.purchase_date} className="text-xs text-dim">{date(garment.purchase_date)}</time>
-          </div>
-          {/* Cost per wear gets its own row so a wide figure (¥12,500.00) is never truncated. */}
-          <p className="mt-0.5 text-xs text-dim">
-            单次成本 <strong className="font-semibold text-ink">{money(garment.cpw, currency)}</strong>
-          </p>
-          {/* Wear count and the quick "+1" share one row; the button never shares a row with money. */}
-          <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-line pt-1.5 text-xs text-dim">
-            <span className="min-w-0">{number(garment.wear_count)} 次穿着</span>
-            <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} size="compact"
-              className="max-sm:-mr-1 max-sm:size-11 max-sm:shrink-0 max-sm:border max-sm:border-line max-sm:bg-panel max-sm:shadow-panel sm:hidden" />
-            <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} className="hidden sm:inline-flex" />
+        <div className="mt-auto px-0.5">
+          <dl className="min-w-0">
+            <div>
+              <dt className="sr-only">购入金额</dt>
+              <dd className="text-base/6 font-bold tracking-[-0.015em] wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</dd>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-5">
+              <dt className="text-dim">单次成本</dt>
+              <dd className="min-w-0 font-medium wrap-anywhere">{money(garment.cpw, currency)}</dd>
+            </div>
+          </dl>
+          <div className="mt-1 flex items-center justify-between gap-1 border-t border-line text-xs text-dim">
+            <span className="min-w-0 wrap-anywhere">{number(garment.wear_count)} 次穿着</span>
+            <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} size="gallery"
+              className="min-w-11 px-1.5 text-xs whitespace-nowrap" />
           </div>
         </div>
       </article>

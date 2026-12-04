@@ -29,14 +29,23 @@ export function Brand({ className }: { className?: string }) {
 
 function Navigation({ mobile = false }: { mobile?: boolean }) {
   return (
-    <nav aria-label={mobile ? '底部导航' : '主导航'} className={mobile ? 'grid grid-cols-4 gap-1 px-2 py-1' : 'grid gap-1 px-3'}>
+    <nav aria-label={mobile ? '底部导航' : '主导航'} className={mobile ? 'mx-auto grid max-w-xl grid-cols-4 px-2 py-1' : 'grid gap-1 px-3'}>
       {navigation.map(({ path, name, icon: Icon }) => (
         <NavLink end={path === '/'} key={path} to={path} className={({ isActive }) => cn(
-          'flex min-h-11 items-center gap-2 rounded-lg font-semibold hover:bg-subtle hover:text-ink',
-          mobile ? 'flex-col justify-center gap-1 py-1 text-xs' : 'px-3 text-sm',
-          isActive ? 'bg-mark text-accent hover:bg-mark hover:text-accent' : 'text-dim',
+          'group flex min-h-11 items-center rounded-lg hover:text-ink',
+          mobile ? 'flex-col justify-center gap-0.5 py-1 text-[0.6875rem] leading-4' : 'gap-3 px-3 text-sm hover:bg-subtle',
+          isActive ? cn('font-semibold text-accent hover:text-accent', !mobile && 'bg-mark hover:bg-mark') : 'font-medium text-dim',
         )}>
-          <Icon size={17} strokeWidth={1.8} aria-hidden="true" />{name}
+          {({ isActive }) => <>
+            <span className={cn(
+              'grid shrink-0 place-items-center',
+              mobile && 'h-7 w-12 rounded-full group-hover:bg-subtle',
+              mobile && isActive && 'bg-mark group-hover:bg-mark',
+            )}>
+              <Icon size={18} strokeWidth={isActive ? 2 : 1.7} aria-hidden="true" />
+            </span>
+            {name}
+          </>}
         </NavLink>
       ))}
     </nav>
@@ -69,17 +78,12 @@ export function AppShell() {
   return (
     <div className="min-h-dvh lg:pl-[220px]">
       <a href="#main" className="sr-only z-[85] rounded-lg bg-panel p-3 text-accent focus:fixed focus:top-2 focus:left-2 focus:not-sr-only">跳到主内容</a>
-      <aside className="fixed inset-y-0 left-0 hidden w-[220px] flex-col border-r border-line bg-rail lg:flex">
-        <div className="px-5 pt-7 pb-8"><Brand /></div>
+      <aside className="fixed inset-y-0 left-0 hidden w-[220px] flex-col border-r border-line bg-canvas lg:flex">
+        <div className="px-5 pt-7 pb-7"><Brand /></div>
         <Navigation />
-        <div className="mt-auto border-t border-line p-4"><ThemeToggle /></div>
+        <div className="mt-auto p-4"><ThemeToggle /></div>
       </aside>
-      <header className="border-b border-line bg-rail pt-[env(safe-area-inset-top)] lg:hidden">
-        <div className="mx-auto flex max-w-360 items-center justify-between gap-2 px-2.5 py-2 min-[360px]:px-4 sm:px-6 sm:py-2.5">
-          <Brand className="max-[359px]:gap-1.5 max-[359px]:[&>svg]:size-8" /><ThemeToggle />
-        </div>
-      </header>
-      <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-360 px-4 pt-3.5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-7 lg:px-8 lg:pb-10 xl:px-10">
+      <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-360 px-4 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-[calc(1.75rem+env(safe-area-inset-top))] lg:px-8 lg:pt-7 lg:pb-10 xl:px-10">
         <CategoriesProvider><Outlet /></CategoriesProvider>
       </main>
       <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel lg:hidden"><Navigation mobile /></div>

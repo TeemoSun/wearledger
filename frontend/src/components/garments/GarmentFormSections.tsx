@@ -85,7 +85,7 @@ export function WizardStepper({ step, maxVisited, onSelectStep, disabled }: {
 }) {
   return (
     <nav aria-label="添加步骤" className="shrink-0 border-b border-line bg-panel">
-      <div className="bg-rail/45 px-4 py-2 sm:px-6">
+      <div className="px-4 sm:px-6">
         <ol className="grid grid-cols-3 gap-1.5 sm:gap-2">
           {WIZARD_STEPS.map((item, index) => {
             const active = index === step
@@ -99,10 +99,10 @@ export function WizardStepper({ step, maxVisited, onSelectStep, disabled }: {
                   aria-current={active ? 'step' : undefined}
                   onClick={() => onSelectStep(index)}
                   className={cn(
-                    'touch-target flex w-full items-center justify-center rounded-lg border px-2.5 py-1.5 text-xs transition-colors sm:py-2 sm:text-sm',
-                    active && 'border-accent/45 bg-panel font-semibold text-ink shadow-panel',
-                    completed && 'border-transparent bg-mark/65 font-medium text-accent hover:bg-mark',
-                    !active && !completed && 'border-transparent font-medium text-dim',
+                    'touch-target flex w-full items-center justify-center border-b-2 border-transparent px-2.5 py-1.5 text-xs transition-colors focus-visible:-outline-offset-2 sm:py-2 sm:text-sm',
+                    active && 'border-accent font-semibold text-accent',
+                    completed && 'font-medium text-accent hover:bg-mark',
+                    !active && !completed && 'font-medium text-dim',
                     reachable && !active && !completed && 'hover:bg-subtle hover:text-ink',
                     !reachable && 'cursor-not-allowed opacity-55',
                   )}
