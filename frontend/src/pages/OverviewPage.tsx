@@ -1,4 +1,4 @@
-import { CalendarClock, Plus, Shirt } from 'lucide-react'
+import { CalendarClock, ChevronDown, Plus, Shirt } from 'lucide-react'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeading } from '@/components/layout/PageHeading'
@@ -18,15 +18,13 @@ const SeasonChart = lazy(() => loadCharts().then(({ SeasonChart }) => ({ default
 const CategoryChart = lazy(() => loadCharts().then(({ CategoryChart }) => ({ default: CategoryChart })))
 const SpendChart = lazy(() => loadCharts().then(({ SpendChart }) => ({ default: SpendChart })))
 
+// DESIGN.md v2: section titles live outside the card as typographic hierarchy (Apple:
+// group by whitespace + hairline), not as a header strip inside the box.
 function StatsSection({ title, id, children }: { title: string; id: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="min-w-0">
-      <Card className="h-full rounded-2xl shadow-none">
-        <div className="border-b border-line px-4 py-3.5 sm:px-5">
-          <h2 id={id} className="text-base font-semibold">{title}</h2>
-        </div>
-        {children}
-      </Card>
+      <h2 id={id} className="mb-2 px-1 text-base/6 font-semibold tracking-[0.01em]">{title}</h2>
+      <Card className="h-full rounded-2xl">{children}</Card>
     </section>
   )
 }
@@ -102,7 +100,7 @@ function CategoryBreakdown({ categories, currency }: { categories: CategoryStats
       </ul>
       {remaining.length > 0 && <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 border-t border-line px-1 text-xs text-dim">
         <span className="wrap-anywhere">其他 {number(other.count)} 件　{money(other.total_price, currency)}</span>
-        <Button variant="ghost" size="small" className="px-1 text-accent" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <Button variant="ghost" size="small" className="px-1 text-accent-ink" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? '收起其他品类' : `查看全部 ${number(ranked.length)} 个品类`}
         </Button>
       </div>}
@@ -122,7 +120,10 @@ function SpendBreakdown({ data, interval, currency }: { data: (Breakdown & { lab
         <SpendChart data={data} interval={interval} currency={currency} />
       </Suspense>}
     {data.length > 0 && <details className="mt-2 border-t border-line pt-2">
-      <summary className="touch-target w-fit cursor-pointer rounded px-1.5 py-2 text-sm font-medium text-accent hover:bg-mark">查看支出明细</summary>
+      {/* F25: consistent disclosure pattern — chevron rotate, not the native triangle. */}
+      <summary className="touch-target flex w-fit cursor-pointer list-none items-center gap-1.5 rounded px-1.5 py-2 text-sm font-medium text-accent-ink hover:bg-mark [&::-webkit-details-marker]:hidden">
+        查看支出明细<ChevronDown size={15} aria-hidden="true" className="text-dim transition-transform [details[open]>summary>&]:rotate-180" />
+      </summary>
       <table className="mt-2 w-full table-fixed text-left text-sm tabular-nums">
         <thead className="border-b border-line text-dim"><tr>
           <th className="px-2 py-2" scope="col">期间</th><th className="px-2 py-2 text-right" scope="col">件数</th>
@@ -154,25 +155,31 @@ export default function OverviewPage() {
       {error && <Card><ErrorState message={error} retry={reload} /></Card>}
       {!data && loading && <Card><LoadingState /></Card>}
       {data && <div className="space-y-5">
-        <Card className="overflow-hidden rounded-2xl shadow-none">
+        <Card className="overflow-hidden rounded-2xl">
           <dl aria-label="衣橱关键指标" className="grid grid-cols-[1fr_1fr_1.4fr] md:grid-cols-[1.5fr_1fr_1fr_1.2fr]">
             <div className="col-span-full min-w-0 border-b border-line bg-rail/60 px-4 py-4 sm:px-5 md:col-span-1 md:border-r md:border-b-0">
               <dt className="text-sm leading-5 font-medium text-dim">累计净投入</dt>
-              <dd className="mt-1 text-[1.875rem]/tight font-bold tracking-[-0.035em] wrap-anywhere sm:text-4xl/tight">{money(data.summary.total_net_cost, currency)}</dd>
+              {/* display-small 36/44 (30/38 compact) — the ledger's hero figure, tabular. */}
+              <dd className="mt-1 text-[1.875rem]/[2.375rem] font-semibold tracking-[-0.02em] wrap-anywhere sm:text-4xl/11">{money(data.summary.total_net_cost, currency)}</dd>
             </div>
-            {[
-              { label: '衣物总数', value: number(data.summary.total_count), unit: '件', href: '/wardrobe' },
-              { label: '在穿衣物', value: number(data.summary.active_count), unit: '件', href: '/wardrobe?status=active' },
-              { label: '综合单次成本', value: money(data.summary.average_cpw, currency) },
-            ].map(({ label, value, unit, href }) => <div key={label}
-              className="relative min-w-0 border-r border-line px-3 py-3 last:border-r-0 sm:px-5 md:py-4">
-              <dt className="text-xs leading-5 font-medium text-dim sm:text-sm">
-                {href ? <Link className="rounded-sm after:absolute after:inset-0 hover:text-accent hover:underline" to={href}>{label}</Link> : label}
-              </dt>
-              <dd className="mt-1 text-lg leading-tight font-semibold tracking-[-0.025em] wrap-anywhere sm:text-2xl">
-                {value}{unit && <span className="ml-1 text-xs font-normal tracking-normal text-dim">{unit}</span>}
-              </dd>
-            </div>)}
+            {(() => {
+              // F24: when every garment is active the two KPIs duplicate — merge into one fact.
+              const allActive = data.summary.total_count === data.summary.active_count
+              const secondaries = [
+                { label: allActive ? '衣物总数（全部在穿）' : '衣物总数', value: number(data.summary.total_count), unit: '件', href: '/wardrobe' },
+                ...(allActive ? [] : [{ label: '在穿衣物', value: number(data.summary.active_count), unit: '件', href: '/wardrobe?status=active' }]),
+                { label: '综合单次成本', value: money(data.summary.average_cpw, currency) },
+              ]
+              return secondaries.map(({ label, value, unit, href }) => <div key={label}
+                className="relative min-w-0 border-r border-line px-3 py-3 last:border-r-0 sm:px-5 md:py-4">
+                <dt className="text-xs leading-5 font-medium text-dim sm:text-sm">
+                  {href ? <Link className="rounded-sm after:absolute after:inset-0 hover:text-accent hover:underline" to={href}>{label}</Link> : label}
+                </dt>
+                <dd className="mt-1 text-lg leading-tight font-semibold tracking-[-0.015em] wrap-anywhere sm:text-2xl">
+                  {value}{unit && <span className="ml-1 text-xs font-normal tracking-normal text-dim">{unit}</span>}
+                </dd>
+              </div>)
+            })()}
           </dl>
         </Card>
 
