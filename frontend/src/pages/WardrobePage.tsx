@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, CheckSquare, LayoutGrid, List, LoaderCircle, Plu
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { aiJobsPath, deleteAIJob, retryAIJob, uploadAIJob, type AIJob, type AIJobs } from '@/api/ai'
-import { errorMessage } from '@/api/client'
+import { api, errorMessage } from '@/api/client'
 import { addWear } from '@/api/garments'
 import { categoryOptions } from '@/components/garments/categoryOptions'
 import { ImagePicker } from '@/components/garments/ImagePicker'
@@ -214,15 +214,37 @@ export default function WardrobePage() {
     pendingRef.current.add(garment.id)
     setPending(new Set(pendingRef.current))
     try {
-      await addWear(garment.id)
+      const result = await addWear(garment.id)
       wardrobe.reload()
       if (detailId === garment.id) setDetailVersion((version) => version + 1)
-      toast('已记录一次穿着')
+      // F18: accidental taps undo in place — the wear-log id from the response lets us
+      // call the same DELETE the detail dialog uses, no detour needed.
+      const logId = result.wear_log?.id
+      toast('已记录一次穿着', logId ? {
+        action: {
+          label: '撤回',
+          onClick: () => {
+            void removeWear(garment.id, logId)
+          },
+        },
+      } : undefined)
     } catch (error) {
       toast(errorMessage(error), 'error')
     } finally {
       pendingRef.current.delete(garment.id)
       setPending(new Set(pendingRef.current))
+    }
+  }
+
+  async function removeWear(garmentId: number, logId: number) {
+    try {
+      await api<void>(`/garments/${garmentId}/wear/${logId}`, { method: 'DELETE' })
+      toast('已撤回穿着记录')
+    } catch (error) {
+      toast(errorMessage(error), 'error')
+    } finally {
+      wardrobe.reload()
+      if (detailId === garmentId) setDetailVersion((version) => version + 1)
     }
   }
 

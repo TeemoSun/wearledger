@@ -42,7 +42,38 @@ export function BatchStatusDialog({ selected, currency, draft, onClose, onSaved,
     setError('')
     try {
       const { updated } = await api<BatchStatusResponse>('/garments/batch-status', json('PATCH', body))
-      toast(`已更新 ${number(updated)} 件衣物的状态`)
+      // F16: snapshot the pre-change states so the toast can roll the batch back by
+      // re-issuing batch-status per original status group. Sold garments restore with
+      // their previous date/price (the endpoint keeps existing values when omitted).
+      const rollback = new Map<GarmentStatus, number[]>()
+      for (const item of selected) {
+        const ids = rollback.get(item.status) ?? []
+        ids.push(item.id)
+        rollback.set(item.status, ids)
+      }
+      toast(`已更新 ${number(updated)} 件衣物的状态`, {
+        action: {
+          label: '撤销',
+          onClick: () => {
+            void (async () => {
+              try {
+                for (const [previous, ids] of rollback) {
+                  await api<BatchStatusResponse>('/garments/batch-status', json('PATCH', {
+                    ids, status: previous,
+                    expected_sales: selected.filter((item) => item.status === 'sold' && ids.includes(item.id))
+                      .map(({ id, sold_date, sold_price }) => ({ id, sold_date, sold_price })),
+                  }))
+                }
+                toast('已撤销批量更改，恢复原状态')
+              } catch (error) {
+                toast(errorMessage(error), 'error')
+              } finally {
+                onSaved()
+              }
+            })()
+          },
+        },
+      })
       onSaved()
     } catch (error) {
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
