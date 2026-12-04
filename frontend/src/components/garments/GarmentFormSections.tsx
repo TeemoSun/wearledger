@@ -334,7 +334,7 @@ export function PurchaseFields({
         <FieldError id={errorId} invalid={invalid} field="purchase_date" />
       </div>
       <div className="min-w-0">
-        <label className="form-label" htmlFor={id + '-wear_count'}>{isEdit ? '校准穿着次数' : '初始穿着次数'} <span aria-hidden="true" className="text-danger">*</span></label>
+        <label className="form-label" htmlFor={id + '-wear_count'}>{isEdit ? '当前穿着次数（手动修正）' : '初始穿着次数'} <span aria-hidden="true" className="text-danger">*</span></label>
         <div className="relative">
           <Input
             id={id + '-wear_count'}
@@ -545,7 +545,7 @@ export function ExtendedFields({
         <Input id={id + '-color'} name="color" value={colorName} onChange={(event) => onChangeColorName(event.target.value)} />
       </div>
       <div>
-        <label className="form-label" htmlFor={id + '-hex'}>十六进制色值</label>
+        <label className="form-label" htmlFor={id + '-hex'}>颜色代码（高级）</label>
         <Input
           id={id + '-hex'}
           name="color_hex"

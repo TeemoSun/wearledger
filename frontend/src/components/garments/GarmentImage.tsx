@@ -39,7 +39,9 @@ export function GarmentImage({ garment, category, className, variant = 'cover', 
   const url = cutout || original
   const fallback = <GarmentSilhouette category={category} color={garment.color_hex} variant={variant} />
   return (
-    <div className={cn('overflow-hidden bg-rail', variant === 'cover' && 'aspect-[4/5] sm:aspect-[3/4]', className)}>
+    // DESIGN.md v2: 4:5 is the single source of truth for cover slots — callers must not
+    // override aspect-* (was: callers passed sm:aspect-[4/5] against the 3/4 default, F2).
+    <div className={cn('overflow-hidden bg-rail', variant === 'cover' && 'aspect-4/5', className)}>
       {url ? <Photo key={url} src={url} alt={decorative || variant === 'compact' ? '' : garment.name} variant={cutout ? 'contain' : variant} fallback={fallback} priority={priority} /> : fallback}
     </div>
   )

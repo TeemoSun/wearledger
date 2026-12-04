@@ -22,7 +22,8 @@ export function LoadingState({ label = '加载中…' }: { label?: string }) {
 }
 
 export function ErrorState({ message, retry }: { message: string; retry: () => void }) {
-  return <div role="status"><EmptyState title="加载失败" description={message} icon={AlertCircle}>
+  // role=alert so screen readers announce the failure immediately (was role=status — v1 flaw).
+  return <div role="alert"><EmptyState title="加载失败" description={message} icon={AlertCircle}>
     <Button onClick={retry}>重试</Button>
   </EmptyState></div>
 }

@@ -1,6 +1,6 @@
 import * as Radix from '@radix-ui/react-dialog'
 import { ChevronDown, SlidersHorizontal, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
+import { useId, useRef, useState, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
 import { defaultSort, seasons, seasonInfo, sorts, sortLabels, statuses, statusLabels } from '@/lib/catalog'
@@ -20,7 +20,7 @@ interface WardrobeFilterSheetProps {
   onReset: () => void
 }
 
-const pill = 'choice min-h-11 rounded-full border border-line px-3 text-ink aria-pressed:border-accent/40 aria-pressed:text-accent'
+const pill = 'choice min-h-11 rounded-full border border-line px-3 text-ink aria-pressed:border-accent/40 aria-pressed:text-accent-ink'
 
 export function WardrobeFilterSheet({
   season, category, status, sort, activeCount, total, categoryOptions, onChange, onReset,
@@ -29,18 +29,10 @@ export function WardrobeFilterSheet({
   const title = useRef<HTMLHeadingElement>(null)
   const categoryId = useId()
 
-  useEffect(() => {
-    if (!open) return
-    const desktop = window.matchMedia('(min-width: 40rem)')
-    const closeOnDesktop = () => { if (desktop.matches) setOpen(false) }
-    desktop.addEventListener('change', closeOnDesktop)
-    return () => desktop.removeEventListener('change', closeOnDesktop)
-  }, [open])
-
   return (
     <Radix.Root open={open} onOpenChange={setOpen}>
       <Radix.Trigger asChild>
-        <Button className={cn('h-11 shrink-0 gap-1.5 rounded-xl px-3', activeCount > 0 && 'border-accent/40 bg-mark text-accent hover:border-accent hover:bg-mark')}>
+        <Button className={cn('h-11 shrink-0 gap-1.5 rounded-xl px-3', activeCount > 0 && 'border-accent/40 bg-mark text-accent-ink hover:border-accent hover:bg-mark')}>
           <SlidersHorizontal size={17} aria-hidden="true" />筛选
           {activeCount > 0 && <span className="min-w-4 rounded-full bg-accent px-1 text-center text-xs/4 text-panel">{activeCount}</span>}
         </Button>
@@ -49,16 +41,10 @@ export function WardrobeFilterSheet({
         <Radix.Overlay className="fixed inset-0 z-50 bg-overlay" />
         <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
           <Radix.Content aria-describedby={undefined}
-            className="sheet-enter pointer-events-auto flex max-h-[85dvh] w-full max-w-md min-w-0 flex-col overflow-hidden rounded-t-2xl rounded-b-none border border-line bg-panel text-ink shadow-float sm:rounded-2xl"
+            className="sheet-enter pointer-events-auto flex max-h-[85dvh] w-full max-w-md min-w-0 flex-col overflow-hidden rounded-t-[28px] rounded-b-none border border-line bg-panel text-ink shadow-float sm:rounded-2xl"
             onOpenAutoFocus={(event) => {
               event.preventDefault()
               title.current?.focus({ preventScroll: true })
-            }}
-            onCloseAutoFocus={(event) => {
-              if (window.matchMedia('(min-width: 40rem)').matches) {
-                event.preventDefault()
-                document.getElementById('main')?.focus({ preventScroll: true })
-              }
             }}>
             <div className="shrink-0 border-b border-line">
               <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-line sm:hidden" />

@@ -1,212 +1,317 @@
 ---
 name: WearLedger Design System
-description: Warm Linen & Charcoal Ink editorial lookbook combined with crisp Pro ledger typography for personal wardrobe asset management.
+description: 白架展台 × 吊牌事实——近白暖纸画布上的衣物陈列与账本数字，赤陶印章只盖在关键动作上；骨架遵循 Apple HIG（排版与留白定层级），度量取自 Material 3 token。
+world: wardrobe-white-shelf-tag-facts
 colors:
-  canvas: "#f6f4ef"
-  rail: "#edeae2"
+  canvas: "#faf9f7"
+  rail: "#f1efe9"
   panel: "#ffffff"
-  line: "#e4dfd5"
-  control: "#9d9689"
-  ink: "#1c1a17"
-  dim: "#635e56"
-  subtle: "#eae6dd"
-  accent: "#9a4e31"
-  mark: "#f5e8e1"
-  key: "#1c1a17"
-  key-hover: "#35312b"
-  key-ink: "#faf8f4"
-  danger: "#9c303d"
-  danger-bg: "#fdf0f0"
-  positive: "#28664f"
-  positive-bg: "#eaf5ee"
-  caution: "#85511d"
-  caution-bg: "#fbf2e3"
-  spring: "#3f6e58"
-  summer: "#966428"
-  autumn: "#9f523b"
-  winter: "#4e5b7c"
-  canvas-dark: "#111110"
-  rail-dark: "#191815"
-  panel-dark: "#1f1e1b"
-  line-dark: "#302d28"
-  ink-dark: "#f3efe7"
-  dim-dark: "#aba498"
-  accent-dark: "#de9879"
-  mark-dark: "#2f221b"
-  key-dark: "#efece4"
-  key-ink-dark: "#191815"
+  subtle: "#eeebe4"
+  line: "#e5e1d8"
+  control: "#8f897c"
+  ink: "#1d1b16"
+  dim: "#615d52"
+  accent: "#a24e2c"
+  accent-ink: "#6b3216"
+  mark: "#f6e7dd"
+  key: "#1d1b16"
+  key-hover: "#37342c"
+  key-ink: "#faf9f7"
+  overlay: "rgb(24 20 15 / 0.5)"
+  focus: "#a24e2c"
+  danger: "#b03642"
+  danger-bg: "#fbeeee"
+  positive: "#2e6b50"
+  positive-bg: "#e8f3ec"
+  caution: "#8a5a14"
+  caution-bg: "#faf0da"
+  canvas-dark: "#14130f"
+  rail-dark: "#1c1a15"
+  panel-dark: "#232019"
+  subtle-dark: "#2e2a22"
+  line-dark: "#37332a"
+  control-dark: "#7d7668"
+  ink-dark: "#f2efe7"
+  dim-dark: "#aca596"
+  accent-dark: "#e6a077"
+  accent-ink-dark: "#f4cdb4"
+  mark-dark: "#3a2418"
+  key-dark: "#f2efe7"
+  key-hover-dark: "#e0dcd1"
+  key-ink-dark: "#14130f"
+  danger-dark: "#f09a9a"
+  danger-bg-dark: "#3c1f22"
+  positive-dark: "#7cc09a"
+  positive-bg-dark: "#1d2e24"
+  caution-dark: "#e2b04d"
+  caution-bg-dark: "#332a18"
 typography:
   display:
-    fontFamily: '"Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
-    fontSize: "2rem"
-    fontWeight: 700
-    lineHeight: 1.25
-    letterSpacing: "-0.035em"
-  headline:
-    fontFamily: '"Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
-    fontSize: "1.25rem"
-    fontWeight: 700
-    lineHeight: 1.35
-    letterSpacing: "-0.02em"
-  title:
-    fontFamily: '"Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
-    fontSize: "1rem"
+    fontFamily: '"Schibsted Grotesk Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
+    fontSize: "2.25rem"
     fontWeight: 600
-    lineHeight: 1.4
+    lineHeight: "44px"
+    letterSpacing: "0"
+  headline:
+    fontFamily: '"Schibsted Grotesk Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
+    fontSize: "1.5rem"
+    fontWeight: 700
+    lineHeight: "32px"
+    letterSpacing: "0"
+  title:
+    fontFamily: '"Schibsted Grotesk Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
+    fontSize: "1rem"
+    fontWeight: 500
+    lineHeight: "24px"
+    letterSpacing: "0.01em"
   body:
-    fontFamily: '"Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
+    fontFamily: '"Schibsted Grotesk Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
     fontSize: "0.875rem"
     fontWeight: 400
-    lineHeight: 1.5
+    lineHeight: "20px"
+    letterSpacing: "0"
   label:
-    fontFamily: '"Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
-    fontSize: "0.75rem"
+    fontFamily: '"Schibsted Grotesk Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
+    fontSize: "0.875rem"
     fontWeight: 500
-    lineHeight: 1.33
+    lineHeight: "20px"
+    letterSpacing: "0.007em"
 rounded:
-  badge: "6px"
-  control: "8px"
-  card: "12px"
-  sheet: "16px"
+  badge: "8px"
+  input: "8px"
+  button: "12px"
+  card: "16px"
+  sheet: "28px"
   pill: "9999px"
 spacing:
   xs: "4px"
   sm: "8px"
-  md: "16px"
-  lg: "20px"
-  xl: "28px"
+  md: "12px"
+  lg: "16px"
+  xl: "24px"
+  2xl: "32px"
+  3xl: "48px"
 components:
   button-primary:
     backgroundColor: "{colors.key}"
     textColor: "{colors.key-ink}"
-    rounded: "{rounded.control}"
-    minHeight: "44px"
-    padding: "8px 14px"
-  button-primary-hover:
-    backgroundColor: "{colors.key-hover}"
-  button-secondary:
+    rounded: "{rounded.button}"
+    height: "40px"
+    padding: "0 16px"
+  button-large:
+    height: "56px"
+    rounded: "{rounded.button}"
+  button-small:
+    height: "32px"
+    note: "仅 pointer:fine 桌面密集场景；触控环境统一 ≥44px"
+  input:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.control}"
-    padding: "8px 14px"
+    rounded: "{rounded.input}"
+    height: "56px"
+    note: "移动端 56px 满足 M3 文本框高度与 44px 触控；桌面密集表单可用 40px"
   card:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
     rounded: "{rounded.card}"
-  input:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.card}"
-    padding: "8px 12px"
-  badge-accent:
-    backgroundColor: "{colors.mark}"
-    textColor: "{colors.accent}"
-    rounded: "{rounded.badge}"
-    padding: "2px 8px"
+    stroke: "1px {colors.line}"
+  dialog:
+    rounded: "{rounded.sheet}"
+    padding: "24px"
+    elevation: "level3"
 ---
 
-# WearLedger 设计规范（Design System）
+# WearLedger 设计规范（Design System v2 · 白架展台）
 
-> 本文档从 [`frontend/src/index.css`](frontend/src/index.css) 与现有 UI 组件库中沉淀而来，作为 WearLedger 前端视觉语言与交互行为的**单一权威设计契约**。所有新增页面、重构弹窗、图表与组件都应严格复用本文规定的语义 Token 与模式，避免出现局部拼接或风格漂移。
+> 本文档是 2026-12 UI 重构的**单一权威视觉契约**，取代 v1（Warm Linen & Charcoal Ink）。
+> 重构方向：**外观与交互**，功能、路由、数据流、API、测试原样保留。
 >
-> - 产品字段与后端接口口径见 [`docs/DESIGN.md`](docs/DESIGN.md)
-> - 工程目录、命令与前端约束见 [`AGENTS.md`](AGENTS.md)
+> - 产品事实与工程约束见 [`PRODUCT.md`](PRODUCT.md) / [`AGENTS.md`](AGENTS.md)
+> - 产品字段与接口口径见 [`docs/DESIGN.md`](docs/DESIGN.md)
+> - 未决事项见 [`.design/deferred.md`](.design/deferred.md)
 
 ---
 
-## Overview
+## Overview — 视觉世界
 
-WearLedger 的核心模式是 **Operate（高效资产管理）** 与 **Lookbook Gallery（克制服饰陈列）** 的结合：**“Warm Linen & Charcoal Ink + Terracotta Accent（暖亚麻底色 + 炭墨字阶 + 赤陶点缀）”**。
+**「白架展台 × 吊牌事实」**：想象一个 near-white 的木质衣架展台，每件衣物像美术馆展品一样
+站在 4:5 的展位上；下面挂着的不是价签，而是**吊牌**——印着购入价、穿着次数和单次成本
+（CPW）的事实卡。赤陶色只用在两处：当前所在位置（导航/选中）和页面唯一的关键动作
+（primary 按钮）。其余一切交给排版、留白和 1px 细线。
 
-- **视觉克制**：以材质与排版拉开层级（`canvas` -> `rail` -> `panel` 三层暖中性阶梯），用 `1px solid var(--line)` 分界替代沉重的盒装嵌套与弥散阴影，让服饰照片、CPW 单次成本数值与操作主线成为界面唯一主角。
-- **台账精度**：全站基础文本启用 `tabular-nums` 等宽数字对齐，确保价格、件数、穿着次数与日期在画廊卡片、台账表格和 KPI 看板中严格纵向对齐。
-- **桌面与移动同权**：桌面端采用固定 `220px` 侧边导航与两行筛选工具栏；移动端遵循“首屏先见衣物”，压缩标题与搜索/筛选高度，并将大弹窗自然转换为底部 Bottom Sheet，保留安全区（Safe Area）与 `>= 44px` 触控热区。
+- **Apple HIG 定骨架**（信息层级靠排版与留白，不靠卡片堆叠）：
+  - 最重要内容靠上、靠前（HIG Layout：视觉层级 MUST）；
+  - 每视图最多 1–2 个强调操作，用 style 而非 size 区分主次（HIG Buttons：MUST）；
+  - 桌面 = sidebar（≥840px），移动 = bottom tab bar（<840px）；tab 只导航不动作（HIG Tab bars MUST）；
+  - 文案动词开头、说用户的话（"保存修改"，不是"提交"）。
+- **Material 3 定度量**（所有数值查自 `product-design-guides/scripts/material-token.py`，
+  离线表 version 42.0.1，来源 m3.material.io 组件 specs 快照 2026-12-04）：
+  - 字号阶梯 = M3 typescale 全 15 档（取 6 档使用）；
+  - 按钮/输入框高度、点击区、形状圆角、elevation、状态层透明度、断点均取 M3 token；
+  - 暗色模式 = M3 色彩角色映射（surface / surfaceContainer / onSurface /
+    primary / onPrimary / primaryContainer / error…），不是颜色反相。
+- **平台界限**：网页即网页。不引入 FAB、bottom sheet 之外的 Android 专属形态、
+  navigation rail、tonal surface 滥用；图标只用 lucide（本仓库的"SF Symbols 位"）。
+
+### 旧 → 新核心差异（5 条）
+
+1. **画布提亮**：`#f6f4ef`（偏黄）→ `#faf9f7`（near-white 暖纸）。展台要白，衣物照片才
+   不被底色染色；同时消灭检测器报的 cream-palette 观感。
+2. **西文换字体**：Inter → **Schibsted Grotesk Variable**（OFL，自托管 woff2，CSP 安全）；
+   中文继续系统字体栈（PingFang SC / MiYaHei / Noto CJK）。数字保留全局 `tabular-nums`。
+3. **M3 度量接管**：字号、控件高度、圆角档、间距刻度、状态层透明度全部换成 M3 token
+   映射（v1 的 6/8/12/16 四档圆角 → M3 形状标尺 8/12/16/28/full）。
+4. **赤陶更亮一档**：`#9a4e31` → `#a24e2c`（白底对比 5.7:1，过 AA 且不闷）；深色
+   `#de9879` → `#e6a077`。中性色阶全部按 M3 表面角色重算。
+5. **信息层级去装饰化**：区块标题不再装进"卡片头条"（标题行 + 细线的组合退役），
+   改用排版层级 + 分组留白 + `border-t/b` 分隔（HIG：分组靠留白与分隔线）。
 
 ---
 
-## Colors
+## Colors — M3 色彩角色映射
 
-所有颜色均通过 [`frontend/src/index.css`](frontend/src/index.css) 定义在 `:root` 与 `.dark`，并通过 `@theme inline` 映射为 Tailwind 工具类（如 `bg-canvas`、`text-dim`、`border-line`）。**严禁在组件中硬编码 Tailwind 默认调色板（如 `bg-gray-100`、`text-blue-600`）或冷色调纯灰。**
+所有颜色定义在 [`frontend/src/index.css`](frontend/src/index.css) 的 `:root` 与 `.dark`，
+经 `@theme inline` 映射为 Tailwind 语义工具类（`bg-canvas`、`text-dim`、`border-line`…）。
+**组件内禁止硬编码 hex 或 Tailwind 默认调色板**（logo 等 brand 例外见下表注）。
 
-### Surface & Neutral Hierarchy（表面与中性层级）
+### 表面与内容（M3 surface 家族）
 
-| Token | Tailwind 语义 | Light (`:root`) | Dark (`.dark`) | 用途 |
+| CSS 变量 | Tailwind 语义 | Light | Dark | M3 角色 | Apple 对应 | 用途 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `--canvas` | `bg-canvas` | `#faf9f7` | `#14130f` | `surface` | systemBackground | 页面画布、侧栏底 |
+| `--rail` | `bg-rail` | `#f1efe9` | `#1c1a15` | `surfaceContainer` | secondarySystemBackground | 图槽衬底、搜索底、表头 |
+| `--panel` | `bg-panel` | `#ffffff` | `#232019` | `surfaceContainerHigh` | tertiarySystemBackground | 卡片、弹窗、底部导航 |
+| `--subtle` | `bg-subtle` | `#eeebe4` | `#2e2a22` | `surfaceContainerHighest`（hover 近似） | quaternary fill | 悬停底、次级按钮底 |
+| `--line` | `border-line` | `#e5e1d8` | `#37332a` | `outlineVariant` | separator | 1px 分隔线、卡片描边 |
+| `--control` | `border-control` | `#8f897c` | `#7d7668` | `outline` | opaque separator | 控件悬停边界、滚动条 |
+| `--ink` | `text-ink` | `#1d1b16` | `#f2efe7` | `onSurface` | label | 标题、正文、关键数字 |
+| `--dim` | `text-dim` | `#615d52` | `#aca596` | `onSurfaceVariant` | secondaryLabel | 次要说明、占位符 |
+| `--overlay` | `bg-overlay` | `rgb(24 20 15 / 0.5)` | 同 | scrim | — | 弹层遮罩 |
+
+### 动作与强调（M3 primary 家族）
+
+| CSS 变量 | Light | Dark | M3 角色 | 用途 |
 | --- | --- | --- | --- | --- |
-| `--canvas` | `bg-canvas` | `#f6f4ef` | `#111110` | 页面全局画布底、标签页容器底 |
-| `--rail` | `bg-rail` | `#edeae2` | `#191815` | 表头行、搜索底色、图片未加载/展台衬底 |
-| `--panel` | `bg-panel` | `#ffffff` | `#1f1e1b` | 卡片、弹窗、输入框、移动端底部导航栏 |
-| `--subtle` | `bg-subtle` | `#eae6dd` | `#282622` | 次级悬停底、中性徽章底、图标悬浮反馈 |
-| `--line` | `border-line` | `#e4dfd5` | `#302d28` | 所有 `1px` 分隔线、边框与图表网格线 |
-| `--control` | `border-control` | `#9d9689` | `#736d63` | 控件悬停边界线、原生滚动条滑块 |
-| `--ink` | `text-ink` | `#1c1a17` | `#f3efe7` | 一级标题、正文与关键数字 |
-| `--dim` | `text-dim` | `#635e56` | `#aba498` | 次要说明、字段标签、占位符、图标默认色 |
-| `--overlay` | `bg-overlay` | `rgb(20 18 15 / 0.52)` | `rgb(20 18 15 / 0.52)` | 对话框与抽屉遮罩层 |
+| `--accent` | `#a24e2c` | `#e6a077` | `primary` | 当前导航、选中态文字/图标、焦点环 |
+| `--accent-ink` | `#6b3216` | `#f4cdb4` | 容器上的强调文字 | `--mark` 底上的文字 |
+| `--mark` | `#f6e7dd` | `#3a2418` | `primaryContainer` | 选中底、批量条、Tab 选中胶囊 |
+| `--key` / `--key-hover` / `--key-ink` | `#1d1b16` / `#37342c` / `#faf9f7` | `#f2efe7` / `#e0dcd1` / `#14130f` | `inverseSurface`/`inversePrimary` 思路 | **primary 实心按钮**（浅色炭墨键、深色象牙键） |
+| `--focus` | = `--accent` | = `--accent-dark` | focus ring 用 primary | `:focus-visible` 2px 轮廓 |
 
-### Action, Accent & Semantic Status（交互与状态色）
+### 状态语义（M3 error / 自定 positive·caution，均过 AA）
 
-| Token | Light | Dark | 语义与用法 |
+| CSS 变量 | Light（文字 / 底） | Dark（文字 / 底） | 用途 |
 | --- | --- | --- | --- |
-| `--key` / `--key-hover` / `--key-ink` | `#1c1a17` / `#35312b` / `#faf8f4` | `#efece4` / `#e0dcd3` / `#191815` | **主要实心动作**（Primary CTA）：高对比度炭墨/象牙键，用于保存、添加衣物等核心确定动作 |
-| `--accent` / `--mark` | `#9a4e31` / `#f5e8e1` | `#de9879` / `#2f221b` | **赤陶品牌强调色**：当前导航激活、Tab/季节选中底、快速 `+1` 文字与交互焦点环 |
-| `--focus` | `#9a4e31` | `#de9879` | `:focus-visible` `2px` 轮廓与输入焦点圈 |
-| `--positive` / `--positive-bg` | `#28664f` / `#eaf5ee` | `#a1d4ba` / `#1b3029` | “在穿”状态、正面反馈 |
-| `--caution` / `--caution-bg` | `#85511d` / `#fbf2e3` | `#f0c27d` / `#35291b` | “闲置”提示、空置预警 |
-| `--danger` / `--danger-bg` | `#9c303d` / `#fdf0f0` | `#ffadb5` / `#351d26` | 删除衣物/图片/记录等破坏性操作、表单校验错误 |
+| `--danger` / `--danger-bg` | `#b03642` / `#fbeeee` | `#f09a9a` / `#3c1f22` | 破坏性操作、校验错误（M3 error） |
+| `--positive` / `--positive-bg` | `#2e6b50` / `#e8f3ec` | `#7cc09a` / `#1d2e24` | "在穿"、成功反馈 |
+| `--caution` / `--caution-bg` | `#8a5a14` / `#faf0da` | `#e2b04d` / `#332a18` | 闲置提醒、待处理 |
 
-### Seasons, Series & Studio Tints（季节、图表与影棚）
+### 数据色（保持 v1，已验证）
 
-- **季节语义**：`--spring`（`#3f6e58` / `#84af98`）、`--summer`（`#966428` / `#d6aa65`）、`--autumn`（`#9f523b` / `#d49183`）、`--winter`（`#4e5b7c` / `#9da5e7`）。
-- **图表色系**：双系列主对比色 `--series`（`#9a4e31` / `#de9879`）与 `--series-alt`（`#5c6d63` / `#8ba395`）；15 个预置分类色使用 `--category-0` 至 `--category-14`，自定义外溢分类回落 `--category-other`。
-- **防闪烁主题机制**：[`frontend/public/theme-init.js`](frontend/public/theme-init.js) 在渲染首帧前读取 `localStorage['wearledger-theme']`（`light` | `dark` | `system`）切换 `html.dark` 与 `<meta name="theme-color">`，禁止向 `index.html` 写入内联 `<script>`。
+季节语义 `--spring/--summer/--autumn/--winter`、图表双系列 `--series/--series-alt`、
+15 个分类色 `--category-0..14` + `--category-other`：浅/深两套值不变。
+
+### 状态层（M3 state layers，交互反馈统一公式）
+
+| 状态 | Token | 值 | 用法 |
+| --- | --- | --- | --- |
+| hover | `--state-hover` | 内容色 8% | 列表行/卡片悬停叠加 |
+| focus | `--state-focus` | 内容色 10% | 键盘焦点叠加（另加 2px 轮廓） |
+| pressed | `--state-pressed` | 内容色 10% | 按压叠加 |
+| drag | `--state-drag` | 内容色 16% | 拖拽叠加（预留） |
+
+实现统一用 `color-mix(in srgb, var(--ink) 8%, transparent)` 类表达式；语义悬停底
+（`bg-subtle`）用于大面积容器，小控件用状态层。
 
 ---
 
 ## Typography
 
-- **字体栈**：`--font-sans: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif`，全站中文均以简体中文撰稿。
-- **数字排版**：`body` 全局继承 `tabular-nums`，所有金额、百分比、次数、天数与日期严禁出现宽度跳动。
-- **层级规范**：
-  - **页面主标题**（[`PageHeading.tsx`](frontend/src/components/layout/PageHeading.tsx)）：桌面端 `2rem`（`32px`），移动端 `1.625rem`（`26px`），粗体紧字距。标题与操作区可换行，主要按钮在各断点保留至少 `44px` 的高度。
-  - **弹窗/卡片区块标题**：弹窗标题为 `1.0625rem` 移动端 / `1.25rem` 桌面端，`font-bold`、`tracking-[-0.02em]`、`line-clamp-2`、`wrap-anywhere`；列表卡片标题为 `text-sm/5` 移动端 / `1rem` 桌面端，`font-semibold`、`line-clamp-2`。
-  - **KPI 核心指标值**：概览以累计净投入为主要指标（移动端 `30px`，桌面端 `36px`），衣物总数、在穿衣物、综合单次成本为次级指标。金额按需要换行，保留完整数字。
-  - **移动端防放大**：所有输入控件（[`Input.tsx`](frontend/src/components/ui/Input.tsx) `controlClass`）必须保持 **`text-base/5 sm:text-sm`**（移动端 `16px`，桌面端 `14px`），防止 iOS Safari 聚焦输入时自动缩放页面。
+**字体栈**：`--font-sans: "Schibsted Grotesk Variable", "PingFang SC", "Microsoft YaHei",
+"Noto Sans CJK SC", system-ui, sans-serif`。西文与数字由 Schibsted Grotesk 承担
+（fontsource 自托管，`font-display: swap`，CSP `script-src 'self'` 不受影响）；
+中文回落系统字体——不下载中文 webfont（体积与 FOIT 不可接受）。
+
+**M3 字号阶梯 → 全站角色**（line-height / tracking 为 M3 token 原值；CJK 正文 tracking 归 0）：
+
+| 角色 | M3 token | size/line-height | weight | 用途 |
+| --- | --- | --- | --- | --- |
+| display | `display-small` | 36/44（移动 30/38 用 `body-large`×缩放例外：仅 KPI 主数字） | 600 | 概览"累计净投入"主数字 |
+| headline | `headline-small` | 24/32（移动用 `title-large` 22/28） | 700 | 页面主标题（PageHeading） |
+| title-lg | `title-large` | 22/28 | 600 | 弹窗标题（桌面）、大区块标题 |
+| title | `title-medium` | 16/24，tracking +0.01em | 500 | 卡片标题、列表行主文字、区块标题 |
+| body-lg | `body-large` | 16/24 | 400 | 表单输入（移动端防 iOS 缩放必须 ≥16px）、引导文 |
+| body | `body-medium` | 14/20 | 400 | 默认正文、表格单元格 |
+| body-sm | `body-small` | 12/16 | 400 | 密集注释（移动端 KPI 标签等） |
+| label | `label-large` | 14/20，tracking +0.007em | 500 | 按钮、导航项、chip |
+| label-sm | `label-medium` | 12/16，tracking +0.03em | 500 | 徽章、元信息 |
+| label-xs | `label-small` | 11/16 | 500 | 桌面表头、时间戳 |
+
+- **数字排版**：`body` 全局继承 `tabular-nums`；金额、件数、天数、日期禁止宽度跳动。
+- **KPI**：主指标用 display 36（移动 30）；次级指标用 `title` 16 或 22（视密度）。
+- **移动端防放大**：一切输入控件保持 `text-base/5 sm:text-sm`（`Input` 已封装，勿改）。
+- **禁止**：全大写 eyebrow、字重低于 400 的正文、>24px 的弹窗标题（M3 dialog headline
+  上限 headline-small 24）。
 
 ---
 
 ## Layout
 
-- **壳层骨架**（[`AppShell.tsx`](frontend/src/components/layout/AppShell.tsx)）：
-  - **桌面端 (`lg` / `>= 1024px`)**：固定 `220px` 侧栏与主画布共用 `bg-canvas`，右边用细线分隔。顶部是 Brand，其下依次是概览、衣橱、品类和设置，底部可快速切换主题。主内容区最大宽度为 `90rem`，水平留边为 `32–40px`。
-  - **移动端 (`< 1024px`)**：页面标题从安全区下方开始，主题放在设置页首组。底部四栏导航只在当前页面的图标下使用浅强调底，图标与文字共用至少 `44px` 高的完整点击区。内容底部给导航和安全区预留空间。
-- **响应式断点与网格规律**：
-  - **衣橱画廊**（[`GarmentCollection.tsx`](frontend/src/components/garments/GarmentCollection.tsx)）：沿用两至五列的响应式网格。画廊封面以 `4:5` 比例独立成形，标题、品类与季节、购入金额和单次成本直接放在画布上。穿着次数与「穿过 +1」在区隔线下方同排；按钮宽高至少 `44px`，金额可换行并完整显示。购入日期可在台账和详情查看。
-  - **衣橱台账**（[`GarmentCollection.tsx`](frontend/src/components/garments/GarmentCollection.tsx)）：`< 768px` 自动切换为卡片式 `MobileLedger`（单行顶栏含 `40×40` 缩略图、名称与 `44×44` `+1` 按钮，下方 3 列属性对齐栏，无横向滚动），`md:` 及以上展示语义化高密度 `<table class="min-w-[41rem]">`。
-  - **衣橱筛选栏**（[`WardrobePage.tsx`](frontend/src/pages/WardrobePage.tsx)）：`sm` 起使用无外框的两行工具栏（搜索、视图和批量操作在上，季节和三项筛选在下），细线下显示衣物计数。窄屏为搜索与筛选抽屉一行，计数与视图/批量操作一行。非默认排序会显示在筛选摘要中。衣橱标题旁保留「添加衣物」和低强调的「AI」入口。
-  - **概览看板**（[`OverviewPage.tsx`](frontend/src/pages/OverviewPage.tsx)）：移动端主要指标独占一行，其余三项横排；`md` 起四项同排。宽屏将购衣支出与右侧的品类分布、闲置提醒并列，四季分布和排行接在后面。
-- **文本防溢出守则**：所有嵌套 Flex/Grid 容器必须声明 `min-w-0`；长名称与长价格优先配合 `truncate`、`line-clamp-2` 或 `wrap-anywhere` 使用。
+**壳层**（[`AppShell.tsx`](frontend/src/components/layout/AppShell.tsx)）：
+
+- **断点决策点（M3）**：`--breakpoint-nav: 840px`。**≥840px** = Apple sidebar 模式：
+  固定 232px 侧栏（导航 + 品牌 + 主题切换），主内容区 `max-w` 容器、水平留白
+  32–48px；**<840px** = bottom tab bar（4 项、图标+单字标签、≥44px 点击区），
+  页面标题从安全区下方开始。
+  - M3 断点表：compact 0–599 / medium 600–839 / expanded 840–1199 / large 1200+；
+    medium 对信息密集内容推荐单栏 + 底部导航，expanded 起双区 + 侧栏——840 即分界。
+  - 组件级响应式仍用 Tailwind 默认 `sm/md/lg`（避免全局替换风险）；
+    **仅导航壳层使用 `nav:` 断点**。
+- **Tab bar 规则（HIG MUST）**：只导航，永不放动作；四项标签单字（概览/衣橱/品类/设置）；
+  禁 overflow "更多"。
+- **页面主操作（HIG Toolbars MUST）**：每页 trailing 侧唯一 primary 按钮
+  （衣橱=添加衣物，品类=添加品类）；次要动作（AI 录入）用低强调 ghost 样式。
+- **分组**（HIG Layout SHOULD）：相关项用留白或 `border-t/b` 分隔；不再用"卡片套标题头"
+  的盒装层级；弹窗内部禁止再嵌套带边框 Card。
+
+**响应式网格**（衣橱画廊 2–5 列、台账 md+ 表格、移动卡片台账）沿用 v1 结构，
+比例统一见 Shapes。
+
+**文本防溢出**：嵌套 Flex/Grid 容器声明 `min-w-0`；长名称配合 `truncate` /
+`line-clamp-2` / `wrap-anywhere`。
 
 ---
 
 ## Elevation & Depth
 
-WearLedger 采用**低海拔色调分层**，避免多余投影堆叠：
+M3 elevation 是层级关系，不是阴影堆叠（M3：优先色彩分层，阴影仅在需要时）：
 
-1. **Level 0 — 语义表面分层**：页面底（`canvas`）承载表头/导航/图槽（`rail`）与内容卡片（`panel`）。
-2. **Level 1 — `shadow-panel` (`0 1px 2px rgb(28 25 23 / 0.04)`)**：配合 `border border-line` 应用于 [`Card.tsx`](frontend/src/components/ui/Card.tsx)、输入框与次级按钮（`secondary`）。
-3. **Level 2 — `shadow-float` (`0 16px 44px rgb(15 15 25 / 0.18)`)**：仅用于脱离页面流的高层级浮层——[`Dialog.tsx`](frontend/src/components/ui/Dialog.tsx)、弹窗 [`Select.tsx`](frontend/src/components/ui/Select.tsx) 与图片源选择弹出层（[`ImagePicker.tsx`](frontend/src/components/garments/ImagePicker.tsx)），且必须使用固定层序：`普通 Dialog z-50`、`Select 下拉 z-[60]`、`高优确认/子选择弹窗 (priority) z-[80]`、`跳过导航链路 z-[85]`。
+1. **Level 0**：页面底（canvas）上的内容。卡片默认无阴影 + `1px border-line`
+   （Apple 克制：hairline 优先）。
+2. **Level 1（1dp）**：浮起于 canvas 的元素——KPI 卡、悬浮按钮、`shadow-panel`
+   = `0 1px 2px rgb(28 25 23 / 0.05), 0 1px 3px rgb(28 25 23 / 0.05)`。
+3. **Level 2（3dp）**：滚动中越过内容的 sticky 工具条（预留）。
+4. **Level 3（6dp，M3 dialog 层）**：Dialog / BottomSheet / Select 浮层，`shadow-float`
+   = `0 4px 10px rgb(24 20 15 / 0.1), 0 16px 40px rgb(24 20 15 / 0.18)`。
+
+**弹层层级（不变，v1 已验证）**：普通 Dialog `z-50` → Select 下拉 `z-[60]` →
+高优确认/子选择 `z-[80]` → 跳过导航链路 `z-[85]`。
 
 ---
 
-## Shapes
+## Shapes（M3 形状标尺）
 
-| 维度 | 规范 | 应用场景 |
-| --- | --- | --- |
-| 图片容器比例 | 画廊 `4:5`，通用大图 `4:5` / `3:4` | 画廊封面、详情主图和表单预览按各自容器适配；列表紧凑缩略图为 `40×40px` |
-| 徽章与小图 | `rounded-md`（`6px`） | [`Badge.tsx`](frontend/src/components/ui/Badge.tsx)、列表 `40×40` 缩略图、详情内小控件 |
-| 按钮与控件组 | `rounded-lg`（`8px`） | [`Button.tsx`](frontend/src/components/ui/Button.tsx)、`.choice` 切换胶囊、`Select` 浮层、侧边导航项 |
-| 卡片与输入框 | `rounded-xl`（`12px`） | [`Card.tsx`](frontend/src/components/ui/Card.tsx)、画廊卡片、[`Input.tsx`](frontend/src/components/ui/Input.tsx)、桌面详情图框 |
-| 弹窗与照片图块 | `rounded-2xl`（`16px`） | 桌面弹窗、`ImagePicker` 交互图块；移动端 Bottom Sheet 为 `rounded-t-2xl rounded-b-none` |
-| 全圆角 | `rounded-full` | 季节筛选胶囊、图标浮动小按钮（放大镜/加图角标）、Sheet 顶部拖拽把手（`h-1 w-9`） |
+| Token | 值 | M3 档位 | 应用 |
+| --- | --- | --- | --- |
+| `rounded-badge` | 8px | extra-small(+4) | 徽章、40×40 缩略图 |
+| `rounded-input` | 8px | extra-small(+4) | 输入框、Textarea、Select 触发器 |
+| `rounded-button` | 12px | medium | 全部按钮（同一 size 族同圆角——HIG：style 不用 size 区分主次） |
+| `rounded-card` | 16px | large | 卡片、画廊展位 |
+| `rounded-sheet` | 28px | extra-large | 桌面弹窗、移动 BottomSheet 顶部（M3 dialog 28dp） |
+| `rounded-full` | 9999px | full | 季节/筛选胶囊、Sheet 把手、圆形图标钮 |
+
+**图片比例**：画廊与详情统一 **4:5**（单一来源：`GarmentImage`，禁止调用方再传
+`aspect-*` 覆盖）；紧凑台账缩略图 40×40。全站**不允许**出现第二套图槽比例。
 
 ---
 
@@ -214,36 +319,92 @@ WearLedger 采用**低海拔色调分层**，避免多余投影堆叠：
 
 ### Core Primitives（[`frontend/src/components/ui/`](frontend/src/components/ui/)）
 
-- **Button**：提供 4 种语义变体（`primary` / `secondary` / `ghost` / `danger`）与 3 种尺寸（`normal min-h-11`（`44px`，桌面与移动统一）、`small min-h-9`、`icon 40×40`——`icon` 在粗指针或 `< 640px` 下由 `.touch-square` 兜底到 `44×44`）。默认 `type="button"` 防止表单误提交；`busy` 时禁用交互并展示平滑旋转的 `LoaderCircle`。
-- **Dialog / Bottom Sheet**：基于 `@radix-ui/react-dialog`；`size !== 'small'` 时在 `< 640px` 视口自动转化为底部抽屉（`max-h-[92dvh]`、顶部抓手指示条、`safe-area` 底部留白）；支持 `priority` 叠层防止主表单与确认窗/品类选择器冲突；`busy` 时锁死 Esc 与外点关闭；开启时锁定焦点至标题，关闭时焦点自动回落原触发按钮或 `#main`。
-- **Input & Select**：共用 `controlClass` 保证高度、圆角、`aria-invalid` 红框警告态与高对比度模式一致性。所有可触达控件在粗指针或 `< 640px` 下由 CSS 统一兜底 `min-height: 44px`（`.touch-target` / `.choice` / `.touch-square`）。
+- **Button**（compound 变体，杜绝 boolean 泛滥）：`variant: primary | secondary | ghost | danger`
+  × `size: normal 40px | large 56px | small 32px(仅桌面) | icon 40px`。
+  - 高度 token（M3）：normal 40（M3 按钮 default height 40dp）、large 56（M3 Expressive
+    全尺寸按钮；登录/表单主 CTA 用）、small 32 仅 `pointer:fine` 且非触控环境；
+    **触控环境一切可点目标 ≥44×44 CSS px**（Apple 44pt 转移值，`.touch-target` 兜底）。
+  - 状态：hover = 状态层 8%、pressed = 10%、disabled opacity 0.55 + 禁 pointer；
+    `busy` 时 spinner 替换图标、锁交互。
+  - React 19：直接 `ref` prop，无 forwardRef；`type` 默认 `button`。
+- **Dialog / BottomSheet**（Radix 封装不变）：圆角 28、内边距 24（M3 dialog token）；
+  `<640px` 非 small 尺寸自动转底部抽屉（`max-h-[92dvh]`、把手、safe-area）；
+  busy 锁 Esc/外点；焦点入标题、关闭回触发元素或 `#main`（保持 v1 行为）。
+- **Input / Select / Textarea**：高度 56px（M3 text field；触控环境天然 ≥44），
+  桌面密集表单可 40px；圆角 8；`aria-invalid` 红框 + `role=alert` 错误文本；
+  移动端字号 ≥16px。
+- **EmptyState / LoadingState / ErrorState**：空态给"下一步"动作；加载 `role=status`；
+  **错误 `role=alert`**（v1 用 status 是缺陷，已修）；错误文案 = 用户能执行的动作。
+- **Toast**：右下/底部弹出，`role=status`；成功 toast 可携带一个"撤销"动作（≤8s）。
 
-### Domain Patterns（[`frontend/src/components/garments/`](frontend/src/components/garments/)）
+### Domain Patterns
 
-- **去箱体化的详情与表单排版**：
-  - 详情页（[`GarmentDetailDialog.tsx`](frontend/src/components/garments/GarmentDetailDialog.tsx)）顶部将图片缩略图与状态/品类徽章、CPW 指标（竖线分隔）紧凑横排，而非将摘要指标重包进额外灰底卡片；底部用极简 `Tabs` 切换「记录穿着」与「衣物资料」。
-  - 新增/编辑表单（[`GarmentFormDialog.tsx`](frontend/src/components/garments/GarmentFormDialog.tsx) + [`ImagePicker.tsx`](frontend/src/components/garments/ImagePicker.tsx)）顶部采用「交互式圆角写真块 + 右侧衣物名称并排」布局，省去冗余上传提示卡片；点击图片块弹出包含「拍照上传 / 从相册选择」的操作表单。
-- **动态着色衣物预览**（[`GarmentSilhouette.tsx`](frontend/src/components/garments/GarmentSilhouette.tsx)）：
-  - 未上传图片时，由 `resolveKind` 匹配 16 套去色 WebP 底图（[`frontend/src/assets/garment-previews/`](frontend/src/assets/garment-previews/)），并放置在带辐射光斑的 `.garment-studio` 展台上；
-  - 必须通过 React `useId()` 为每个 `<svg><filter>` 分配唯一 ID，配合 `fabricRamp` 对 `feComponentTransfer` 三通道重映射，兼顾纯白亮色面料的高光余量与深色面料的轮廓反光。
-- **动效收敛原则**：仅在 `@media (prefers-reduced-motion: no-preference)` 下触发轻微位移动画（`220ms` 弹窗/抽屉、`320ms` 预览入场），统一使用 `cubic-bezier(0.16, 1, 0.3, 1)`，图表禁用冗余入场动画（`isAnimationActive={false}`）。
+- **画廊卡（白架展台）**：4:5 展位（`GarmentImage` 单一来源）→ 下方吊牌区两行：
+  第一行名称（`title` 16/500，1 行截断），第二行事实行（品类 · 季节 · 金额 · CPW ·
+  穿着次数，`label-sm` 级、dim 色、tabular）；品类名与衣物名相同时只显示一个（去冗余）。
+  悬停：展位轻微提亮（状态层），名称变 accent。`+1` 动作在事实行尾部，40px 图标钮。
+- **台账表**：语义 `<table>`（不变）；表头 `label-xs`；数字列右对齐 tabular；
+  行悬停状态层；操作列固定右缘。
+- **筛选栏**：桌面一行 = 搜索（flex-1）+ 视图切换（segmented，M3）+ 批量 + **筛选摘要按钮**
+  （打开抽屉式面板收纳季节/品类/状态/排序）；季节 chips 移动端保留横滑。
+  （修复 v1 的 8 控件过载与 300px 空带。）
+- **GarmentSilhouette**：`useId()` 滤镜隔离（不变）；展台光斑背景 `.garment-studio` 不变。
+- **AIIntakeCard**：六阶段文案不变；错误文案改用映射后的中文话术（后端 B4 观察联动）。
+
+### Motion
+
+- 原则：动效只表达"进入/离开/状态变化"，不做装饰循环；`prefers-reduced-motion` 全覆盖。
+- 时长：浮层 220ms、预览入场 320ms、chip/页面切换 240ms；
+  缓动统一 `cubic-bezier(0.16, 1, 0.3, 1)`（Apple 风格 spring 收尾，接近 M3
+  emphasized-decelerate）；图表入场动画关闭（`isAnimationActive={false}`）。
+- 焦点指示：2px `var(--focus)` 轮廓 + 2px offset（M3 focus indicator 3dp 的 web 适配，
+  WCAG 2.4.13 合规）。
 
 ---
 
 ## Do's and Don'ts
 
-### Do（应当遵循）
+### Do
 
-- 始终优先使用语义工具类（`bg-canvas`、`bg-panel`、`bg-rail`、`text-ink`、`text-dim`、`text-accent`、`border-line`、`bg-mark`）。
-- 确保所有 `<Dialog>`、`<Select>`、Popover 的弹层层级遵循 `z-50 -> z-[60] -> z-[80]` 秩序，防止确认弹窗被表单遮挡。
-- 为每个 `<svg><filter>` / `<linearGradient>` 使用 `useId()` 隔离 ID，避免多卡片同屏时因首张卡片移除或浅暗切换导致全页图形空白。
-- 所有移动端交互控件保证至少 `44×44px` 实际命中区域，所有列表标题/金额容器加 `min-w-0` + `wrap-anywhere` / `line-clamp-2`。
-- 使用标准简体中文文案，对空状态/错误态/加载态明确给出图标与操作引导（`EmptyState` / `ErrorState` / `LoadingState`）。
+- 语义工具类优先（`bg-canvas/bg-rail/bg-panel/text-ink/text-dim/text-accent/border-line/bg-mark`）。
+- 每屏 1 个 primary；确认弹窗内按钮顺序 = 取消左、确认右（HIG alerts；确认非破坏时才可 primary）。
+- 所有 `<svg><filter>/<linearGradient>` 用 `useId()`。
+- 触控环境 ≥44×44；输入 ≥16px；正文对比 ≥4.5:1（占位符同样 ≥4.5:1）。
+- 文案动词开头、说人话：CPW 显示为"单次成本"，首次出现处带公式提示。
 
-### Don'ts（明确禁止）
+### Don'ts
 
-- **禁止恢复厚重边框与嵌套盒装卡片**：不要在弹窗/抽屉内部再套多层 `Card` 边框，优先用留白和单层 `border-t`/`border-b` 分隔。
-- **禁止出现未受 `prefers-reduced-motion` 保护的装饰性弹跳/闪烁动画**，以及与 WearLedger 静谧质感违背的霓虹/高饱和蓝紫渐变或玻璃拟态泛滥。
-- **禁止对 `<input>` 设置小于 `16px` 的移动端字号**（保持 `text-base/5 sm:text-sm`），否则移动端 Safari 聚焦会自动缩放视口。
-- **禁止在 `frontend/index.html` 中添加内联脚本**或内联事件处理器（受后端 `script-src 'self'` CSP 策略拦截）。
-- **禁止在桌面表头/移动端列表用缩写破坏可扫描性**，以及在金额/次数指标上遗漏 `tabular-nums`。
+- 渐变横幅、毛玻璃卡片堆叠、"A · B · C"中点串、全大写 eyebrow、
+  区块级 fade-in-up、全站单一圆角、`→` 后缀按钮（任务红线，全部禁止）。
+- FAB、navigation rail、bottom sheet 滥用（仅 <640px 大表单/详情转 sheet）。
+- 硬编码 hex（brand logo 除外——logo 三色收入 `--brand-1/2/3` token）。
+- 表单/批量/筛选三处对同一枚举用三种交互模式：**≤6 项用 chips/pills，
+  大集合用搜索弹层，写进组件 API 注释**。
+- 移动端 `<16px` 输入字号；金额/次数出现非等宽数字。
+
+---
+
+## Token → CSS 变量对照表（实现映射）
+
+| M3 token（来源 specs v42.0.1） | 值 | CSS 变量 / Tailwind | Apple 依据 |
+| --- | --- | --- | --- |
+| `md.sys.typescale.display-small` | 36/44 | `.text-display`（新增工具类） | Large Title（仅 KPI 用 600 加重） |
+| `md.sys.typescale.headline-small` | 24/32 | `text-2xl/8`（页面标题桌面） | HIG Typography title |
+| `md.sys.typescale.title-large` | 22/28 | `text-[1.375rem]/7`（移动页标题/弹窗标题） | — |
+| `md.sys.typescale.title-medium` | 16/24 +0.01em | `text-base/6 font-medium tracking-[0.01em]` | body 语义 |
+| `md.sys.typescale.body-large` | 16/24 | `text-base/6`（输入框/引导） | iOS 防缩放 16px 一致 |
+| `md.sys.typescale.body-medium` | 14/20 | `text-sm/5`（默认正文） | — |
+| `md.sys.typescale.body-small` | 12/16 | `text-xs/4` | footnote |
+| `md.sys.typescale.label-large` | 14/20 500 | 按钮/导航文字 | button label |
+| `md.sys.typescale.label-medium` | 12/16 500 | 徽章 | caption 2 |
+| 按钮高度 default | 40dp | `Button normal min-h-10` | — |
+| 按钮高度 large | 56dp | `Button large min-h-14`（登录/表单 CTA） | — |
+| 触控目标 | 44×44pt（Apple） | `.touch-target/.touch-square`（<sm & coarse） | HIG Buttons 44pt（转移值） |
+| 文本框高度 | 56dp | Input `h-14`（移动） | — |
+| `md.sys.state.hover/focus/pressed/drag` | 8%/10%/10%/16% | `--state-*` + color-mix | — |
+| `md.sys.focus-indicator` | 3dp/2dp | 2px outline + 2px offset（web 适配） | — |
+| 形状标尺 | 8/12/16/28/full | `rounded-{badge,input,button,card,sheet}` | — |
+| 弹窗内边距/圆角 | 24dp / 28dp | Dialog padding/rounded | — |
+| `md.sys.elevation.level1/3` | 1dp / 6dp | `shadow-panel` / `shadow-float` | Apple：hairline 优先、阴影克制 |
+| M3 断点 expanded | 840dp | `--breakpoint-nav: 840px`（仅 AppShell） | size classes：按宽度决策 |
+| 状态容器（error） | M3 error | `--danger(-bg)` | — |

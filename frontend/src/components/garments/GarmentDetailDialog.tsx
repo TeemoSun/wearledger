@@ -30,7 +30,7 @@ const fields = [
 
 const notes = [['care_notes', '护理说明'], ['notes', '备注']] as const
 const sectionTitle = 'text-xs font-semibold tracking-wide text-dim'
-const tabClass = 'touch-target relative -mb-px min-h-10 border-b-2 border-transparent px-1 pb-2.5 pt-2 text-sm font-medium text-dim transition-colors hover:text-ink focus-visible:rounded-t-md focus-visible:-outline-offset-2 data-[state=active]:font-semibold data-[state=active]:text-ink'
+const tabClass = 'touch-target relative -mb-px min-h-10 px-1 pb-2.5 pt-2 text-sm font-medium text-dim transition-colors hover:text-ink focus-visible:rounded-t-md focus-visible:-outline-offset-2 after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-ink data-[state=active]:after:bg-ink'
 
 interface DetailProps {
   id: number
@@ -195,7 +195,8 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                 </div>
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                   <div className="min-w-0">
-                    <p className="text-xs leading-5 text-dim">单次成本</p>
+                    {/* F7: the product's core concept deserves its formula, once, where the number lives. */}
+                    <p className="text-xs leading-5 text-dim" title="单次成本 = 净投入 ÷ 累计穿着次数">单次成本<span className="sr-only">（净投入 ÷ 累计穿着次数）</span></p>
                     <p className="text-xl leading-tight font-bold tracking-[-0.02em] text-ink tabular-nums sm:text-2xl">{money(data.cpw, currency)}</p>
                   </div>
                   <div aria-hidden="true" className="h-8 w-px bg-line" />

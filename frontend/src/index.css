@@ -1,8 +1,11 @@
 @import "tailwindcss";
+@import "@fontsource-variable/schibsted-grotesk";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
+  /* M3 断点（仅导航壳层使用）：expanded 840dp 起用 sidebar */
+  --breakpoint-nav: 840px;
   --color-canvas: var(--canvas);
   --color-rail: var(--rail);
   --color-panel: var(--panel);
@@ -12,6 +15,7 @@
   --color-dim: var(--dim);
   --color-subtle: var(--subtle);
   --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
   --color-focus: var(--focus);
   --color-mark: var(--mark);
   --color-key: var(--key);
@@ -24,42 +28,60 @@
   --color-positive-bg: var(--positive-bg);
   --color-caution: var(--caution);
   --color-caution-bg: var(--caution-bg);
-  --shadow-panel: 0 1px 2px rgb(28 25 23 / 0.04);
-  --shadow-float: 0 16px 44px rgb(15 15 25 / 0.18);
-  --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  /* 品牌 logo 三色（AppShell 徽标专用，硬编码 hex 的唯一豁免处收进 token） */
+  --color-brand-1: var(--brand-1);
+  --color-brand-2: var(--brand-2);
+  --color-brand-3: var(--brand-3);
+  --shadow-panel: 0 1px 2px rgb(28 25 23 / 0.05), 0 1px 3px rgb(28 25 23 / 0.05);
+  --shadow-float: 0 4px 10px rgb(24 20 15 / 0.1), 0 16px 40px rgb(24 20 15 / 0.18);
+  --font-sans: "Schibsted Grotesk Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
 }
 
 :root {
   color-scheme: light;
-  --canvas: #f6f4ef;
-  --rail: #edeae2;
+  /* M3 surface 家族（浅色） */
+  --canvas: #faf9f7;
+  --rail: #f1efe9;
   --panel: #ffffff;
-  --line: #e4dfd5;
-  --control: #9d9689;
-  --ink: #1c1a17;
-  --dim: #635e56;
-  --subtle: #eae6dd;
-  --accent: #9a4e31;
-  --mark: #f5e8e1;
-  --key: #1c1a17;
-  --key-hover: #35312b;
-  --key-ink: #faf8f4;
-  --overlay: rgb(20 18 15 / 0.52);
-  --danger: #9c303d;
-  --danger-bg: #fdf0f0;
-  --positive: #28664f;
-  --positive-bg: #eaf5ee;
-  --caution: #85511d;
-  --caution-bg: #fbf2e3;
+  --subtle: #eeebe4;
+  --line: #e5e1d8;
+  --control: #8f897c;
+  --ink: #1d1b16;
+  --dim: #615d52;
+  /* M3 primary 家族 */
+  --accent: #a24e2c;
+  --accent-ink: #6b3216;
+  --mark: #f6e7dd;
+  --key: #1d1b16;
+  --key-hover: #37342c;
+  --key-ink: #faf9f7;
+  --overlay: rgb(24 20 15 / 0.5);
+  --focus: #a24e2c;
+  /* 状态语义 */
+  --danger: #b03642;
+  --danger-bg: #fbeeee;
+  --positive: #2e6b50;
+  --positive-bg: #e8f3ec;
+  --caution: #8a5a14;
+  --caution-bg: #faf0da;
+  /* M3 状态层透明度（hover 8 / focus 10 / pressed 10 / drag 16） */
+  --state-hover: 8%;
+  --state-focus: 10%;
+  --state-pressed: 10%;
+  --state-drag: 16%;
+  /* 品牌徽标三色（仅 logo 使用） */
+  --brand-1: #8a3f2a;
+  --brand-2: #b4643f;
+  --brand-3: #d9a184;
+  /* 数据色（保持 v1 已验证值） */
   --spring: #3f6e58;
   --summer: #966428;
   --autumn: #9f523b;
   --winter: #4e5b7c;
-  --series: #9a4e31;
+  --series: #a24e2c;
   --series-alt: #5c6d63;
-  --focus: #9a4e31;
   --silhouette: #5f5951;
-  --category-0: #9a4e31;
+  --category-0: #a24e2c;
   --category-1: #557f79;
   --category-2: #a96f68;
   --category-3: #898154;
@@ -79,32 +101,37 @@
 
 .dark {
   color-scheme: dark;
-  --canvas: #111110;
-  --rail: #191815;
-  --panel: #1f1e1b;
-  --line: #302d28;
-  --control: #736d63;
-  --ink: #f3efe7;
-  --dim: #aba498;
-  --subtle: #282622;
-  --accent: #de9879;
-  --mark: #2f221b;
-  --key: #efece4;
-  --key-hover: #e0dcd3;
-  --key-ink: #191815;
-  --danger: #ffadb5;
-  --danger-bg: #351d26;
-  --positive: #a1d4ba;
-  --positive-bg: #1b3029;
-  --caution: #f0c27d;
-  --caution-bg: #35291b;
+  /* M3 surface 家族（深色：canvas 最深，panel 抬升） */
+  --canvas: #14130f;
+  --rail: #1c1a15;
+  --panel: #232019;
+  --subtle: #2e2a22;
+  --line: #37332a;
+  --control: #7d7668;
+  --ink: #f2efe7;
+  --dim: #aca596;
+  --accent: #e6a077;
+  --accent-ink: #f4cdb4;
+  --mark: #3a2418;
+  --key: #f2efe7;
+  --key-hover: #e0dcd1;
+  --key-ink: #14130f;
+  --danger: #f09a9a;
+  --danger-bg: #3c1f22;
+  --positive: #7cc09a;
+  --positive-bg: #1d2e24;
+  --caution: #e2b04d;
+  --caution-bg: #332a18;
+  --brand-1: #c98a6d;
+  --brand-2: #de9f7e;
+  --brand-3: #edbd9f;
   --spring: #84af98;
   --summer: #d6aa65;
   --autumn: #d49183;
   --winter: #9da5e7;
-  --series: #de9879;
+  --series: #e6a077;
   --series-alt: #8ba395;
-  --focus: #de9879;
+  --focus: #e6a077;
   --silhouette: #a8a095;
 }
 
@@ -119,8 +146,8 @@
   button:not(:disabled) { cursor: pointer; }
   a { text-underline-offset: 0.2em; }
   h1, h2, h3 { text-wrap: balance; }
-  :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-  ::selection { background: var(--mark); color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  ::selection { background: var(--mark); color: var(--accent-ink); }
 }
 
 @media (pointer: fine) {
@@ -139,14 +166,14 @@
 
 .garment-studio {
   background: radial-gradient(ellipse at 45% 35%,
-    color-mix(in srgb, var(--garment-tint) 6%, #faf7f3),
-    color-mix(in srgb, var(--garment-tint) 13%, #e9e3dd));
+    color-mix(in srgb, var(--garment-tint) 6%, #faf9f7),
+    color-mix(in srgb, var(--garment-tint) 13%, #e9e4da));
 }
 
 .dark .garment-studio {
   background: radial-gradient(ellipse at 45% 35%,
-    color-mix(in srgb, var(--garment-tint) 14%, #393430),
-    color-mix(in srgb, var(--garment-tint) 7%, #201c1c));
+    color-mix(in srgb, var(--garment-tint) 14%, #39342c),
+    color-mix(in srgb, var(--garment-tint) 7%, #201d17));
 }
 
 @keyframes garment-preview-in {
@@ -178,7 +205,7 @@
 @layer components {
   .form-label { @apply mb-1.5 block text-sm font-medium text-ink; }
   .choice { @apply inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-dim hover:bg-subtle hover:text-ink; }
-  .choice[aria-pressed="true"], .choice[data-state="active"] { @apply bg-mark text-accent; }
+  .choice[aria-pressed="true"], .choice[data-state="active"] { @apply bg-mark text-accent-ink; }
   .data-row { @apply border-b border-line last:border-b-0; }
   .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
   .hue-slider {
