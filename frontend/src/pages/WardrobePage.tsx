@@ -335,15 +335,15 @@ export default function WardrobePage() {
             onChange={(file) => { if (file) void submitAIPhoto(file) }}
             onError={(message) => toast(message, 'error')}
             trigger={(open, expanded) => <Button variant="ghost" className={cn(headingAction, headingSecondary)} onClick={open}
-              aria-label="AI 添加衣物" aria-haspopup="dialog" aria-expanded={expanded} disabled={!categories.length} busy={uploading}>
+              aria-label="AI 录入衣物" aria-haspopup="dialog" aria-expanded={expanded} disabled={!categories.length} busy={uploading}>
               {!uploading && <Sparkles size={17} className="shrink-0" aria-hidden="true" />}{aiActionLabel}
             </Button>} />
         ) : jobData ? (
-          <Link to="/settings#ai-settings" aria-label="AI 添加衣物" className={cn(buttonClass('ghost'), headingAction, headingSecondary)}>
+          <Link to="/settings#ai-settings" aria-label="AI 录入衣物" className={cn(buttonClass('ghost'), headingAction, headingSecondary)}>
             <Sparkles size={17} className="shrink-0" aria-hidden="true" />{aiActionLabel}
           </Link>
         ) : (
-          <Button variant="ghost" className={cn(headingAction, headingSecondary)} disabled={!jobError} onClick={reloadJobs} aria-label="AI 添加衣物">
+          <Button variant="ghost" className={cn(headingAction, headingSecondary)} disabled={!jobError} onClick={reloadJobs} aria-label="AI 录入衣物">
             <Sparkles size={17} aria-hidden="true" />{aiActionLabel}
           </Button>
         )}

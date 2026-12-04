@@ -183,7 +183,7 @@ export function BasicsFields({
               name="name"
               value={name}
               onChange={(event) => onNameChange(event.target.value)}
-              placeholder="例如：米色防风风衣"
+              placeholder="例如：米色防风风衣…"
               required
               {...controlErrorProps(errorId, invalid, 'name')}
             />
@@ -423,7 +423,7 @@ export function WizardPreviewStrip({ name, category, file, hex, colorName }: {
     <div className="flex items-center gap-3.5 rounded-xl border border-line bg-canvas/80 p-3">
       <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-panel ring-1 ring-line">
         {url
-          ? <img src={url} alt="" className="size-full object-cover" />
+          ? <img src={url} alt="" width={56} height={56} className="size-full object-cover" />
           : <GarmentSilhouette category={category} color={hex} variant="contain" />}
       </div>
       <div className="min-w-0 flex-1">

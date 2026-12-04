@@ -57,7 +57,7 @@ export default function LoginPage() {
       <div className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 sm:right-6"><ThemeToggle /></div>
       <div className="grid w-full max-w-sm items-center lg:max-w-4xl lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-20">
         <div aria-hidden="true" className="hidden lg:grid lg:aspect-4/5 lg:place-items-center lg:overflow-hidden lg:rounded-[28px] lg:bg-rail">
-          <img src={coatImage} alt="" className="size-[84%] object-contain drop-shadow-[0_8px_16px_#1c161933]" />
+          <img src={coatImage} alt="" width={480} height={640} className="size-[84%] object-contain shadow-float" />
         </div>
         <div className="min-w-0">
           <Brand />
