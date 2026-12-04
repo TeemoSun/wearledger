@@ -408,10 +408,11 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
             <ArrowLeft size={16} aria-hidden="true" />上一步
           </Button>
           <div className="flex flex-1 items-center justify-end gap-2 sm:flex-initial">
-            <Button variant="secondary" onClick={() => void submitForm('skip')} busy={busy && submitIntent === 'skip'} disabled={busy}
-              className="flex-1 sm:flex-initial">
-              {!(busy && submitIntent === 'skip') && <Save size={16} aria-hidden="true" />}
-              {busy && submitIntent === 'skip' ? '保存中…' : retryUpload ? '重试上传' : '直接保存'}
+            {/* F9: the wizard's competing submit paths demoted — "save now" is a quiet
+                secondary link-style action; "next" stays the only forward primary. */}
+            <Button variant="ghost" onClick={() => void submitForm('skip')} busy={busy && submitIntent === 'skip'} disabled={busy}
+              className="flex-1 text-dim hover:text-ink sm:flex-initial">
+              {busy && submitIntent === 'skip' ? '保存中…' : '先保存，稍后补充'}
             </Button>
             <Button type="submit" form={formId} variant="primary" disabled={busy} className="flex-1 sm:flex-initial">
               下一步<ArrowRight size={16} aria-hidden="true" />
