@@ -5,7 +5,7 @@ import { DatePicker } from '@/components/ui/DatePicker'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
-import { seasons, seasonInfo, statuses, statusLabels } from '@/lib/catalog'
+import { seasons, seasonInfo, statusGroups, statusLabels } from '@/lib/catalog'
 import { cn } from '@/lib/cn'
 import { HEX_COLOR } from '@/lib/format'
 import type { Category, Garment, GarmentStatus, Season } from '@/types/api'
@@ -216,7 +216,7 @@ export function BasicsFields({
               value={status}
               onChange={(value) => onStatusChange(value as GarmentStatus)}
               required
-              options={statuses.map((value) => ({ value, label: statusLabels[value] }))}
+              options={statusGroups.map(({ group, hint, statuses }) => ({ group: hint ? `${group}（${hint}）` : group, options: statuses.map((value) => ({ value, label: statusLabels[value] })) }))}
               disabled={busy}
             />
           </div>
@@ -363,7 +363,7 @@ export function PurchaseFields({
             value={status}
             onChange={(value) => onStatusChange(value as GarmentStatus)}
             required
-            options={statuses.map((value) => ({ value, label: statusLabels[value] }))}
+            options={statusGroups.map(({ group, hint, statuses }) => ({ group: hint ? `${group}（${hint}）` : group, options: statuses.map((value) => ({ value, label: statusLabels[value] })) }))}
             disabled={busy}
           />
         </div>

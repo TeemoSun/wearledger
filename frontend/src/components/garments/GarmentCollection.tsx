@@ -197,7 +197,7 @@ function GarmentGallery({ entries, categories, currency, detailHref, preloadDeta
               <dd className="text-base/6 font-bold tracking-[-0.01em] wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</dd>
             </div>
             <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-5">
-              <dt className="text-dim">单次成本</dt>
+              <dt className="text-dim" title="单次成本 = 净投入 ÷ 累计穿着次数">单次成本<span className="sr-only">（净投入 ÷ 累计穿着次数）</span></dt>
               <dd className="min-w-0 font-medium wrap-anywhere">{money(garment.cpw, currency)}</dd>
             </div>
           </dl>

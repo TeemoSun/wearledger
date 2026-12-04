@@ -5,7 +5,7 @@ import { DatePicker } from '@/components/ui/DatePicker'
 import { Dialog } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
-import { statuses, statusLabels } from '@/lib/catalog'
+import { statusGroups, statusLabels } from '@/lib/catalog'
 import { date, money, number } from '@/lib/format'
 import type { DraftState } from '@/lib/useUnsavedChanges'
 import { toast } from '@/stores/useToastStore'
@@ -65,7 +65,7 @@ export function BatchStatusDialog({ selected, currency, draft, onClose, onSaved,
           <label htmlFor={id + '-status'} className="form-label">新状态</label>
           <Select id={id + '-status'} label="新状态" value={status} disabled={busy || conflict} placeholder="请选择目标状态"
             onChange={(value) => { setStatus(value as GarmentStatus); setConfirmed(false) }}
-            options={statuses.map((value) => ({ value, label: statusLabels[value] }))} />
+            options={statusGroups.map(({ group, hint, statuses }) => ({ group: hint ? `${group}（${hint}）` : group, options: statuses.map((value) => ({ value, label: statusLabels[value] })) }))} />
         </div>
         {warnSale && <div className="space-y-3 rounded-lg border border-caution/30 bg-caution-bg p-3 text-sm text-caution">
           <p className="font-semibold">以下衣物的售出日期和售出金额将被清除</p>

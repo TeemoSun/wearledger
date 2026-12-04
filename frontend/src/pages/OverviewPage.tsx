@@ -166,11 +166,11 @@ export default function OverviewPage() {
               // F24: when every garment is active the two KPIs duplicate — merge into one fact.
               const allActive = data.summary.total_count === data.summary.active_count
               const secondaries = [
-                { label: allActive ? '衣物总数（全部在穿）' : '衣物总数', value: number(data.summary.total_count), unit: '件', href: '/wardrobe' },
-                ...(allActive ? [] : [{ label: '在穿衣物', value: number(data.summary.active_count), unit: '件', href: '/wardrobe?status=active' }]),
-                { label: '综合单次成本', value: money(data.summary.average_cpw, currency) },
+                { key: 'total', label: allActive ? '衣物总数（全部在穿）' : '衣物总数', value: number(data.summary.total_count), unit: '件', href: '/wardrobe' },
+                ...(allActive ? [] : [{ key: 'active', label: '在穿衣物', value: number(data.summary.active_count), unit: '件', href: '/wardrobe?status=active' }]),
+                { key: 'cpw', label: <span title="综合单次成本 = 累计净投入 ÷ 累计穿着次数">综合单次成本<span className="sr-only">（净投入 ÷ 累计穿着次数）</span></span>, value: money(data.summary.average_cpw, currency) },
               ]
-              return secondaries.map(({ label, value, unit, href }) => <div key={label}
+              return secondaries.map(({ key, label, value, unit, href }) => <div key={key}
                 className="relative min-w-0 border-r border-line px-3 py-3 last:border-r-0 sm:px-5 md:py-4">
                 <dt className="text-xs leading-5 font-medium text-dim sm:text-sm">
                   {href ? <Link className="rounded-sm after:absolute after:inset-0 hover:text-accent hover:underline" to={href}>{label}</Link> : label}
