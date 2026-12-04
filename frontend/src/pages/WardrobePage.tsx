@@ -59,6 +59,22 @@ export default function WardrobePage() {
   const q = params.get('q') ?? ''
   const [search, setSearch] = useState(q)
   const mobileSearch = useRef<HTMLInputElement>(null)
+  const desktopSearch = useRef<HTMLInputElement>(null)
+  // F14: "/" focuses search (any layout) — the one shortcut this page's power users need most.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null
+      const typing = target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      if (event.key === '/' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault()
+        const field = window.matchMedia('(min-width: 840px)').matches ? desktopSearch.current : mobileSearch.current
+        field?.focus({ preventScroll: true })
+        field?.select()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(q), 230)
     return () => window.clearTimeout(timer)
@@ -364,7 +380,7 @@ export default function WardrobePage() {
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim" />
-            <Input type="search" name="q" aria-label="搜索衣物" placeholder="搜索名称、品牌或颜色…" value={q}
+            <Input ref={desktopSearch} type="search" name="q" aria-label="搜索衣物" placeholder="搜索名称、品牌或颜色…（按 / 聚焦）" value={q}
               onChange={(event) => update('q', event.target.value, true, true)} className="bg-rail/60 pl-9 focus:bg-panel" />
           </div>
           <div role="group" aria-label="衣橱视图" className="flex gap-0.5 rounded-lg bg-rail p-0.5">
@@ -407,7 +423,13 @@ export default function WardrobePage() {
               : wardrobe.data && !stale ? <>共 {number(wardrobe.data.total)} 件<span className="hidden nav:inline">衣物</span></> : '衣物清单'}
           </p>
           {runningJobs > 0 && <span className="text-xs text-dim" role="status">· {number(runningJobs)} 件自动处理中</span>}
-          {sort !== defaultSort && <span className="min-w-0 truncate text-xs text-dim nav:hidden">· {sortLabels[sort]}</span>}
+          {/* R1: desktop keeps the active filters visible — the drawer button only shows a
+              count, so the summary chips render inline here (the phone renders them below). */}
+          {activeChips.map(({ key, label }) => <button key={key} type="button" aria-label={`移除${label}`} title={`移除${label}`}
+            className="hidden max-w-44 shrink-0 items-center gap-1 rounded-full border border-accent/40 bg-mark px-2 py-0.5 text-xs/4 font-medium text-accent-ink hover:border-accent nav:inline-flex"
+            onClick={() => update(key, '', true)}>
+            <span className="truncate">{label}</span><X size={12} className="shrink-0" aria-hidden="true" />
+          </button>)}
         </div>
         {/* Phones have no desktop filter card, so the view switch and batch toggle live here for them only. */}
         <div className="flex shrink-0 items-center gap-1.5 nav:hidden">
