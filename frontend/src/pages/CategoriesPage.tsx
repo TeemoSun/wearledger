@@ -145,7 +145,7 @@ export default function CategoriesPage() {
           }), { count: 0, spend: 0 })
           return <section key={group} aria-label={group} className="min-w-0">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-1">
-              <h2 className="flex items-center gap-2 font-semibold"><Icon size={17} aria-hidden="true" className="text-accent" />{group}</h2>
+              <h2 className="flex items-center gap-2 text-base/6 font-semibold tracking-[0.01em]"><Icon size={17} aria-hidden="true" className="text-accent-ink" />{group}</h2>
               <p className="flex flex-wrap gap-x-3 text-xs text-dim wrap-anywhere sm:text-sm"><span>{number(count)} 件</span><span>{money(spend, currency)}</span></p>
             </div>
             <ul className="rounded-2xl border border-line bg-panel px-3 sm:px-5">
@@ -157,7 +157,7 @@ export default function CategoriesPage() {
                   <Link to={`/wardrobe?category_id=${category.id}`}
                     className="grid min-h-11 min-w-0 flex-1 content-center gap-x-4 rounded-md px-1 py-1.5 text-sm hover:text-accent sm:grid-cols-[minmax(0,1fr)_5rem_minmax(5rem,9rem)] sm:items-baseline">
                     <span className="flex min-w-0 items-start gap-2 font-semibold">
-                      <CategoryIcon size={16} aria-hidden="true" className="mt-0.5 hidden shrink-0 text-accent sm:block" />
+                      <CategoryIcon size={16} aria-hidden="true" className="mt-0.5 hidden shrink-0 text-accent-ink sm:block" />
                       <span className="min-w-0 wrap-anywhere">{category.name}</span>
                     </span>
                     <span className="hidden text-right text-dim sm:block">{number(category.count)} 件</span>

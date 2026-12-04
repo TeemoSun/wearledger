@@ -55,7 +55,7 @@ export function GarmentCategoryPicker({ categories, selected, onSelect, id, ref,
                     return (
                       <button key={category.id} type="button" aria-pressed={active}
                         onClick={() => { onSelect(category); setOpen(false) }}
-                        className="flex min-h-11 min-w-0 items-center justify-between gap-1.5 rounded-lg border border-line px-3 py-2 text-left text-sm hover:bg-rail aria-pressed:border-accent/45 aria-pressed:bg-mark aria-pressed:font-semibold aria-pressed:text-accent">
+                        className="flex min-h-11 min-w-0 items-center justify-between gap-1.5 rounded-lg border border-line px-3 py-2 text-left text-sm hover:bg-rail aria-pressed:border-accent/45 aria-pressed:bg-mark aria-pressed:font-semibold aria-pressed:text-accent-ink">
                         <span className="min-w-0 wrap-anywhere">{category.name}</span>
                         {active && <Check size={15} aria-hidden="true" className="shrink-0" />}
                       </button>
