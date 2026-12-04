@@ -1,17 +1,19 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
+// Page title is chrome, not content: it sits one step above the sidebar labels and yields the
+// first screen to the garments. Actions are real 44px controls and keep that size on every
+// breakpoint; the title row grows to fit them instead of shrinking the buttons.
 export function PageHeading({ title, description, children, compactMobile = false }: {
   title: string; description?: string; children?: ReactNode; compactMobile?: boolean
 }) {
   return (
-    <header className={cn('mb-3.5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 sm:mb-5 sm:items-end sm:gap-x-5', compactMobile && 'max-sm:mb-2 max-sm:items-center')}>
+    <header className={cn('mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 sm:mb-4 sm:gap-x-5', compactMobile && 'max-sm:mb-2.5')}>
       <div className="min-w-0">
-        <h1 className="text-[1.45rem]/tight font-bold tracking-[-0.03em] sm:text-[1.75rem]/tight">{title}</h1>
-        {description && <p className={cn('mt-1 text-xs/5 text-dim sm:mt-1.5 sm:text-sm/6', compactMobile && 'hidden sm:block')}>{description}</p>}
+        <h1 className="text-[1.25rem]/tight font-bold tracking-[-0.02em] sm:text-[1.5rem]/tight">{title}</h1>
+        {description && <p className={cn('mt-1 hidden text-sm/5 text-dim sm:block', !compactMobile && 'max-sm:block max-sm:text-xs/4')}>{description}</p>}
       </div>
-      {/* Actions sit on the title's centre line on mobile and its baseline on desktop. */}
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2">{children}</div>
+      {children && <div className="flex min-w-0 shrink-0 items-center justify-end gap-2">{children}</div>}
     </header>
   )
 }

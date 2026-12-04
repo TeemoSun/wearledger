@@ -1,9 +1,9 @@
 import * as Radix from '@radix-ui/react-dialog'
-import { SlidersHorizontal, X } from 'lucide-react'
+import { ChevronDown, SlidersHorizontal, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
-import { seasons, seasonInfo, sorts, sortLabels, statuses, statusLabels } from '@/lib/catalog'
+import { defaultSort, seasons, seasonInfo, sorts, sortLabels, statuses, statusLabels } from '@/lib/catalog'
 import { cn } from '@/lib/cn'
 import { number } from '@/lib/format'
 import type { GarmentSort, GarmentStatus, Season } from '@/types/api'
@@ -91,14 +91,19 @@ export function WardrobeFilterSheet({
                     aria-pressed={status === key} onClick={() => onChange('status', key)}>{statusLabels[key]}</button>)}
                 </div>
               </fieldset>
-              <fieldset>
-                <legend className="form-label">排序方式</legend>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {sorts.map((key) => <button key={key} type="button" className={pill}
-                    aria-pressed={sort === key} onClick={() => onChange('sort', key)}>{sortLabels[key]}</button>)}
-                </div>
-              </fieldset>
             </div>
+            {/* Sorting is secondary to filtering: keep it collapsed unless the user opens it or has
+                already picked a non-default order. */}
+            <details open={sort !== defaultSort} className="shrink-0 border-t border-line px-4">
+              <summary className="touch-target flex min-h-11 cursor-pointer list-none items-center justify-between py-2 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
+                <span>排序方式<span className="ml-2 text-xs font-normal text-dim">{sort === defaultSort ? '最近购入' : sortLabels[sort]}</span></span>
+                <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-dim transition-transform [details[open]>summary>&]:rotate-180" />
+              </summary>
+              <div role="group" aria-label="排序方式" className="grid grid-cols-2 gap-1.5 pb-4">
+                {sorts.map((key) => <button key={key} type="button" className={pill}
+                  aria-pressed={sort === key} onClick={() => onChange('sort', key)}>{sortLabels[key]}</button>)}
+              </div>
+            </details>
             <div className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-2 border-t border-line bg-panel px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <Button className="px-5" disabled={activeCount === 0} onClick={onReset}>重置</Button>
               <Radix.Close asChild>
