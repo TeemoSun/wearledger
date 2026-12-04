@@ -31,7 +31,7 @@ func (s *server) refineCutout(w http.ResponseWriter, r *http.Request) {
 	}
 	points, ok := cutoutPoints(input.Points)
 	if !ok {
-		problem(w, http.StatusBadRequest, "请在衣物上标记要保留的区域（最多 64 个提示点）")
+		problem(w, http.StatusBadRequest, "请在衣物上标记要保留的区域")
 		return
 	}
 

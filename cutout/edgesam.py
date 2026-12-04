@@ -83,7 +83,9 @@ class EdgeSAM:
                     return np.mean([mask[min(valid_h - 1, int(y * valid_h)),
                                          min(valid_w - 1, int(x * valid_w))] == wanted for x, y, _ in points])
 
-                # Use all hints to compare masks, weighting foreground and geometry above negative hints.
+                # Rank masks by hint agreement and geometry. Weights were tuned empirically on
+                # the 2026-11 phone-photo sample set (foreground hints dominate; box slack and
+                # spill outside the predicted box are penalised). Change them only with that set.
                 score = (1.8 * agree(keep, True) + .45 * agree(remove, False) + .45 * stability
                          - .9 * np.abs(extent - expected).sum() - 1.3 * outside.mean())
                 ranked.append((score, logits))

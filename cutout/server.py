@@ -17,9 +17,23 @@ from edgesam import DECODER_NAME, ENCODER_NAME, EdgeSAM, mask_image
 MAX_BYTES = 10 * 1024 * 1024
 DISPLAY_EDGE = 1600
 MODELS = Path(__file__).parent
-RELEASE_MEMORY = ctypes.CDLL("libc.so.6").malloc_trim
 # 闲置超过该秒数后卸载模型释放内存；0 表示常驻不卸载。
 IDLE_UNLOAD_SECONDS = max(0, int(os.environ.get("CUTOUT_IDLE_UNLOAD", "600")))
+
+
+def _load_malloc_trim():
+    """Return (malloc_trim(0), available) on glibc images, or a no-op on other libcs.
+
+    Releasing idle heap pages is only an optimisation; a musl base image must still boot.
+    The flag lets __main__ log the outcome once logging is configured.
+    """
+    try:
+        return ctypes.CDLL("libc.so.6").malloc_trim, True
+    except (OSError, AttributeError):
+        return (lambda _pad: 0), False
+
+
+RELEASE_MEMORY, MALLOC_TRIM_AVAILABLE = _load_malloc_trim()
 
 
 def _parse_float(name, default, low, high):
@@ -313,6 +327,8 @@ class LazyModel:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if not MALLOC_TRIM_AVAILABLE:
+        logging.info("malloc_trim unavailable on this libc; idle heap pages stay resident")
     requested = os.environ.get("CUTOUT_MODE", "auto")
     if requested not in ("auto", "cpu", "gpu"):
         raise SystemExit("CUTOUT_MODE must be auto, cpu or gpu")

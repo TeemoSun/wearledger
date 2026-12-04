@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -205,12 +206,16 @@ func (s *server) createAIJob(w http.ResponseWriter, r *http.Request) {
 	}
 	job, created, err := s.db.CreateAIJob(r.Context(), user.ID, key, images.ImagePath, images.ThumbPath, s.now().Unix())
 	if err != nil {
-		// A canceled response may hide a committed insert. Confirm ownership before deleting files.
+		// A canceled response may hide a committed insert. Confirm ownership before deleting files;
+		// if the check itself fails, keep the files (an orphan is recoverable, a lost photo is not).
 		check, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		ours, queryErr := s.db.AIJobByRequest(check, user.ID, key)
-		if errors.Is(queryErr, database.ErrNotFound) || (queryErr == nil && ours.OriginalPath != "" && ours.OriginalPath != images.ImagePath) {
+		switch {
+		case errors.Is(queryErr, database.ErrNotFound), queryErr == nil && ours.OriginalPath != "" && ours.OriginalPath != images.ImagePath:
 			s.removeImages(images)
+		case queryErr != nil:
+			slog.Warn("verify AI intake job after create failure", "key", key, "image", images.ImagePath, "error", database.SafeError(queryErr))
 		}
 		internalError(w, err)
 		return

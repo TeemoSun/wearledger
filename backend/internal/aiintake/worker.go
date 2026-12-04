@@ -118,7 +118,11 @@ func (w *Worker) process(ctx context.Context, job database.AIJob) error {
 		return nil
 	}
 	settings, err := w.store.AISettings(ctx)
-	if err != nil || settings.EncryptedKey == "" {
+	if err != nil {
+		// A transient database error must not send the user to re-enter a key that is already saved.
+		return errors.New("暂时无法读取模型设置，请重试")
+	}
+	if settings.EncryptedKey == "" {
 		return errors.New("请先在设置中配置视觉模型")
 	}
 	key, err := w.secrets.Open(settings.EncryptedKey, settings.BaseURL)
@@ -182,7 +186,13 @@ func (w *Worker) process(ctx context.Context, job database.AIJob) error {
 		if err := stage("repairing"); err != nil {
 			return err
 		}
-		fix, err := w.client.correct(ctx, provider, board, target.Name, review)
+		// The repair step reads coordinates from a single overlay image in the original frame;
+		// the three-panel review board would make the model infer a horizontal panel offset.
+		repairView, err := repairBoard(original, mask)
+		if err != nil {
+			return errors.New("无法生成抠图修正图片")
+		}
+		fix, err := w.client.correct(ctx, provider, repairView, target.Name, review)
 		if err != nil {
 			return err
 		}

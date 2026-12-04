@@ -20,14 +20,21 @@ var (
 	ErrInvalidImage = errors.New("could not read cutout result")
 )
 
+// manualQueueWait is how long a manual (interactive) refinement waits for the shared
+// inference slot before giving up. Background AI jobs may hold it for a full CPU
+// inference, so failing fast would surface an error during a normal save.
+const manualQueueWait = 6 * time.Second
+
 type Client struct {
 	storage  *media.Storage
 	endpoint string
 	slot     chan struct{}
+	// queueWait is overridable in tests so ErrBusy can be exercised quickly.
+	queueWait time.Duration
 }
 
 func NewClient(storage *media.Storage, endpoint string) *Client {
-	return &Client{storage: storage, endpoint: endpoint, slot: make(chan struct{}, 1)}
+	return &Client{storage: storage, endpoint: endpoint, slot: make(chan struct{}, 1), queueWait: manualQueueWait}
 }
 
 func (c *Client) Enabled() bool {
@@ -39,16 +46,22 @@ var httpClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-// Refine fails fast if another inference is in progress.
+// Refine queues briefly for the shared slot so a background job does not make an
+// interactive save fail; it returns ErrBusy only when the slot stays taken.
 func (c *Client) Refine(ctx context.Context, original string, points [][]float64, preview bool) ([]byte, error) {
 	prompts, err := json.Marshal(points)
 	if err != nil {
 		return nil, err
 	}
+	wait, cancel := context.WithTimeout(ctx, c.queueWait)
+	defer cancel()
 	select {
 	case c.slot <- struct{}{}:
 		defer func() { <-c.slot }()
-	default:
+	case <-wait.Done():
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, ErrBusy
 	}
 	return c.request(ctx, c.endpoint, original, "X-Cutout-Points", prompts, preview)
