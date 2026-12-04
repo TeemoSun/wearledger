@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ChevronDown, Save } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Save } from 'lucide-react'
 import { useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { ApiError, errorMessage } from '@/api/client'
 import { saveGarment, uploadGarmentImage } from '@/api/garments'
@@ -398,7 +398,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
         <div className="grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
           <Button variant="secondary" onClick={onClose} disabled={busy}>取消</Button>
           <Button type="submit" form={formId} variant="primary" disabled={busy}>
-            下一步<ArrowRight size={16} aria-hidden="true" />
+            下一步
           </Button>
         </div>
       )}
@@ -415,7 +415,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
               {busy && submitIntent === 'skip' ? '保存中…' : '先保存，稍后补充'}
             </Button>
             <Button type="submit" form={formId} variant="primary" disabled={busy} className="flex-1 sm:flex-initial">
-              下一步<ArrowRight size={16} aria-hidden="true" />
+              下一步
             </Button>
           </div>
         </div>
@@ -479,7 +479,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
                 <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg py-1 text-left text-sm font-semibold text-ink hover:text-accent"
                   aria-controls={id + '-attributes'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
                   <span>扩展属性 <span className="ml-1.5 text-xs font-normal text-dim">品牌、颜色、材质与备注</span></span>
-                  <ChevronDown size={16} aria-hidden="true" className={cn('shrink-0 text-dim transition-transform', expanded && 'rotate-180')} />
+                  <ChevronDown size={16} aria-hidden="true" className={cn('shrink-0 text-dim motion-safe:transition-transform', expanded && 'rotate-180')} />
                 </button>
               </h3>
               <div id={id + '-attributes'} hidden={!expanded} className="pt-3">

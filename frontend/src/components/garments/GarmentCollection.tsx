@@ -50,7 +50,7 @@ function QuickWear({ garment, pending, wear, disabled, size = 'label', className
 }) {
   return <Button variant={size === 'gallery' ? 'ghost' : 'secondary'} size={size === 'compact' ? 'icon' : 'small'}
     onClick={() => wear(garment)} busy={pending} disabled={disabled}
-    aria-label={pending ? `记录中…（${garment.name}）` : `记录穿着：今天穿过（${garment.name}）`}
+    aria-label={pending ? `记录中…（${garment.name}）` : `记录 +1：${garment.name}（今天穿过）`}
     title={pending ? undefined : '记录一次今天的穿着'}
     className={cn('shrink-0 text-accent', className)}>
     {pending ? size === 'label' && '记录中…' : wearLabels[size]}

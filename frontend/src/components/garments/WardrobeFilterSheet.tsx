@@ -83,7 +83,7 @@ export function WardrobeFilterSheet({
             <details open={sort !== defaultSort} className="shrink-0 border-t border-line px-4">
               <summary className="touch-target flex min-h-11 cursor-pointer list-none items-center justify-between py-2 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
                 <span>排序方式<span className="ml-2 text-xs font-normal text-dim">{sort === defaultSort ? '最近购入' : sortLabels[sort]}</span></span>
-                <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-dim transition-transform [details[open]>summary>&]:rotate-180" />
+                <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-dim motion-safe:transition-transform [details[open]>summary>&]:rotate-180" />
               </summary>
               <div role="group" aria-label="排序方式" className="grid grid-cols-2 gap-1.5 pb-4">
                 {sorts.map((key) => <button key={key} type="button" className={pill}

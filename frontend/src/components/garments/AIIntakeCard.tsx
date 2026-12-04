@@ -21,7 +21,8 @@ export function IntakePhoto({ job, compact = false }: { job: AIJob; compact?: bo
 
 export function IntakeStatus({ job }: { job: AIJob }) {
   const failed = job.status === 'failed'
-  return <div className="min-w-0">
+  // Async progress for screen readers: polite while running, assertive once failed.
+  return <div className="min-w-0" role={failed ? 'alert' : 'status'}>
     <p className={cn('flex items-center gap-1.5 text-sm font-semibold', failed ? 'text-danger' : 'text-ink')}>
       {failed ? <CircleAlert size={15} className="shrink-0" aria-hidden="true" />
         : <LoaderCircle size={15} className="shrink-0 text-accent motion-safe:animate-spin" aria-hidden="true" />}

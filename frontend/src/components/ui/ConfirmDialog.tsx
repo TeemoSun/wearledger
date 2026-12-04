@@ -31,7 +31,7 @@ export function ConfirmDialog({ title, description, action, cancel = '取消', o
   }
 
   return (
-    <Dialog title={title} description={description} size="small" busy={busy} role="alertdialog" onClose={onClose}>
+    <Dialog title={title} description={description} size="small" busy={busy} role="alertdialog" priority onClose={onClose}>
       <div className="space-y-4 p-4 sm:p-6">
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">

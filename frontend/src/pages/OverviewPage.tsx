@@ -122,7 +122,7 @@ function SpendBreakdown({ data, interval, currency }: { data: (Breakdown & { lab
     {data.length > 0 && <details className="mt-2 border-t border-line pt-2">
       {/* F25: consistent disclosure pattern — chevron rotate, not the native triangle. */}
       <summary className="touch-target flex w-fit cursor-pointer list-none items-center gap-1.5 rounded px-1.5 py-2 text-sm font-medium text-accent-ink hover:bg-mark [&::-webkit-details-marker]:hidden">
-        查看支出明细<ChevronDown size={15} aria-hidden="true" className="text-dim transition-transform [details[open]>summary>&]:rotate-180" />
+        查看支出明细<ChevronDown size={15} aria-hidden="true" className="text-dim motion-safe:transition-transform [details[open]>summary>&]:rotate-180" />
       </summary>
       <table className="mt-2 w-full table-fixed text-left text-sm tabular-nums">
         <thead className="border-b border-line text-dim"><tr>

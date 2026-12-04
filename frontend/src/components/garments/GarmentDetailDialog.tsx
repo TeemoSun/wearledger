@@ -180,7 +180,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
         {data && <>
           <div className="px-4 pt-4 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
             <div className="flex items-center gap-4 sm:gap-6">
-              <div className="relative aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-xl bg-rail ring-1 ring-inset ring-line/80 sm:aspect-[3/4] sm:w-36">
+              <div className="relative aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-xl bg-rail ring-1 ring-inset ring-line/80 sm:w-36">
                 <GarmentImage garment={data} category={category} variant="contain" priority="high" className="size-full" />
                 {data.image_url && <button type="button" aria-label="查看原图" disabled={busy} onClick={() => setZoom(true)}
                   className="group absolute inset-0 rounded-[inherit]">
@@ -246,7 +246,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                 </div>
                 <div className="min-w-0">
                   <label htmlFor={formId + '-note'} className="form-label">备注</label>
-                  <Input id={formId + '-note'} name="note" value={note} disabled={disabled} placeholder="日常通勤、户外徒步（选填）"
+                  <Input id={formId + '-note'} name="note" value={note} disabled={disabled} placeholder="日常通勤、户外徒步（选填）…"
                     onChange={(event) => { setNote(event.target.value); draft.update({ dirty: Boolean(file || wearDate !== defaultToday || event.target.value) }) }} />
                 </div>
                 <Button type="submit" variant="primary" disabled={disabled} busy={action === 'wear'} className="w-full sm:w-auto">
@@ -292,7 +292,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                     const value = data[key].trim() || (key === 'color' ? data.color_hex : '')
                     return <div key={key} className="min-w-0">
                       <dt className="text-xs leading-5 text-dim">{label}</dt>
-                      <dd className={cn('text-sm leading-5 font-medium whitespace-pre-wrap wrap-anywhere', !value && 'font-normal text-dim/70')}>
+                      <dd className={cn('text-sm leading-5 font-medium whitespace-pre-wrap wrap-anywhere', !value && 'font-normal text-dim')}>
                         {key === 'color' && HEX_COLOR.test(data.color_hex) && <span className="mr-1.5 inline-block size-3 rounded-full border border-control/70 align-middle"
                           style={{ backgroundColor: data.color_hex }} aria-hidden="true" />}
                         {value || '—'}
@@ -311,7 +311,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                         <dd className="mt-0.5 text-sm leading-6 whitespace-pre-wrap wrap-anywhere text-ink">{data[key]}</dd>
                       </div>
                     ))}
-                  </dl> : <p className="text-sm text-dim/80">暂无护理说明与备注。</p>}
+                  </dl> : <p className="text-sm text-dim">暂无护理说明与备注。</p>}
               </section>
               <section className="space-y-2.5 border-t border-line pt-4">
                 <h3 className={sectionTitle}>照片管理</h3>
