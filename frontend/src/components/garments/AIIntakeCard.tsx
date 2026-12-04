@@ -28,7 +28,7 @@ export function IntakeStatus({ job }: { job: AIJob }) {
       {failed ? '自动录入失败' : '自动处理中'}
     </p>
     <p className="mt-1 text-xs leading-5 text-dim wrap-anywhere">
-      {failed ? job.error || '请重试' : stageLabels[job.stage]}
+      {failed ? (job.error && /^[\u4e00-\u9fa5]/.test(job.error) ? job.error : '识别失败，请重试或更换照片') : stageLabels[job.stage]}
     </p>
   </div>
 }

@@ -34,7 +34,7 @@ export function Dialog({ title, description, children, footer, onClose, size = '
           <Radix.Content
             role={role}
             aria-busy={busy}
-            className={cn('dialog-enter pointer-events-auto flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-float sm:rounded-2xl', sizes[size], sheet && 'dialog-sheet max-sm:max-h-[92dvh] max-sm:rounded-t-2xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0', className)}
+            className={cn('dialog-enter pointer-events-auto flex max-h-full w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-float sm:rounded-[28px]', sizes[size], sheet && 'dialog-sheet max-sm:max-h-[92dvh] max-sm:rounded-t-[28px] max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0', className)}
             {...(!description ? { 'aria-describedby': undefined } : {})}
             onEscapeKeyDown={(event) => { if (!onClose || busy) event.preventDefault() }}
             onInteractOutside={(event) => { if (!onClose || busy) event.preventDefault() }}
@@ -55,9 +55,9 @@ export function Dialog({ title, description, children, footer, onClose, size = '
             }}
           >
             {sheet && <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-control/35 sm:hidden" />}
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line/80 bg-panel px-4 py-3 sm:px-6 sm:py-4">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line/80 bg-panel px-4 pt-4 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
               <div className="min-w-0">
-                <Radix.Title ref={heading} tabIndex={-1} className="line-clamp-2 text-[1.0625rem] leading-snug font-bold tracking-[-0.02em] wrap-anywhere outline-none sm:text-xl">{title}</Radix.Title>
+                <Radix.Title ref={heading} tabIndex={-1} className="line-clamp-2 text-lg leading-7 font-bold tracking-[-0.01em] wrap-anywhere outline-none sm:text-[1.375rem] sm:leading-7">{title}</Radix.Title>
                 {description && <Radix.Description className="mt-1 text-sm leading-6 text-dim">{description}</Radix.Description>}
               </div>
               {onClose && <Radix.Close asChild>

@@ -42,15 +42,16 @@ function Selection({ garment, selection, className }: {
   </label>
 }
 
-const wearLabels = { label: '今天穿过 +1', compact: '+1', gallery: '穿过 +1' }
+// F8: one verb everywhere — "记录 +1" in dense rows, "+1" in the icon-only mobile ledger.
+const wearLabels = { label: '记录 +1', compact: '+1', gallery: '记录 +1' }
 
 function QuickWear({ garment, pending, wear, disabled, size = 'label', className }: {
   garment: Garment; pending: boolean; wear: CollectionProps['wear']; disabled: boolean; size?: keyof typeof wearLabels; className?: string
 }) {
   return <Button variant={size === 'gallery' ? 'ghost' : 'secondary'} size={size === 'compact' ? 'icon' : 'small'}
     onClick={() => wear(garment)} busy={pending} disabled={disabled}
-    aria-label={pending ? `记录中…（${garment.name}）` : `今天穿过 +1（${garment.name}）`}
-    title={pending ? undefined : '今天穿过这件，记录一次'}
+    aria-label={pending ? `记录中…（${garment.name}）` : `记录穿着：今天穿过（${garment.name}）`}
+    title={pending ? undefined : '记录一次今天的穿着'}
     className={cn('shrink-0 text-accent', className)}>
     {pending ? size === 'label' && '记录中…' : wearLabels[size]}
   </Button>
@@ -171,18 +172,21 @@ function GarmentGallery({ entries, categories, currency, detailHref, preloadDeta
         retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} onRemove={onRemoveJob} />
       const { garment } = entry
       const category = categories.get(garment.category_id)
+      // F1: when the category name equals the garment name (seed data habit), showing both
+      // reads as a stutter — the fact line carries the season only in that case.
+      const categoryLabel = category && category.name !== garment.name ? category.name : ''
       return <article key={entry.key} className="relative flex min-w-0 flex-col rounded-2xl has-checked:bg-mark">
         <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail} className="group block min-w-0 rounded-2xl">
           <div className="relative">
-            <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} className="rounded-2xl ring-1 ring-line ring-inset sm:aspect-[4/5]" />
-            {garment.status !== 'active' && <span className="absolute right-2 bottom-2 rounded-md bg-panel shadow-panel"><StatusBadge status={garment.status} /></span>}
+            <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} className="rounded-2xl ring-1 ring-line ring-inset" />
+            {garment.status !== 'active' && <span className="absolute right-2 bottom-2 rounded-lg bg-panel shadow-panel"><StatusBadge status={garment.status} /></span>}
           </div>
           <div className="min-w-0 px-0.5 pt-2.5 pb-1.5">
-            <h2 className="line-clamp-2 text-sm/5 font-semibold wrap-anywhere group-hover:text-accent sm:text-base/5">{garment.name}</h2>
-            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-dim">
-              {category && <><span className="truncate" title={category.name}>{category.name}</span><span aria-hidden="true">／</span></>}
-              <span className="shrink-0">{seasonText(garment)}</span>
-            </div>
+            <h2 className="truncate text-base/6 font-medium tracking-[0.01em] text-ink group-hover:text-accent">{garment.name}</h2>
+            <p className="mt-0.5 truncate text-xs/4 text-dim">
+              {categoryLabel && <><span title={categoryLabel}>{categoryLabel}</span><span aria-hidden="true" className="px-1">·</span></>}
+              <span>{seasonText(garment)}</span>
+            </p>
           </div>
         </Link>
         {selection && <Selection garment={garment} selection={selection} className="absolute top-2 left-2 size-10 border border-line bg-panel shadow-panel has-checked:border-accent" />}
@@ -190,7 +194,7 @@ function GarmentGallery({ entries, categories, currency, detailHref, preloadDeta
           <dl className="min-w-0">
             <div>
               <dt className="sr-only">购入金额</dt>
-              <dd className="text-base/6 font-bold tracking-[-0.015em] wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</dd>
+              <dd className="text-base/6 font-bold tracking-[-0.01em] wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</dd>
             </div>
             <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-5">
               <dt className="text-dim">单次成本</dt>

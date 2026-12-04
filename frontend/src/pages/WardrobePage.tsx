@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CheckSquare, LayoutGrid, List, Plus, Search, Shirt, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckSquare, LayoutGrid, List, LoaderCircle, Plus, Search, Shirt, Sparkles, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { aiJobsPath, deleteAIJob, retryAIJob, uploadAIJob, type AIJob, type AIJobs } from '@/api/ai'
@@ -14,7 +14,6 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Card } from '@/components/ui/Card'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
-import { Select } from '@/components/ui/Select'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { defaultSort, seasons, seasonInfo, sorts, sortLabels, statuses, statusLabels } from '@/lib/catalog'
 import { cn } from '@/lib/cn'
@@ -44,7 +43,7 @@ const hasRunningJobs = (data: AIJobs) => data.jobs.some((item) => item.status ==
 const emptyJobs: AIJob[] = []
 const headingAction = 'whitespace-nowrap'
 const headingSecondary = 'min-w-11 px-2.5 text-accent sm:px-3.5'
-const aiActionLabel = <span>AI<span className="hidden sm:inline"> 添加衣物</span></span>
+const aiActionLabel = <span>AI 录入</span>
 const emptySelection: ReadonlyMap<number, Garment> = new Map()
 const views = [{ id: 'gallery', label: '画廊视图', icon: LayoutGrid }, { id: 'table', label: '表格视图', icon: List }] as const
 
@@ -228,12 +227,10 @@ export default function WardrobePage() {
       const job = await uploadAIJob(file, key)
       setRetryUpload(undefined)
       updateAIJob(job)
-      const next = new URLSearchParams(window.location.search)
-      for (const field of ['q', 'season', 'category_id', 'status', 'page', 'sort']) next.delete(field)
-      setSearch('')
-      setSelection(undefined)
-      setParams(next, { preventScrollReset: true })
-      toast('照片已上传，正在自动录入')
+      // F23: keep the user's filters and page. The intake card surfaces at the top of the
+      // unfiltered first page; from a filtered/deep-page view we no longer yank context away.
+      const hidden = page !== 1 || hasFilters
+      toast(hidden ? '照片已上传，录入完成后可在衣橱首页查看' : '照片已上传，正在自动录入')
     } catch (error) {
       setRetryUpload({ file, key })
       toast(errorMessage(error), 'error')
@@ -269,6 +266,7 @@ export default function WardrobePage() {
   }
 
   const items = wardrobe.data?.items ?? []
+  const currentIdSet = new Set(items.map((item) => item.id))
   const jobs = new Map((jobData?.jobs ?? emptyJobs).map((job) => [job.id, job]))
   if (localJobs && localJobs.snapshot === jobData) {
     for (const job of localJobs.jobs) {
@@ -301,6 +299,8 @@ export default function WardrobePage() {
   }, [reloadJobs])
 
   const allOnPage = items.length > 0 && Boolean(selected && items.every((item) => selected.has(item.id)))
+  // F4 honesty: how many of the selected items are NOT visible on the current page.
+  const offPageSelection = selected ? Array.from(selected.keys()).filter((id) => !currentIdSet.has(id)).length : 0
 
   function toggleSelection(garments: Garment[], remove: boolean) {
     if (stale) return
@@ -321,7 +321,7 @@ export default function WardrobePage() {
       <Icon size={17} aria-hidden="true" />
     </button>
   </Tooltip>)
-  const batchButtonClass = 'aria-pressed:border-accent aria-pressed:bg-mark aria-pressed:text-accent'
+  const batchButtonClass = 'aria-pressed:border-accent aria-pressed:bg-mark aria-pressed:text-accent-ink'
 
   return (
     <>
@@ -360,7 +360,7 @@ export default function WardrobePage() {
           <Link to="/categories" className={buttonClass()}>管理品类</Link>
         </Card>
       )}
-      <div className="mb-3 hidden space-y-2.5 border-b border-line pb-3 sm:block">
+      <div className="mb-3 hidden border-b border-line pb-3 nav:block">
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim" />
@@ -373,28 +373,15 @@ export default function WardrobePage() {
           <Button variant="ghost" aria-pressed={selected !== undefined} disabled={stale && !selected} onClick={toggleBatchMode} className={batchButtonClass}>
             <CheckSquare size={16} aria-hidden="true" />批量选择
           </Button>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex shrink-0 gap-1" role="group" aria-label="按季节筛选">
-            <button type="button" aria-pressed={!season} onClick={() => update('season', '', true)} className="choice rounded-full px-2.5">全部</button>
-            {seasons.map((key) => {
-              const { icon: Icon, short, name } = seasonInfo[key]
-              return <button type="button" aria-label={name} key={key} aria-pressed={season === key} onClick={() => update('season', key, true)} className="choice rounded-full px-2.5">
-                <Icon size={14} aria-hidden="true" />{short}
-              </button>
-            })}
-          </div>
-          <div className="grid min-w-0 flex-1 grid-cols-[1fr_1fr_1.25fr] gap-2 md:max-w-118">
-            <Select label="按品类筛选" value={category ? String(category) : all} onChange={(value) => update('category_id', value === all ? '' : value, true)}
-              options={categoryFilterOptions} />
-            <Select label="按状态筛选" value={status || all} onChange={(value) => update('status', value === all ? '' : value, true)}
-              options={[{ value: all, label: '全部状态' }, ...statuses.map((value) => ({ value, label: statusLabels[value] }))]} />
-            <Select label="衣物排序" value={sort} onChange={(value) => update('sort', value === defaultSort ? '' : value, true)}
-              options={sorts.map((value) => ({ value, label: sortLabels[value] }))} />
-          </div>
+          {/* F3/F21: the desktop filter row no longer hosts 8 controls. Season/category/status/
+              sort live in the same drawer the phone uses; this row stays scannable. */}
+          <WardrobeFilterSheet season={season} category={category} status={status} sort={sort} activeCount={activeChips.length}
+            categoryOptions={categoryFilterOptions} total={stale || wardrobe.error ? undefined : wardrobe.data?.total}
+            onChange={(key, value) => update(key, key === 'sort' && value === defaultSort ? '' : value, true)}
+            onReset={resetSheetFilters} />
         </div>
       </div>
-      <div className="flex items-center gap-2 sm:hidden">
+      <div className="flex items-center gap-2 nav:hidden">
         <div className="relative min-w-0 flex-1">
           <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim" />
           <Input ref={mobileSearch} type="search" name="q" aria-label="搜索衣物" placeholder="搜索衣物…" value={q}
@@ -413,16 +400,17 @@ export default function WardrobePage() {
           onReset={resetSheetFilters} />
       </div>
       <div className="mt-2 mb-2.5 flex items-center justify-between gap-2 sm:mt-0 sm:mb-3 sm:min-h-7">
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1">
-          <p role="status" className="text-sm whitespace-nowrap text-dim max-sm:text-xs">
-            {updating ? wardrobe.data ? <>正在更新<span className="hidden sm:inline">结果</span>…</> : '正在查找衣物…'
-              : wardrobe.data && !stale ? <>共 {number(wardrobe.data.total)} 件<span className="hidden sm:inline">衣物</span></> : '衣物清单'}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
+          <p role="status" className="flex items-center gap-1.5 text-sm whitespace-nowrap text-dim max-sm:text-xs">
+            {updating && <LoaderCircle size={13} aria-hidden="true" className="motion-safe:animate-spin" />}
+            {updating ? wardrobe.data ? <>正在更新<span className="hidden nav:inline">结果</span>…</> : '正在查找衣物…'
+              : wardrobe.data && !stale ? <>共 {number(wardrobe.data.total)} 件<span className="hidden nav:inline">衣物</span></> : '衣物清单'}
           </p>
           {runningJobs > 0 && <span className="text-xs text-dim" role="status">· {number(runningJobs)} 件自动处理中</span>}
-          {sort !== defaultSort && <span className="min-w-0 truncate text-xs text-dim sm:hidden">· {sortLabels[sort]}</span>}
+          {sort !== defaultSort && <span className="min-w-0 truncate text-xs text-dim nav:hidden">· {sortLabels[sort]}</span>}
         </div>
         {/* Phones have no desktop filter card, so the view switch and batch toggle live here for them only. */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
+        <div className="flex shrink-0 items-center gap-1.5 nav:hidden">
           <div role="group" aria-label="衣橱视图" className="flex gap-0.5 rounded-lg bg-rail">
             {viewButtons}
           </div>
@@ -431,22 +419,22 @@ export default function WardrobePage() {
             <CheckSquare size={16} aria-hidden="true" />批量
           </Button>
         </div>
-        {hasFilters && (items.length > 0 || stale || !wardrobe.data) && <Button variant="ghost" size="small" onClick={clearFilters} className="hidden sm:inline-flex">
+        {hasFilters && (items.length > 0 || stale || !wardrobe.data) && <Button variant="ghost" size="small" onClick={clearFilters} className="hidden nav:inline-flex">
           <X size={15} aria-hidden="true" />清空筛选
         </Button>}
       </div>
-      {activeChips.length > 0 && <div className="mb-2 flex items-center gap-1.5 sm:hidden">
+      {activeChips.length > 0 && <div className="mb-2 flex items-center gap-1.5 nav:hidden">
         <div role="group" aria-label="已选筛选与排序" className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-1">
           {activeChips.map(({ key, label }) => <button key={key} type="button" aria-label={`移除${label}`} title={label}
-            className="touch-target flex min-h-11 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-mark px-3 text-xs font-medium text-accent focus-visible:outline-offset-[-3px]"
+            className="touch-target flex min-h-11 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-mark px-3 text-xs font-medium text-accent-ink focus-visible:outline-offset-[-3px]"
             onClick={() => update(key, '', true)}>
             <span className="truncate">{label}</span><X size={13} className="shrink-0" aria-hidden="true" />
           </button>)}
         </div>
         <Button variant="ghost" size="small" aria-label="清空筛选与排序" onClick={resetSheetFilters} className="shrink-0 text-xs">清空</Button>
       </div>}
-      {selected && <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-mark px-3 py-2">
-        <p role="status" className="mr-auto text-sm font-semibold text-accent">已选 {number(selected.size)} 件</p>
+      {selected && <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-accent/30 bg-mark px-3 py-2">
+        <p role="status" className="mr-auto text-sm font-semibold text-accent-ink">已选 {number(selected.size)} 件{offPageSelection > 0 && <span className="ml-1 font-normal">（含其他页 {number(offPageSelection)} 件，仅支持更改状态）</span>}</p>
         <Button size="small" disabled={stale || !items.length} onClick={() => toggleSelection(items, allOnPage)}>
           {allOnPage ? '取消本页全选' : '全选本页'}
         </Button>
