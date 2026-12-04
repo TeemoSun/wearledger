@@ -45,8 +45,10 @@ function Selection({ garment, selection, className }: {
 function QuickWear({ garment, pending, wear, disabled, size = 'label', className }: {
   garment: Garment; pending: boolean; wear: CollectionProps['wear']; disabled: boolean; size?: 'label' | 'compact'; className?: string
 }) {
+  // "title" gives first-time users the meaning of the bare "+1" on hover / long-press.
   return <Button size={size === 'compact' ? 'icon' : 'small'} onClick={() => wear(garment)} busy={pending} disabled={disabled}
     aria-label={pending ? `记录中…（${garment.name}）` : `今天穿过 +1（${garment.name}）`}
+    title={pending ? undefined : '今天穿过这件，记录一次'}
     className={cn('shrink-0 text-accent', className)}>
     {size === 'compact' ? !pending && '+1' : pending ? '记录中…' : '今天穿过 +1'}
   </Button>
@@ -183,21 +185,22 @@ function GarmentGallery({ entries, categories, currency, detailHref, preloadDeta
         </Link>
         {selection && <Selection garment={garment} selection={selection} className="absolute top-2 left-2 size-10 border border-line bg-panel shadow-panel has-checked:border-accent" />}
         <div className="mt-auto px-2.5 pb-2.5 sm:px-3 sm:pb-3">
-          <div className="grid gap-y-0.5 sm:flex sm:min-h-11 sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-2 xl:min-h-0">
+          {/* Price is the primary figure; the date sits beside it and yields first. */}
+          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
             <span className="font-semibold wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</span>
             <time dateTime={garment.purchase_date} className="text-xs text-dim">{date(garment.purchase_date)}</time>
           </div>
-          {/* Mobile: the quick +1 sits beside the stats row so the photo and price stay the focal points. */}
-          <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-line pt-1.5 text-xs text-dim sm:mt-2 sm:pt-2">
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-              <span className="shrink-0">{number(garment.wear_count)} 次</span>
-              <span className="min-w-0 truncate">单次成本 <strong className="font-semibold text-ink">{money(garment.cpw, currency)}</strong></span>
-            </div>
+          {/* Cost per wear gets its own row so a wide figure (¥12,500.00) is never truncated. */}
+          <p className="mt-0.5 text-xs text-dim">
+            单次成本 <strong className="font-semibold text-ink">{money(garment.cpw, currency)}</strong>
+          </p>
+          {/* Wear count and the quick "+1" share one row; the button never shares a row with money. */}
+          <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-line pt-1.5 text-xs text-dim">
+            <span className="min-w-0">{number(garment.wear_count)} 次穿着</span>
             <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} size="compact"
-              className="max-sm:-mr-1 max-sm:shrink-0 max-sm:border max-sm:border-line max-sm:bg-panel max-sm:shadow-panel sm:hidden" />
+              className="max-sm:-mr-1 max-sm:size-11 max-sm:shrink-0 max-sm:border max-sm:border-line max-sm:bg-panel max-sm:shadow-panel sm:hidden" />
+            <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} className="hidden sm:inline-flex" />
           </div>
-          <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled}
-            className="mt-2 hidden w-full min-h-11 sm:flex" />
         </div>
       </article>
     })}

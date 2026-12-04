@@ -16,7 +16,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/EmptyState
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Tooltip } from '@/components/ui/Tooltip'
-import { seasons, seasonInfo, sorts, sortLabels, statuses, statusLabels } from '@/lib/catalog'
+import { defaultSort, seasons, seasonInfo, sorts, sortLabels, statuses, statusLabels } from '@/lib/catalog'
 import { cn } from '@/lib/cn'
 import { number } from '@/lib/format'
 import { useCategories } from '@/lib/useCategories'
@@ -38,18 +38,16 @@ const GarmentFormDialog = lazy(loadGarmentFormDialog)
 
 const pageSize = 24
 const all = 'all'
-const defaultSort = 'purchase_date_desc'
 const emptyCategories: Category[] = []
 const emptyPending: ReadonlySet<number> = new Set()
 const hasRunningJobs = (data: AIJobs) => data.jobs.some((item) => item.status === 'queued' || item.status === 'running')
 const emptyJobs: AIJob[] = []
-const headingAction = 'whitespace-nowrap max-sm:min-h-10! max-sm:gap-1 max-sm:px-2.5 max-sm:py-1 max-sm:text-xs'
+// Heading actions keep the shared 44px touch target on every breakpoint; on phones the secondary
+// "AI add" collapses to an icon so the primary action keeps a full, readable label.
+const headingAction = 'whitespace-nowrap'
+const headingSecondary = 'max-sm:px-0 max-sm:text-xs [&>span]:max-sm:hidden'
 const emptySelection: ReadonlyMap<number, Garment> = new Map()
 const views = [{ id: 'gallery', label: '画廊视图', icon: LayoutGrid }, { id: 'table', label: '表格视图', icon: List }] as const
-const compactSortLabels: Record<Exclude<GarmentSort, typeof defaultSort>, string> = {
-  purchase_date_asc: '最早购入', price_desc: '高价优先', price_asc: '低价优先',
-  wear_desc: '穿着最多', cpw_asc: '成本最低', updated_desc: '最近更新',
-}
 
 function positiveId(value: string | null) {
   return value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : 0
@@ -329,27 +327,27 @@ export default function WardrobePage() {
   return (
     <>
       <PageHeading compactMobile title="我的衣橱" description="查找衣物、管理状态，随手记录每一次穿着。">
-        {jobData?.available && jobData.configured ? (
-          <ImagePicker file={null} disabled={uploading || !categories.length}
-            onChange={(file) => { if (file) void submitAIPhoto(file) }}
-            onError={(message) => toast(message, 'error')}
-            trigger={(open, expanded) => <Button variant="secondary" className={headingAction} onClick={open}
-              aria-haspopup="dialog" aria-expanded={expanded} disabled={!categories.length} busy={uploading}>
-              {!uploading && <Sparkles size={15} className="shrink-0" aria-hidden="true" />}AI 添加衣物
-            </Button>} />
-        ) : jobData ? (
-          <Link to="/settings#ai-settings" className={cn(buttonClass('secondary'), headingAction)}>
-            <Sparkles size={15} className="shrink-0" aria-hidden="true" />AI 添加衣物
-          </Link>
-        ) : (
-          <Button variant="secondary" className={headingAction} disabled={!jobError} onClick={reloadJobs}>
-            <Sparkles size={15} aria-hidden="true" />AI 添加衣物
-          </Button>
-        )}
         <Button variant="primary" onClick={() => setEditor({})} onFocus={() => void loadGarmentFormDialog()} onPointerEnter={() => void loadGarmentFormDialog()}
           disabled={!categories.length} className={headingAction}>
           <Plus size={17} className="shrink-0" aria-hidden="true" />添加衣物
         </Button>
+        {jobData?.available && jobData.configured ? (
+          <ImagePicker file={null} disabled={uploading || !categories.length}
+            onChange={(file) => { if (file) void submitAIPhoto(file) }}
+            onError={(message) => toast(message, 'error')}
+            trigger={(open, expanded) => <Button variant="secondary" className={cn(headingAction, headingSecondary)} onClick={open}
+              aria-label="AI 添加衣物" aria-haspopup="dialog" aria-expanded={expanded} disabled={!categories.length} busy={uploading}>
+              {!uploading && <Sparkles size={17} className="shrink-0" aria-hidden="true" />}<span>AI 添加衣物</span>
+            </Button>} />
+        ) : jobData ? (
+          <Link to="/settings#ai-settings" aria-label="AI 添加衣物" className={cn(buttonClass('secondary'), headingAction, headingSecondary)}>
+            <Sparkles size={17} className="shrink-0" aria-hidden="true" /><span>AI 添加衣物</span>
+          </Link>
+        ) : (
+          <Button variant="secondary" className={headingAction} disabled={!jobError} onClick={reloadJobs} aria-label="AI 添加衣物">
+            <Sparkles size={17} aria-hidden="true" />AI 添加衣物
+          </Button>
+        )}
       </PageHeading>
       {retryUpload && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2">
         <p role="status" className="mr-auto text-sm text-dim">照片未能上传</p>
@@ -415,17 +413,18 @@ export default function WardrobePage() {
           onChange={(key, value) => update(key, key === 'sort' && value === defaultSort ? '' : value, true)}
           onReset={resetSheetFilters} />
       </div>
-      <div className="mt-2 mb-2 flex items-center justify-between gap-2 sm:mt-0 sm:mb-3 sm:min-h-9">
+      <div className="mt-2.5 mb-2.5 flex items-center justify-between gap-2 sm:mt-0 sm:mb-3 sm:min-h-9">
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1">
           <p role="status" className="text-sm whitespace-nowrap text-dim max-sm:text-xs">
             {updating ? wardrobe.data ? <>正在更新<span className="hidden sm:inline">结果</span>…</> : '正在查找衣物…'
               : wardrobe.data && !stale ? <>共 {number(wardrobe.data.total)} 件<span className="hidden sm:inline">衣物</span></> : '衣物清单'}
           </p>
           {runningJobs > 0 && <span className="text-xs text-dim" role="status">· {number(runningJobs)} 件自动处理中</span>}
-          {sort !== defaultSort && <span className="min-w-0 truncate text-xs text-dim sm:hidden" title={sortLabels[sort]}>· {compactSortLabels[sort]}</span>}
+          {sort !== defaultSort && <span className="min-w-0 truncate text-xs text-dim sm:hidden">· {sortLabels[sort]}</span>}
         </div>
+        {/* Phones have no desktop filter card, so the view switch and batch toggle live here for them only. */}
         <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
-          <div role="group" aria-label="衣橱视图" className="flex gap-0.5 rounded-lg bg-rail ring-1 ring-line ring-inset">
+          <div role="group" aria-label="衣橱视图" className="flex gap-0.5 rounded-lg bg-canvas ring-1 ring-line ring-inset">
             {viewButtons}
           </div>
           <Button aria-label="批量选择" aria-pressed={selected !== undefined} disabled={stale && !selected} onClick={toggleBatchMode}

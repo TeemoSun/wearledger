@@ -71,7 +71,9 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
   return (
     <>
       <form noValidate onSubmit={(event) => void save(event)} className="space-y-4">
-        <fieldset disabled={busy} className="grid gap-x-3 gap-y-4 min-[420px]:grid-cols-2 sm:grid-cols-3">
+        {/* Three short fields: view (Select), currency symbol (1–3 chars), idle days (number). The
+            narrow middle column signals "short answer" and keeps the row rhythm. */}
+        <fieldset disabled={busy} className="grid gap-x-3 gap-y-4 min-[420px]:grid-cols-[minmax(0,1fr)_7.5rem] sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)]">
           <div>
             <label htmlFor={id + '-view'} className="form-label">衣橱默认视图 <span aria-hidden="true" className="text-danger">*</span></label>
             <Select id={id + '-view'} label="衣橱默认视图" required value={view} disabled={busy}
@@ -92,7 +94,8 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
           </div>
         </fieldset>
         {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger">{error}</p>}
-        <div className="flex justify-end">
+        {/* Save sits under the fields it affects, on the same leading edge (HIG: proximity). */}
+        <div className="flex">
           <Button variant="primary" type="submit" busy={busy}>
             {!busy && <Save size={16} aria-hidden="true" />}{busy ? '保存中…' : '保存偏好'}
           </Button>

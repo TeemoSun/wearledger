@@ -1,4 +1,4 @@
-import { Plus, Shirt, Tags, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Shirt, Tags, Trash2 } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ApiError, errorMessage, json } from '@/api/client'
@@ -131,7 +131,8 @@ export default function CategoriesPage() {
     <>
       <PageHeading title="品类管理" description="按分组查看衣物件数与购入金额，整理衣橱的分类。">
         <Button variant="primary" onClick={() => setEditor({})}><Plus size={18} aria-hidden="true" />添加品类</Button>
-      </PageHeading>      {error && <Card className="mb-4"><ErrorState message={error} retry={reload} /></Card>}
+      </PageHeading>
+      {error && <Card className="mb-4"><ErrorState message={error} retry={reload} /></Card>}
       {loading && !data && <Card><LoadingState /></Card>}
       {data?.length === 0 && <Card><EmptyState title="还没有品类" description="添加一个品类，衣物入库时就能归类。" icon={Tags}>
         <Button variant="primary" onClick={() => setEditor({})}>添加品类</Button>
@@ -150,20 +151,24 @@ export default function CategoriesPage() {
             <ul className="px-3 sm:px-5">
               {items.map((category) => {
                 const CategoryIcon = categoryIcons[category.icon as keyof typeof categoryIcons]?.icon ?? groupIcons[group]
-                return <li key={category.id} className="data-row flex min-w-0 items-center gap-1 py-1 sm:gap-3">
+                // The name is the link to the wardrobe; the pencil edits. One row, two clear targets,
+                // instead of a repeated pair of ghost buttons on every line.
+                return <li key={category.id} className="data-row flex min-w-0 items-center gap-0.5 py-1 sm:gap-3">
                   <Link to={`/wardrobe?category_id=${category.id}`}
-                    className="grid min-h-11 min-w-0 flex-1 content-center gap-x-4 rounded-md px-1 text-sm hover:text-accent sm:grid-cols-[minmax(0,1fr)_5rem_minmax(5rem,9rem)] sm:items-baseline">
+                    className="grid min-h-11 min-w-0 flex-1 content-center gap-x-4 rounded-md px-1 py-1.5 text-sm hover:text-accent sm:grid-cols-[minmax(0,1fr)_5rem_minmax(5rem,9rem)] sm:items-baseline">
                     <span className="flex min-w-0 items-start gap-2 font-semibold">
-                      <CategoryIcon size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+                      <CategoryIcon size={16} aria-hidden="true" className="mt-0.5 hidden shrink-0 text-accent sm:block" />
                       <span className="min-w-0 wrap-anywhere">{category.name}</span>
                     </span>
                     <span className="hidden text-right text-dim sm:block">{number(category.count)} 件</span>
                     <span className="hidden text-right text-dim wrap-anywhere sm:block">{money(category.total_price, currency)}</span>
                     <span className="text-xs text-dim wrap-anywhere sm:hidden">{number(category.count)} 件　{money(category.total_price, currency)}</span>
                   </Link>
-                  <Button variant="ghost" size="small" onClick={() => setEditor({ category })} aria-label={`编辑 ${category.name}`}>编辑</Button>
+                  <Button variant="ghost" size="icon" onClick={() => setEditor({ category })} aria-label={`编辑 ${category.name}`} className="text-dim hover:text-ink">
+                    <Pencil size={16} aria-hidden="true" />
+                  </Button>
                   {/* A category with garments stays clickable so touch and keyboard users learn why it can't be removed. */}
-                  <Button variant="ghost" size="icon" className={category.count ? 'text-dim opacity-60 hover:text-danger' : 'text-danger'}
+                  <Button variant="ghost" size="icon" className={category.count ? 'text-dim/60 hover:text-danger' : 'text-danger'}
                     onClick={() => setRemoval(category)}
                     aria-label={category.count ? `删除 ${category.name}（有 ${number(category.count)} 件衣物）` : `删除 ${category.name}`}>
                     <Trash2 size={16} aria-hidden="true" />

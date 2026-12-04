@@ -38,7 +38,7 @@ colors:
 typography:
   display:
     fontFamily: '"Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
-    fontSize: "2.15rem"
+    fontSize: "1.5rem"
     fontWeight: 700
     lineHeight: 1.25
     letterSpacing: "-0.03em"
@@ -80,6 +80,7 @@ components:
     backgroundColor: "{colors.key}"
     textColor: "{colors.key-ink}"
     rounded: "{rounded.control}"
+    minHeight: "44px"
     padding: "8px 14px"
   button-primary-hover:
     backgroundColor: "{colors.key-hover}"
@@ -165,7 +166,7 @@ WearLedger 的核心模式是 **Operate（高效资产管理）** 与 **Lookbook
 - **字体栈**：`--font-sans: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif`，全站中文均以简体中文撰稿。
 - **数字排版**：`body` 全局继承 `tabular-nums`，所有金额、百分比、次数、天数与日期严禁出现宽度跳动。
 - **层级规范**：
-  - **页面主标题**（[`PageHeading.tsx`](frontend/src/components/layout/PageHeading.tsx)）：桌面端 `2.15rem`（`34.4px`），移动端 `1.45rem`（`23.2px`），`font-bold`，`tracking-[-0.03em]`，`text-wrap: balance`。启用 `compactMobile` 时（如衣橱页），移动端自动隐藏副标题描述以让出首屏内容高度。
+  - **页面主标题**（[`PageHeading.tsx`](frontend/src/components/layout/PageHeading.tsx)）：桌面端 `1.5rem`（`24px`），移动端 `1.25rem`（`20px`），`font-bold`，`tracking-[-0.02em]`，`text-wrap: balance`。标题属于页面 chrome 而非内容——它只比侧栏导航项（`14px`）高一级，把首屏让给衣物与数据。启用 `compactMobile` 时（如衣橱页），移动端自动隐藏副标题描述；标题行内的操作按钮在**所有断点**都保持 `44px` 高，标题行随按钮撑高而不是把按钮压扁。
   - **弹窗/卡片区块标题**：弹窗标题为 `1.0625rem` 移动端 / `1.25rem` 桌面端，`font-bold`、`tracking-[-0.02em]`、`line-clamp-2`、`wrap-anywhere`；列表卡片标题为 `text-sm/5` 移动端 / `0.95rem` 桌面端，`font-semibold`、`line-clamp-2`。
   - **KPI 核心指标值**：概览卡片与详情头部指标使用 `text-xl` ~ `1.65rem`，`font-semibold` 或 `font-bold`，单位使用 `text-xs font-normal text-dim` 或 `text-sm font-medium text-dim` 拉开主次。
   - **移动端防放大**：所有输入控件（[`Input.tsx`](frontend/src/components/ui/Input.tsx) `controlClass`）必须保持 **`text-base/5 sm:text-sm`**（移动端 `16px`，桌面端 `14px`），防止 iOS Safari 聚焦输入时自动缩放页面。
@@ -178,9 +179,9 @@ WearLedger 的核心模式是 **Operate（高效资产管理）** 与 **Lookbook
   - **桌面端 (`lg` / `>= 1024px`)**：左侧固定 `220px`（`w-[220px]`）`bg-rail` + 右边框侧边栏，顶部为 Brand，中部为 4 个主路由（概览 / 衣橱 / 品类 / 设置），底部固定 `ThemeToggle`；主内容区 `max-w-360` 居中，`px-8` ~ `xl:px-10`，`pt-7 lg:pb-10`。
   - **移动端 (`< 1024px`)**：精简顶部通栏 `bg-rail`（含 Brand + `ThemeToggle`，适配 `env(safe-area-inset-top)`），主内容区 `px-4 pt-3.5`，底部固定 4 栏白色导航 `bg-panel` + `safe-bottom`，主容器预留 `pb-[calc(5.5rem+env(safe-area-inset-bottom))]` 防遮挡。
 - **响应式断点与网格规律**：
-  - **衣橱画廊**（[`GarmentCollection.tsx`](frontend/src/components/garments/GarmentCollection.tsx)）：`grid-cols-2 min-[470px]:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5`，卡片间距移动端 `gap-2.5`、平板以上 `sm:gap-4`。
+  - **衣橱画廊**（[`GarmentCollection.tsx`](frontend/src/components/garments/GarmentCollection.tsx)）：`grid-cols-2 min-[470px]:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5`，卡片间距移动端 `gap-2.5`、平板以上 `sm:gap-4`。卡片数据区固定为四行：**购入金额（粗体，主）+ 购入日期** → **单次成本（独占一行，`wrap-anywhere`，绝不与按钮同行）** → 分隔线 → **穿着次数 + 快捷 `+1`**。桌面端不再渲染全宽「今天穿过 +1」按钮行，快捷穿着始终是行尾的低干扰 `small`/`icon` 按钮，并带 `title` 提示初次使用者。
   - **衣橱台账**（[`GarmentCollection.tsx`](frontend/src/components/garments/GarmentCollection.tsx)）：`< 768px` 自动切换为卡片式 `MobileLedger`（单行顶栏含 `40×40` 缩略图、名称与 `44×44` `+1` 按钮，下方 3 列属性对齐栏，无横向滚动），`md:` 及以上展示语义化高密度 `<table class="min-w-[41rem]">`。
-  - **衣橱筛选栏**（[`WardrobePage.tsx`](frontend/src/pages/WardrobePage.tsx)）：`sm:` 及以上为整卡合并双行筛选栏（上行搜索/视图切换/批量选择，下行季节胶囊 + 3 列下拉筛选）；`< 640px` 收敛为「单行搜索框 + 带已选计数的筛选抽屉按钮 [`WardrobeFilterSheet.tsx`](frontend/src/components/garments/WardrobeFilterSheet.tsx)」，紧接一行计数与视图/批量工具条。
+  - **衣橱筛选栏**（[`WardrobePage.tsx`](frontend/src/pages/WardrobePage.tsx)）：`sm:` 及以上为整卡合并双行筛选栏（上行搜索/视图切换/批量选择，下行季节胶囊 + 3 列下拉筛选），其下仅一行「共 N 件衣物」计数；`< 640px` 收敛为「单行搜索框 + 带已选计数的筛选抽屉按钮 [`WardrobeFilterSheet.tsx`](frontend/src/components/garments/WardrobeFilterSheet.tsx)」，紧接**一行**计数 + 视图切换 + 批量工具条。筛选抽屉内「排序方式」默认折叠（`<details>`），仅在用户选了非默认排序时展开。标题行的操作顺序为「添加衣物」（`primary`）在前、「AI 添加衣物」（`secondary`）在后；移动端后者收起为纯图标按钮。
   - **概览看板**（[`OverviewPage.tsx`](frontend/src/pages/OverviewPage.tsx)）：4 格汇总指标（移动端 2×2 内部细线分割，桌面端单行 4 列），图表面板 `space-y-5`、`xl:grid-cols-2`。
 - **文本防溢出守则**：所有嵌套 Flex/Grid 容器必须声明 `min-w-0`；长名称与长价格优先配合 `truncate`、`line-clamp-2` 或 `wrap-anywhere` 使用。
 
@@ -213,7 +214,7 @@ WearLedger 采用**低海拔色调分层**，避免多余投影堆叠：
 
 ### Core Primitives（[`frontend/src/components/ui/`](frontend/src/components/ui/)）
 
-- **Button**：提供 4 种语义变体（`primary` / `secondary` / `ghost` / `danger`）与 3 种尺寸（`normal min-h-10`、`small min-h-9`、`icon 40×40`）。默认 `type="button"` 防止表单误提交；`busy` 时禁用交互并展示平滑旋转的 `LoaderCircle`。
+- **Button**：提供 4 种语义变体（`primary` / `secondary` / `ghost` / `danger`）与 3 种尺寸（`normal min-h-11`（`44px`，桌面与移动统一）、`small min-h-9`、`icon 40×40`——`icon` 在粗指针或 `< 640px` 下由 `.touch-square` 兜底到 `44×44`）。默认 `type="button"` 防止表单误提交；`busy` 时禁用交互并展示平滑旋转的 `LoaderCircle`。
 - **Dialog / Bottom Sheet**：基于 `@radix-ui/react-dialog`；`size !== 'small'` 时在 `< 640px` 视口自动转化为底部抽屉（`max-h-[92dvh]`、顶部抓手指示条、`safe-area` 底部留白）；支持 `priority` 叠层防止主表单与确认窗/品类选择器冲突；`busy` 时锁死 Esc 与外点关闭；开启时锁定焦点至标题，关闭时焦点自动回落原触发按钮或 `#main`。
 - **Input & Select**：共用 `controlClass` 保证高度、圆角、`aria-invalid` 红框警告态与高对比度模式一致性。所有可触达控件在粗指针或 `< 640px` 下由 CSS 统一兜底 `min-height: 44px`（`.touch-target` / `.choice` / `.touch-square`）。
 

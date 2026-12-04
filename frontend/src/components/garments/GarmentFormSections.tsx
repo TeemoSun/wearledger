@@ -230,12 +230,12 @@ export function BasicsFields({
             type="button"
             aria-pressed={selectedSeasons.length === seasons.length}
             onClick={onSelectAllSeasons}
-            className="relative min-h-7 rounded-full px-2 py-0.5 text-xs font-medium text-dim transition-colors after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-subtle hover:text-ink aria-pressed:bg-mark aria-pressed:text-accent"
+            className="choice touch-target min-h-8 rounded-full border border-line px-3 text-xs font-medium aria-pressed:border-accent/40"
           >
             四季通用
           </button>
         </div>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-4 gap-2 sm:max-w-sm">
           {seasons.map((season, index) => {
             const { icon: Icon, short } = seasonInfo[season]
             return (

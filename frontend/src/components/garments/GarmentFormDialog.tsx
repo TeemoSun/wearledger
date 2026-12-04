@@ -115,7 +115,6 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const colorNameLookup = useRef<Promise<string> | undefined>(undefined)
   const categoryTrigger = useRef<HTMLButtonElement>(null)
   const firstSeason = useRef<HTMLButtonElement>(null)
-  const paneRefs = useRef<(HTMLDivElement | null)[]>([])
 
   const selectedCategory = categories.find((category) => String(category.id) === categoryId)
   const selectedHex = normalizeColorHex(hex)
@@ -123,10 +122,6 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
     colorName.value.trim() || hex.trim()
     || Object.values(attrs).some((value) => value.trim()),
   )
-
-  function scrollTop(targetStep: number) {
-    requestAnimationFrame(() => paneRefs.current[targetStep]?.scrollTo({ top: 0 }))
-  }
 
   function clearFieldError(field: string) {
     if (invalid?.field === field) setInvalid(undefined)
@@ -239,7 +234,6 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
     setInvalid(undefined)
     setStep(target)
     setMaxVisited((current) => Math.max(current, target))
-    scrollTop(target)
   }
 
   async function submitForm(intent: 'save' | 'skip' = 'save') {
@@ -454,7 +448,6 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
       size="large"
       onClose={onClose}
       busy={busy}
-      className={isWizard ? 'h-[min(38rem,85dvh)]' : undefined}
       bodyClassName={isWizard ? 'flex flex-col overflow-hidden' : undefined}
       footer={footerNode}
     >
@@ -462,26 +455,18 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
         {isWizard ? (
           <>
             <WizardStepper step={step} maxVisited={maxVisited} onSelectStep={goToStep} disabled={busy} />
-            <div className="min-h-0 flex-1 overflow-hidden">
-              <div
-                className="flex h-full w-[300%] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]"
-                style={{ transform: `translateX(-${(step * 100) / 3}%)` }}
-              >
-                {WIZARD_STEPS.map((meta, index) => (
-                  <div
-                    key={meta.key}
-                    ref={(el) => { paneRefs.current[index] = el }}
-                    inert={step !== index}
-                    aria-hidden={step !== index}
-                    className="h-full w-1/3 shrink-0 overflow-y-auto overscroll-contain scroll-py-3"
-                  >
-                    <fieldset disabled={busy} className="min-w-0 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
-                      <h3 className="sr-only">{meta.title}</h3>
-                      {wizardStepsContent[index]}
-                    </fieldset>
-                  </div>
-                ))}
-              </div>
+            {/* Each step sizes the sheet to its own content so the footer sits right under the
+                last field. Only the active pane is laid out; inactive ones stay out of the flow. */}
+            <div className="min-h-0 flex-1">
+              {WIZARD_STEPS.map((meta, index) => step === index && (
+                <div key={meta.key}
+                  className={cn('min-w-0 overflow-y-auto overscroll-contain scroll-py-3', step > 0 && 'motion-safe:animate-[tab-slide-right_240ms_cubic-bezier(0.16,1,0.3,1)]')}>
+                  <fieldset disabled={busy} className="min-w-0 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
+                    <h3 className="sr-only">{meta.title}</h3>
+                    {wizardStepsContent[index]}
+                  </fieldset>
+                </div>
+              ))}
             </div>
           </>
         ) : (

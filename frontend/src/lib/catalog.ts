@@ -18,6 +18,7 @@ export const sortLabels: Record<GarmentSort, string> = {
   price_asc: '购入价从低到高', wear_desc: '穿着次数最多', cpw_asc: '单次成本最低', updated_desc: '最近更新',
 }
 export const sorts = Object.keys(sortLabels) as GarmentSort[]
+export const defaultSort: GarmentSort = 'purchase_date_desc'
 export const groups: CategoryGroup[] = ['上装', '内搭', '外套', '下装', '连身', '运动', '鞋履', '配饰']
 export const groupIcons = { 上装: Shirt, 内搭: Layers, 外套: CloudSun, 下装: Scissors, 连身: Shirt, 运动: Activity, 鞋履: Footprints, 配饰: ShoppingBag }
 export const categoryIcons = {
