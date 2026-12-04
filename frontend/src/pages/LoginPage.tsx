@@ -56,12 +56,12 @@ export default function LoginPage() {
     <main className="relative grid min-h-dvh place-items-center bg-canvas px-6 pt-20 pb-10 sm:px-10">
       <div className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 sm:right-6"><ThemeToggle /></div>
       <div className="grid w-full max-w-sm items-center lg:max-w-4xl lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-20">
-        <div aria-hidden="true" className="hidden lg:grid lg:aspect-[4/5] lg:place-items-center lg:overflow-hidden lg:rounded-3xl lg:bg-rail">
+        <div aria-hidden="true" className="hidden lg:grid lg:aspect-4/5 lg:place-items-center lg:overflow-hidden lg:rounded-[28px] lg:bg-rail">
           <img src={coatImage} alt="" className="size-[84%] object-contain drop-shadow-[0_8px_16px_#1c161933]" />
         </div>
         <div className="min-w-0">
           <Brand />
-          <h1 className="mt-5 text-[2rem]/tight font-bold tracking-[-0.04em] lg:mt-6 lg:text-[2.5rem]">登录衣橱</h1>
+          <h1 className="mt-5 text-[1.375rem]/7 font-bold tracking-[-0.01em] lg:mt-6 lg:text-2xl/8 lg:tracking-normal">登录衣橱</h1>
           <form noValidate onChange={() => { if (error?.field) setError(undefined) }} onSubmit={(event) => void submit(event)} className="mt-6 space-y-4 sm:space-y-5">
             <div>
               <label htmlFor="username" className="form-label">用户名 <span aria-hidden="true" className="text-danger">*</span></label>
@@ -77,7 +77,8 @@ export default function LoginPage() {
               </div>
             </div>
             {error && <p ref={errorSummary} tabIndex={-1} id="login-error" role="alert" className="rounded-lg bg-danger-bg px-3 py-2.5 text-sm text-danger">{error.message}</p>}
-            <Button type="submit" variant="primary" busy={busy} className="w-full">
+            {/* M3 large button (56dp) — the page's single primary action. */}
+            <Button type="submit" variant="primary" size="large" busy={busy} className="w-full">
               {busy ? '登录中…' : '登录'}
             </Button>
           </form>
