@@ -106,7 +106,7 @@ export function AISettingsCard() {
     if (hash === '#ai-settings') section.current?.scrollIntoView({ block: 'start' })
   }, [hash])
   return <section ref={section} aria-labelledby="ai-settings" className="scroll-mt-4">
-    <Card className="rounded-2xl p-4 shadow-none sm:p-6">
+    <Card className="rounded-2xl p-4 sm:p-6">
       <h2 id="ai-settings" className="mb-4 text-base font-semibold">AI 录入模型</h2>
       {settings.data ? <ModelForm initial={settings.data} />
         : settings.error ? <ErrorState message={settings.error} retry={settings.reload} />

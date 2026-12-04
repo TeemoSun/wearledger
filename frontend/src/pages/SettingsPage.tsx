@@ -146,14 +146,14 @@ export default function SettingsPage() {
       <PageHeading title="设置" />
       <div className="max-w-4xl space-y-5">
         <section aria-labelledby="theme-settings">
-          <Card className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl p-4 shadow-none sm:px-6 sm:py-4">
+          <Card className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl p-4 sm:px-6 sm:py-4">
             <h2 id="theme-settings" className="text-base font-semibold">界面主题</h2>
             <ThemeToggle labels />
           </Card>
         </section>
 
         <section aria-labelledby="prefs-settings">
-          <Card className="rounded-2xl p-4 shadow-none sm:p-6">
+          <Card className="rounded-2xl p-4 sm:p-6">
             <h2 id="prefs-settings" className="mb-4 text-base font-semibold">衣橱偏好</h2>
             {preferences ? <PreferencesForm preferences={preferences} signingOut={signingOut} />
               : prefsError ? <ErrorState message={prefsError} retry={retryPreferences} /> : <LoadingState label="正在加载偏好…" />}
@@ -163,7 +163,7 @@ export default function SettingsPage() {
         <AISettingsCard />
 
         <section aria-labelledby="export-settings">
-          <Card className="space-y-3 rounded-2xl p-4 shadow-none sm:p-6">
+          <Card className="space-y-3 rounded-2xl p-4 sm:p-6">
             <h2 id="export-settings" className="text-base font-semibold">数据导出</h2>
             <div className="data-row grid gap-3 pb-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="min-w-0">
@@ -187,7 +187,7 @@ export default function SettingsPage() {
         </section>
 
         <section aria-labelledby="session-settings">
-          <Card className="flex flex-wrap items-end justify-between gap-4 rounded-2xl p-4 shadow-none sm:p-6">
+          <Card className="flex flex-wrap items-end justify-between gap-4 rounded-2xl p-4 sm:p-6">
             <div className="min-w-0">
               <h2 id="session-settings" className="text-base font-semibold">当前会话</h2>
               {user && <p className="mt-2 flex items-center gap-2 text-sm text-dim wrap-anywhere">
