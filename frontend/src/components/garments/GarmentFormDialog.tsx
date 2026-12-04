@@ -445,7 +445,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   return (
     <Dialog
       title={garment ? '编辑衣物' : '添加衣物'}
-      size="large"
+      size={isWizard ? 'normal' : 'large'}
       onClose={onClose}
       busy={busy}
       bodyClassName={isWizard ? 'flex flex-col overflow-hidden' : undefined}
@@ -455,18 +455,12 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
         {isWizard ? (
           <>
             <WizardStepper step={step} maxVisited={maxVisited} onSelectStep={goToStep} disabled={busy} />
-            {/* Each step sizes the sheet to its own content so the footer sits right under the
-                last field. Only the active pane is laid out; inactive ones stay out of the flow. */}
-            <div className="min-h-0 flex-1">
-              {WIZARD_STEPS.map((meta, index) => step === index && (
-                <div key={meta.key}
-                  className={cn('min-w-0 overflow-y-auto overscroll-contain scroll-py-3', step > 0 && 'motion-safe:animate-[tab-slide-right_240ms_cubic-bezier(0.16,1,0.3,1)]')}>
-                  <fieldset disabled={busy} className="min-w-0 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
-                    <h3 className="sr-only">{meta.title}</h3>
-                    {wizardStepsContent[index]}
-                  </fieldset>
-                </div>
-              ))}
+            <div key={WIZARD_STEPS[step].key}
+              className={cn('min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain scroll-py-3', step > 0 && 'motion-safe:animate-[tab-slide-right_240ms_cubic-bezier(0.16,1,0.3,1)]')}>
+              <fieldset disabled={busy} className="min-w-0 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
+                <h3 className="sr-only">{WIZARD_STEPS[step].title}</h3>
+                {wizardStepsContent[step]}
+              </fieldset>
             </div>
           </>
         ) : (

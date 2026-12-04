@@ -129,7 +129,7 @@ export default function CategoriesPage() {
 
   return (
     <>
-      <PageHeading title="品类管理" description="按分组查看衣物件数与购入金额，整理衣橱的分类。">
+      <PageHeading title="品类管理">
         <Button variant="primary" onClick={() => setEditor({})}><Plus size={18} aria-hidden="true" />添加品类</Button>
       </PageHeading>
       {error && <Card className="mb-4"><ErrorState message={error} retry={reload} /></Card>}
@@ -137,18 +137,18 @@ export default function CategoriesPage() {
       {data?.length === 0 && <Card><EmptyState title="还没有品类" description="添加一个品类，衣物入库时就能归类。" icon={Tags}>
         <Button variant="primary" onClick={() => setEditor({})}>添加品类</Button>
       </EmptyState></Card>}
-      {data && data.length > 0 && <Card className="max-w-5xl divide-y divide-line overflow-hidden">
+      {data && data.length > 0 && <div className="max-w-4xl space-y-5">
         {groupCategories(data).map(({ group, items }) => {
           const Icon = groupIcons[group]
           const { count, spend } = items.reduce((sum, item) => ({
             count: sum.count + item.count, spend: sum.spend + item.total_price,
           }), { count: 0, spend: 0 })
           return <section key={group} aria-label={group} className="min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line bg-rail px-3 py-2.5 sm:px-5">
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-1">
               <h2 className="flex items-center gap-2 font-semibold"><Icon size={17} aria-hidden="true" className="text-accent" />{group}</h2>
-              <p className="text-xs text-dim wrap-anywhere sm:text-sm">{number(count)} 件 <span className="mx-1" aria-hidden="true">·</span> {money(spend, currency)}</p>
+              <p className="flex flex-wrap gap-x-3 text-xs text-dim wrap-anywhere sm:text-sm"><span>{number(count)} 件</span><span>{money(spend, currency)}</span></p>
             </div>
-            <ul className="px-3 sm:px-5">
+            <ul className="rounded-2xl border border-line bg-panel px-3 sm:px-5">
               {items.map((category) => {
                 const CategoryIcon = categoryIcons[category.icon as keyof typeof categoryIcons]?.icon ?? groupIcons[group]
                 // The name is the link to the wardrobe; the pencil edits. One row, two clear targets,
@@ -168,7 +168,7 @@ export default function CategoriesPage() {
                     <Pencil size={16} aria-hidden="true" />
                   </Button>
                   {/* A category with garments stays clickable so touch and keyboard users learn why it can't be removed. */}
-                  <Button variant="ghost" size="icon" className={category.count ? 'text-dim/60 hover:text-danger' : 'text-danger'}
+                  <Button variant="ghost" size="icon" className="text-dim hover:text-danger"
                     onClick={() => setRemoval(category)}
                     aria-label={category.count ? `删除 ${category.name}（有 ${number(category.count)} 件衣物）` : `删除 ${category.name}`}>
                     <Trash2 size={16} aria-hidden="true" />
@@ -178,7 +178,7 @@ export default function CategoriesPage() {
             </ul>
           </section>
         })}
-      </Card>}
+      </div>}
       {editor && <CategoryDialog category={editor.category} draft={draft}
         onClose={() => protection.requestClose(draft, closeEditor)} onSaved={() => { closeEditor(); reload() }} />}
       {protection.confirmation && <ConfirmDialog {...protection.confirmation} />}

@@ -1,4 +1,4 @@
-import { CalendarClock, ChartNoAxesColumn, CircleDollarSign, Layers, Plus, Shirt } from 'lucide-react'
+import { CalendarClock, Plus, Shirt } from 'lucide-react'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeading } from '@/components/layout/PageHeading'
@@ -21,7 +21,7 @@ const SpendChart = lazy(() => loadCharts().then(({ SpendChart }) => ({ default: 
 function StatsSection({ title, id, children }: { title: string; id: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="min-w-0">
-      <Card className="h-full">
+      <Card className="h-full rounded-2xl shadow-none">
         <div className="border-b border-line px-4 py-3.5 sm:px-5">
           <h2 id={id} className="text-base font-semibold">{title}</h2>
         </div>
@@ -84,7 +84,8 @@ function CategoryBreakdown({ categories, currency }: { categories: CategoryStats
   const total = primary.reduce((sum, item) => sum + item.count, other.count)
   const otherColor = 'var(--category-other)'
   return <figure aria-label="按品类划分的衣物件数与购入金额"
-    className="grid min-w-0 items-start gap-x-5 gap-y-2 p-4 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] sm:p-5">    <Suspense fallback={<div className="hidden h-44 sm:block sm:h-48" aria-hidden="true" />}>
+    className="grid min-w-0 items-start gap-x-5 gap-y-2 p-4 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] sm:p-5">
+    <Suspense fallback={<div className="hidden h-44 sm:block sm:h-48" aria-hidden="true" />}>
       <CategoryChart data={remaining.length ? [...chartData, { ...other, label: '其他', color: otherColor }] : chartData} total={total} currency={currency} />
     </Suspense>
     <div className="min-w-0">
@@ -153,20 +154,22 @@ export default function OverviewPage() {
       {error && <Card><ErrorState message={error} retry={reload} /></Card>}
       {!data && loading && <Card><LoadingState /></Card>}
       {data && <div className="space-y-5">
-        <Card>
-          <dl aria-label="衣橱关键指标" className="grid grid-cols-2 lg:grid-cols-4">
+        <Card className="overflow-hidden rounded-2xl shadow-none">
+          <dl aria-label="衣橱关键指标" className="grid grid-cols-[1fr_1fr_1.4fr] md:grid-cols-[1.5fr_1fr_1fr_1.2fr]">
+            <div className="col-span-full min-w-0 border-b border-line bg-rail/60 px-4 py-4 sm:px-5 md:col-span-1 md:border-r md:border-b-0">
+              <dt className="text-sm leading-5 font-medium text-dim">累计净投入</dt>
+              <dd className="mt-1 text-[1.875rem]/tight font-bold tracking-[-0.035em] wrap-anywhere sm:text-4xl/tight">{money(data.summary.total_net_cost, currency)}</dd>
+            </div>
             {[
-              { label: '衣物总数', value: number(data.summary.total_count), unit: '件', href: '/wardrobe', icon: Layers },
-              { label: '在穿衣物', value: number(data.summary.active_count), unit: '件', href: '/wardrobe?status=active', icon: Shirt },
-              { label: '累计净投入', value: money(data.summary.total_net_cost, currency), icon: CircleDollarSign },
-              { label: '综合单次穿着成本', value: money(data.summary.average_cpw, currency), icon: ChartNoAxesColumn },
-            ].map(({ label, value, unit, href, icon: Icon }) => <div key={label}
-              className="min-w-0 border-line p-3.5 odd:border-r nth-[-n+2]:border-b sm:p-5 lg:border-r lg:nth-[-n+2]:border-b-0 lg:last:border-r-0">
+              { label: '衣物总数', value: number(data.summary.total_count), unit: '件', href: '/wardrobe' },
+              { label: '在穿衣物', value: number(data.summary.active_count), unit: '件', href: '/wardrobe?status=active' },
+              { label: '综合单次成本', value: money(data.summary.average_cpw, currency) },
+            ].map(({ label, value, unit, href }) => <div key={label}
+              className="relative min-w-0 border-r border-line px-3 py-3 last:border-r-0 sm:px-5 md:py-4">
               <dt className="text-xs leading-5 font-medium text-dim sm:text-sm">
-                {href ? <Link className="inline-flex items-center gap-2 rounded-sm hover:text-accent hover:underline" to={href}><Icon size={16} aria-hidden="true" />{label}</Link>
-                  : <span className="inline-flex items-center gap-2"><Icon size={16} aria-hidden="true" className="shrink-0" />{label}</span>}
+                {href ? <Link className="rounded-sm after:absolute after:inset-0 hover:text-accent hover:underline" to={href}>{label}</Link> : label}
               </dt>
-              <dd className="mt-2 text-xl leading-tight font-semibold tracking-[-0.025em] wrap-anywhere sm:text-[1.65rem]">
+              <dd className="mt-1 text-lg leading-tight font-semibold tracking-[-0.025em] wrap-anywhere sm:text-2xl">
                 {value}{unit && <span className="ml-1 text-xs font-normal tracking-normal text-dim">{unit}</span>}
               </dd>
             </div>)}
@@ -178,26 +181,35 @@ export default function OverviewPage() {
             <Link to="/wardrobe" className={buttonClass('primary')}><Plus size={16} aria-hidden="true" />去衣橱添加衣物</Link>
           </EmptyState>
         </Card> : <>
-        <StatsSection title="购衣支出" id="spend-stats">
-          <Tabs value={yearly ? 'year' : 'month'} onValueChange={(value) => {
-            const next = new URLSearchParams(params)
-            if (value === 'year') next.set('spend', 'year')
-            else next.delete('spend')
-            setParams(next, { preventScrollReset: true })
-          }} className="p-4 sm:p-5">
-            <TabList aria-label="购衣支出统计区间" className="mb-4 inline-flex flex-wrap gap-1 rounded-lg border border-line bg-canvas p-0.5">
-              <Tab className="choice" value="month">近 12 个月</Tab>
-              <Tab className="choice" value="year">按年</Tab>
-            </TabList>
-            <TabPanel value="month"><SpendBreakdown data={monthlyData} interval="month" currency={currency} /></TabPanel>
-            <TabPanel value="year">
-              {yearlyData.length > 0 ? <SpendBreakdown data={yearlyData} interval="year" currency={currency} />
-                : <EmptyState title="还没有年度购入记录" icon={CalendarClock} />}
-            </TabPanel>
-          </Tabs>
-        </StatsSection>
-
-        <div className="grid items-start gap-5 xl:grid-cols-2">
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <StatsSection title="购衣支出" id="spend-stats">
+              <Tabs value={yearly ? 'year' : 'month'} onValueChange={(value) => {
+                const next = new URLSearchParams(params)
+                if (value === 'year') next.set('spend', 'year')
+                else next.delete('spend')
+                setParams(next, { preventScrollReset: true })
+              }} className="p-4 sm:p-5">
+                <TabList aria-label="购衣支出统计区间" className="mb-4 inline-flex flex-wrap gap-1 rounded-lg border border-line bg-canvas p-0.5">
+                  <Tab className="choice" value="month">近 12 个月</Tab>
+                  <Tab className="choice" value="year">按年</Tab>
+                </TabList>
+                <TabPanel value="month"><SpendBreakdown data={monthlyData} interval="month" currency={currency} /></TabPanel>
+                <TabPanel value="year">
+                  {yearlyData.length > 0 ? <SpendBreakdown data={yearlyData} interval="year" currency={currency} />
+                    : <EmptyState title="还没有年度购入记录" icon={CalendarClock} />}
+                </TabPanel>
+              </Tabs>
+            </StatsSection>
+            <div className="min-w-0 space-y-5">
+              <StatsSection title="品类分布" id="category-stats">
+                <CategoryBreakdown categories={data.categories} currency={currency} />
+              </StatsSection>
+              <StatsSection title="闲置提醒" id="idle-alerts">
+                <IdleList garments={data.idle_alerts} empty={preferences ?
+                  `目前没有达到 ${number(preferences.idle_warn_days)} 天提醒阈值的衣物。` : '目前没有闲置提醒。'} />
+              </StatsSection>
+            </div>
+          </div>
           <StatsSection title="四季分布" id="season-stats">
             <figure aria-label="各季节的衣物件数与购入金额" aria-describedby="season-note" className="p-4 sm:p-5">
               <ul className="mb-3 sm:grid sm:grid-cols-4 sm:gap-2">
@@ -222,25 +234,15 @@ export default function OverviewPage() {
               <figcaption id="season-note" className="mt-2 text-xs leading-5 text-dim">跨季衣物计入每个适穿季节。</figcaption>
             </figure>
           </StatsSection>
-          <StatsSection title="品类分布" id="category-stats">
-            {data.summary.total_count
-              ? <CategoryBreakdown categories={data.categories} currency={currency} />
-              : <EmptyState title="还没有衣物分布" description="衣物入库后，这里会显示各品类的件数和购入金额。" icon={Layers} />}
-          </StatsSection>
-        </div>
 
-        <div className="grid gap-5 xl:grid-cols-3">
-          <StatsSection title="单次穿着成本最低" id="best-cpw">
-            <Ranking garments={data.best_cpw_garments} empty="记录穿着后即可查看排行。" value={(item) => money(item.cpw, currency)} />
-          </StatsSection>
-          <StatsSection title="穿着次数最多" id="most-worn">
-            <Ranking garments={data.most_worn_garments} empty="还没有穿着排行。" value={(item) => `${number(item.wear_count)} 次`} />
-          </StatsSection>
-          <StatsSection title="闲置提醒" id="idle-alerts">
-            <IdleList garments={data.idle_alerts} empty={preferences ?
-              `目前没有达到 ${number(preferences.idle_warn_days)} 天提醒阈值的衣物。` : '目前没有闲置提醒。'} />
-          </StatsSection>
-        </div>
+          <div className="grid gap-5 xl:grid-cols-2">
+            <StatsSection title="单次穿着成本最低" id="best-cpw">
+              <Ranking garments={data.best_cpw_garments} empty="记录穿着后即可查看排行。" value={(item) => money(item.cpw, currency)} />
+            </StatsSection>
+            <StatsSection title="穿着次数最多" id="most-worn">
+              <Ranking garments={data.most_worn_garments} empty="还没有穿着排行。" value={(item) => `${number(item.wear_count)} 次`} />
+            </StatsSection>
+          </div>
         </>}
       </div>}
     </>

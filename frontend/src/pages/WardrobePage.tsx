@@ -42,10 +42,9 @@ const emptyCategories: Category[] = []
 const emptyPending: ReadonlySet<number> = new Set()
 const hasRunningJobs = (data: AIJobs) => data.jobs.some((item) => item.status === 'queued' || item.status === 'running')
 const emptyJobs: AIJob[] = []
-// Heading actions keep the shared 44px touch target on every breakpoint; on phones the secondary
-// "AI add" collapses to an icon so the primary action keeps a full, readable label.
 const headingAction = 'whitespace-nowrap'
-const headingSecondary = 'max-sm:px-0 max-sm:text-xs [&>span]:max-sm:hidden'
+const headingSecondary = 'min-w-11 px-2.5 text-accent sm:px-3.5'
+const aiActionLabel = <span>AI<span className="hidden sm:inline"> 添加衣物</span></span>
 const emptySelection: ReadonlyMap<number, Garment> = new Map()
 const views = [{ id: 'gallery', label: '画廊视图', icon: LayoutGrid }, { id: 'table', label: '表格视图', icon: List }] as const
 
@@ -326,7 +325,7 @@ export default function WardrobePage() {
 
   return (
     <>
-      <PageHeading compactMobile title="我的衣橱" description="查找衣物、管理状态，随手记录每一次穿着。">
+      <PageHeading title="衣橱">
         <Button variant="primary" onClick={() => setEditor({})} onFocus={() => void loadGarmentFormDialog()} onPointerEnter={() => void loadGarmentFormDialog()}
           disabled={!categories.length} className={headingAction}>
           <Plus size={17} className="shrink-0" aria-hidden="true" />添加衣物
@@ -335,17 +334,17 @@ export default function WardrobePage() {
           <ImagePicker file={null} disabled={uploading || !categories.length}
             onChange={(file) => { if (file) void submitAIPhoto(file) }}
             onError={(message) => toast(message, 'error')}
-            trigger={(open, expanded) => <Button variant="secondary" className={cn(headingAction, headingSecondary)} onClick={open}
+            trigger={(open, expanded) => <Button variant="ghost" className={cn(headingAction, headingSecondary)} onClick={open}
               aria-label="AI 添加衣物" aria-haspopup="dialog" aria-expanded={expanded} disabled={!categories.length} busy={uploading}>
-              {!uploading && <Sparkles size={17} className="shrink-0" aria-hidden="true" />}<span>AI 添加衣物</span>
+              {!uploading && <Sparkles size={17} className="shrink-0" aria-hidden="true" />}{aiActionLabel}
             </Button>} />
         ) : jobData ? (
-          <Link to="/settings#ai-settings" aria-label="AI 添加衣物" className={cn(buttonClass('secondary'), headingAction, headingSecondary)}>
-            <Sparkles size={17} className="shrink-0" aria-hidden="true" /><span>AI 添加衣物</span>
+          <Link to="/settings#ai-settings" aria-label="AI 添加衣物" className={cn(buttonClass('ghost'), headingAction, headingSecondary)}>
+            <Sparkles size={17} className="shrink-0" aria-hidden="true" />{aiActionLabel}
           </Link>
         ) : (
-          <Button variant="secondary" className={headingAction} disabled={!jobError} onClick={reloadJobs} aria-label="AI 添加衣物">
-            <Sparkles size={17} aria-hidden="true" />AI 添加衣物
+          <Button variant="ghost" className={cn(headingAction, headingSecondary)} disabled={!jobError} onClick={reloadJobs} aria-label="AI 添加衣物">
+            <Sparkles size={17} aria-hidden="true" />{aiActionLabel}
           </Button>
         )}
       </PageHeading>
@@ -361,17 +360,17 @@ export default function WardrobePage() {
           <Link to="/categories" className={buttonClass()}>管理品类</Link>
         </Card>
       )}
-      <Card className="mb-3 hidden space-y-3 p-4 sm:block">
+      <div className="mb-3 hidden space-y-2.5 border-b border-line pb-3 sm:block">
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim" />
             <Input type="search" name="q" aria-label="搜索衣物" placeholder="搜索名称、品牌或颜色…" value={q}
-              onChange={(event) => update('q', event.target.value, true, true)} className="pl-9" />
+              onChange={(event) => update('q', event.target.value, true, true)} className="bg-rail/60 pl-9 focus:bg-panel" />
           </div>
-          <div role="group" aria-label="衣橱视图" className="flex gap-0.5 rounded-lg border border-line bg-canvas p-0.5">
+          <div role="group" aria-label="衣橱视图" className="flex gap-0.5 rounded-lg bg-rail p-0.5">
             {viewButtons}
           </div>
-          <Button aria-pressed={selected !== undefined} disabled={stale && !selected} onClick={toggleBatchMode} className={batchButtonClass}>
+          <Button variant="ghost" aria-pressed={selected !== undefined} disabled={stale && !selected} onClick={toggleBatchMode} className={batchButtonClass}>
             <CheckSquare size={16} aria-hidden="true" />批量选择
           </Button>
         </div>
@@ -394,13 +393,13 @@ export default function WardrobePage() {
               options={sorts.map((value) => ({ value, label: sortLabels[value] }))} />
           </div>
         </div>
-      </Card>
+      </div>
       <div className="flex items-center gap-2 sm:hidden">
         <div className="relative min-w-0 flex-1">
           <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim" />
           <Input ref={mobileSearch} type="search" name="q" aria-label="搜索衣物" placeholder="搜索衣物…" value={q}
             onChange={(event) => update('q', event.target.value, true, true)}
-            className={cn('h-11 rounded-xl border-line pl-9 shadow-panel [&::-webkit-search-cancel-button]:hidden', q && 'pr-11')} />
+            className={cn('h-11 bg-rail/60 pl-9 focus:bg-panel [&::-webkit-search-cancel-button]:hidden', q && 'pr-11')} />
           {q && <Button variant="ghost" size="icon" aria-label="清空搜索" className="absolute inset-y-0 right-0 size-11 rounded-xl"
             onClick={() => {
               mobileSearch.current?.focus({ preventScroll: true })
@@ -413,7 +412,7 @@ export default function WardrobePage() {
           onChange={(key, value) => update(key, key === 'sort' && value === defaultSort ? '' : value, true)}
           onReset={resetSheetFilters} />
       </div>
-      <div className="mt-2.5 mb-2.5 flex items-center justify-between gap-2 sm:mt-0 sm:mb-3 sm:min-h-9">
+      <div className="mt-2 mb-2.5 flex items-center justify-between gap-2 sm:mt-0 sm:mb-3 sm:min-h-7">
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1">
           <p role="status" className="text-sm whitespace-nowrap text-dim max-sm:text-xs">
             {updating ? wardrobe.data ? <>正在更新<span className="hidden sm:inline">结果</span>…</> : '正在查找衣物…'
@@ -424,10 +423,10 @@ export default function WardrobePage() {
         </div>
         {/* Phones have no desktop filter card, so the view switch and batch toggle live here for them only. */}
         <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
-          <div role="group" aria-label="衣橱视图" className="flex gap-0.5 rounded-lg bg-canvas ring-1 ring-line ring-inset">
+          <div role="group" aria-label="衣橱视图" className="flex gap-0.5 rounded-lg bg-rail">
             {viewButtons}
           </div>
-          <Button aria-label="批量选择" aria-pressed={selected !== undefined} disabled={stale && !selected} onClick={toggleBatchMode}
+          <Button variant="ghost" aria-label="批量选择" aria-pressed={selected !== undefined} disabled={stale && !selected} onClick={toggleBatchMode}
             className={cn('h-11 gap-1.5 px-2.5 text-xs', batchButtonClass)}>
             <CheckSquare size={16} aria-hidden="true" />批量
           </Button>

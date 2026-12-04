@@ -1,10 +1,10 @@
-import { Eye, EyeOff, LogIn } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { ApiError, errorMessage } from '@/api/client'
+import coatImage from '@/assets/garment-previews/coat.webp'
 import { Brand } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -53,14 +53,16 @@ export default function LoginPage() {
   if (user) return <Navigate to={destination} replace />
 
   return (
-    <main className="relative grid min-h-dvh place-items-center bg-canvas px-4 pt-16 pb-10 sm:pt-24">
+    <main className="relative grid min-h-dvh place-items-center bg-canvas px-6 pt-20 pb-10 sm:px-10">
       <div className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 sm:right-6"><ThemeToggle /></div>
-      <Card className="w-full max-w-md">
-        <div className="px-6 pt-6 sm:px-8 sm:pt-8"><Brand /></div>
-        <div className="px-6 pt-4 pb-7 sm:px-8 sm:pt-5 sm:pb-9">
-          <h1 className="text-2xl font-bold tracking-[-0.03em] sm:text-3xl">登录衣橱</h1>
-          <p className="mt-1.5 text-sm leading-6 text-dim sm:mt-2">查看你的衣物、穿着记录与花费。</p>
-          <form noValidate onChange={() => { if (error?.field) setError(undefined) }} onSubmit={(event) => void submit(event)} className="mt-5 space-y-4 sm:mt-7 sm:space-y-5">
+      <div className="grid w-full max-w-sm items-center lg:max-w-4xl lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-20">
+        <div aria-hidden="true" className="hidden lg:grid lg:aspect-[4/5] lg:place-items-center lg:overflow-hidden lg:rounded-3xl lg:bg-rail">
+          <img src={coatImage} alt="" className="size-[84%] object-contain drop-shadow-[0_8px_16px_#1c161933]" />
+        </div>
+        <div className="min-w-0">
+          <Brand />
+          <h1 className="mt-5 text-[2rem]/tight font-bold tracking-[-0.04em] lg:mt-6 lg:text-[2.5rem]">登录衣橱</h1>
+          <form noValidate onChange={() => { if (error?.field) setError(undefined) }} onSubmit={(event) => void submit(event)} className="mt-6 space-y-4 sm:space-y-5">
             <div>
               <label htmlFor="username" className="form-label">用户名 <span aria-hidden="true" className="text-danger">*</span></label>
               <Input ref={username} id="username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required {...controlError('username')} />
@@ -76,11 +78,11 @@ export default function LoginPage() {
             </div>
             {error && <p ref={errorSummary} tabIndex={-1} id="login-error" role="alert" className="rounded-lg bg-danger-bg px-3 py-2.5 text-sm text-danger">{error.message}</p>}
             <Button type="submit" variant="primary" busy={busy} className="w-full">
-              {!busy && <LogIn size={16} aria-hidden="true" />}{busy ? '登录中…' : '登录'}
+              {busy ? '登录中…' : '登录'}
             </Button>
           </form>
         </div>
-      </Card>
+      </div>
     </main>
   )
 }

@@ -38,10 +38,10 @@ colors:
 typography:
   display:
     fontFamily: '"Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
-    fontSize: "1.5rem"
+    fontSize: "2rem"
     fontWeight: 700
     lineHeight: 1.25
-    letterSpacing: "-0.03em"
+    letterSpacing: "-0.035em"
   headline:
     fontFamily: '"Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
     fontSize: "1.25rem"
@@ -50,7 +50,7 @@ typography:
     letterSpacing: "-0.02em"
   title:
     fontFamily: '"Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif'
-    fontSize: "0.95rem"
+    fontSize: "1rem"
     fontWeight: 600
     lineHeight: 1.4
   body:
@@ -120,7 +120,7 @@ WearLedger 的核心模式是 **Operate（高效资产管理）** 与 **Lookbook
 
 - **视觉克制**：以材质与排版拉开层级（`canvas` -> `rail` -> `panel` 三层暖中性阶梯），用 `1px solid var(--line)` 分界替代沉重的盒装嵌套与弥散阴影，让服饰照片、CPW 单次成本数值与操作主线成为界面唯一主角。
 - **台账精度**：全站基础文本启用 `tabular-nums` 等宽数字对齐，确保价格、件数、穿着次数与日期在画廊卡片、台账表格和 KPI 看板中严格纵向对齐。
-- **桌面与移动同权**：桌面端采用固定 `220px` 侧边导航 + 高信息密度桌面筛选栏；移动端遵循“首屏先见衣物”，压缩标题与搜索/筛选高度，并将大弹窗自然转换为底部 Bottom Sheet，保留安全区（Safe Area）与 `>= 44px` 触控热区。
+- **桌面与移动同权**：桌面端采用固定 `220px` 侧边导航与两行筛选工具栏；移动端遵循“首屏先见衣物”，压缩标题与搜索/筛选高度，并将大弹窗自然转换为底部 Bottom Sheet，保留安全区（Safe Area）与 `>= 44px` 触控热区。
 
 ---
 
@@ -133,7 +133,7 @@ WearLedger 的核心模式是 **Operate（高效资产管理）** 与 **Lookbook
 | Token | Tailwind 语义 | Light (`:root`) | Dark (`.dark`) | 用途 |
 | --- | --- | --- | --- | --- |
 | `--canvas` | `bg-canvas` | `#f6f4ef` | `#111110` | 页面全局画布底、标签页容器底 |
-| `--rail` | `bg-rail` | `#edeae2` | `#191815` | 侧边导航栏、表头行、图片未加载/展台衬底 |
+| `--rail` | `bg-rail` | `#edeae2` | `#191815` | 表头行、搜索底色、图片未加载/展台衬底 |
 | `--panel` | `bg-panel` | `#ffffff` | `#1f1e1b` | 卡片、弹窗、输入框、移动端底部导航栏 |
 | `--subtle` | `bg-subtle` | `#eae6dd` | `#282622` | 次级悬停底、中性徽章底、图标悬浮反馈 |
 | `--line` | `border-line` | `#e4dfd5` | `#302d28` | 所有 `1px` 分隔线、边框与图表网格线 |
@@ -166,9 +166,9 @@ WearLedger 的核心模式是 **Operate（高效资产管理）** 与 **Lookbook
 - **字体栈**：`--font-sans: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif`，全站中文均以简体中文撰稿。
 - **数字排版**：`body` 全局继承 `tabular-nums`，所有金额、百分比、次数、天数与日期严禁出现宽度跳动。
 - **层级规范**：
-  - **页面主标题**（[`PageHeading.tsx`](frontend/src/components/layout/PageHeading.tsx)）：桌面端 `1.5rem`（`24px`），移动端 `1.25rem`（`20px`），`font-bold`，`tracking-[-0.02em]`，`text-wrap: balance`。标题属于页面 chrome 而非内容——它只比侧栏导航项（`14px`）高一级，把首屏让给衣物与数据。启用 `compactMobile` 时（如衣橱页），移动端自动隐藏副标题描述；标题行内的操作按钮在**所有断点**都保持 `44px` 高，标题行随按钮撑高而不是把按钮压扁。
-  - **弹窗/卡片区块标题**：弹窗标题为 `1.0625rem` 移动端 / `1.25rem` 桌面端，`font-bold`、`tracking-[-0.02em]`、`line-clamp-2`、`wrap-anywhere`；列表卡片标题为 `text-sm/5` 移动端 / `0.95rem` 桌面端，`font-semibold`、`line-clamp-2`。
-  - **KPI 核心指标值**：概览卡片与详情头部指标使用 `text-xl` ~ `1.65rem`，`font-semibold` 或 `font-bold`，单位使用 `text-xs font-normal text-dim` 或 `text-sm font-medium text-dim` 拉开主次。
+  - **页面主标题**（[`PageHeading.tsx`](frontend/src/components/layout/PageHeading.tsx)）：桌面端 `2rem`（`32px`），移动端 `1.625rem`（`26px`），粗体紧字距。标题与操作区可换行，主要按钮在各断点保留至少 `44px` 的高度。
+  - **弹窗/卡片区块标题**：弹窗标题为 `1.0625rem` 移动端 / `1.25rem` 桌面端，`font-bold`、`tracking-[-0.02em]`、`line-clamp-2`、`wrap-anywhere`；列表卡片标题为 `text-sm/5` 移动端 / `1rem` 桌面端，`font-semibold`、`line-clamp-2`。
+  - **KPI 核心指标值**：概览以累计净投入为主要指标（移动端 `30px`，桌面端 `36px`），衣物总数、在穿衣物、综合单次成本为次级指标。金额按需要换行，保留完整数字。
   - **移动端防放大**：所有输入控件（[`Input.tsx`](frontend/src/components/ui/Input.tsx) `controlClass`）必须保持 **`text-base/5 sm:text-sm`**（移动端 `16px`，桌面端 `14px`），防止 iOS Safari 聚焦输入时自动缩放页面。
 
 ---
@@ -176,13 +176,13 @@ WearLedger 的核心模式是 **Operate（高效资产管理）** 与 **Lookbook
 ## Layout
 
 - **壳层骨架**（[`AppShell.tsx`](frontend/src/components/layout/AppShell.tsx)）：
-  - **桌面端 (`lg` / `>= 1024px`)**：左侧固定 `220px`（`w-[220px]`）`bg-rail` + 右边框侧边栏，顶部为 Brand，中部为 4 个主路由（概览 / 衣橱 / 品类 / 设置），底部固定 `ThemeToggle`；主内容区 `max-w-360` 居中，`px-8` ~ `xl:px-10`，`pt-7 lg:pb-10`。
-  - **移动端 (`< 1024px`)**：精简顶部通栏 `bg-rail`（含 Brand + `ThemeToggle`，适配 `env(safe-area-inset-top)`），主内容区 `px-4 pt-3.5`，底部固定 4 栏白色导航 `bg-panel` + `safe-bottom`，主容器预留 `pb-[calc(5.5rem+env(safe-area-inset-bottom))]` 防遮挡。
+  - **桌面端 (`lg` / `>= 1024px`)**：固定 `220px` 侧栏与主画布共用 `bg-canvas`，右边用细线分隔。顶部是 Brand，其下依次是概览、衣橱、品类和设置，底部可快速切换主题。主内容区最大宽度为 `90rem`，水平留边为 `32–40px`。
+  - **移动端 (`< 1024px`)**：页面标题从安全区下方开始，主题放在设置页首组。底部四栏导航只在当前页面的图标下使用浅强调底，图标与文字共用至少 `44px` 高的完整点击区。内容底部给导航和安全区预留空间。
 - **响应式断点与网格规律**：
-  - **衣橱画廊**（[`GarmentCollection.tsx`](frontend/src/components/garments/GarmentCollection.tsx)）：`grid-cols-2 min-[470px]:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5`，卡片间距移动端 `gap-2.5`、平板以上 `sm:gap-4`。卡片数据区固定为四行：**购入金额（粗体，主）+ 购入日期** → **单次成本（独占一行，`wrap-anywhere`，绝不与按钮同行）** → 分隔线 → **穿着次数 + 快捷 `+1`**。桌面端不再渲染全宽「今天穿过 +1」按钮行，快捷穿着始终是行尾的低干扰 `small`/`icon` 按钮，并带 `title` 提示初次使用者。
+  - **衣橱画廊**（[`GarmentCollection.tsx`](frontend/src/components/garments/GarmentCollection.tsx)）：沿用两至五列的响应式网格。画廊封面以 `4:5` 比例独立成形，标题、品类与季节、购入金额和单次成本直接放在画布上。穿着次数与「穿过 +1」在区隔线下方同排；按钮宽高至少 `44px`，金额可换行并完整显示。购入日期可在台账和详情查看。
   - **衣橱台账**（[`GarmentCollection.tsx`](frontend/src/components/garments/GarmentCollection.tsx)）：`< 768px` 自动切换为卡片式 `MobileLedger`（单行顶栏含 `40×40` 缩略图、名称与 `44×44` `+1` 按钮，下方 3 列属性对齐栏，无横向滚动），`md:` 及以上展示语义化高密度 `<table class="min-w-[41rem]">`。
-  - **衣橱筛选栏**（[`WardrobePage.tsx`](frontend/src/pages/WardrobePage.tsx)）：`sm:` 及以上为整卡合并双行筛选栏（上行搜索/视图切换/批量选择，下行季节胶囊 + 3 列下拉筛选），其下仅一行「共 N 件衣物」计数；`< 640px` 收敛为「单行搜索框 + 带已选计数的筛选抽屉按钮 [`WardrobeFilterSheet.tsx`](frontend/src/components/garments/WardrobeFilterSheet.tsx)」，紧接**一行**计数 + 视图切换 + 批量工具条。筛选抽屉内「排序方式」默认折叠（`<details>`），仅在用户选了非默认排序时展开。标题行的操作顺序为「添加衣物」（`primary`）在前、「AI 添加衣物」（`secondary`）在后；移动端后者收起为纯图标按钮。
-  - **概览看板**（[`OverviewPage.tsx`](frontend/src/pages/OverviewPage.tsx)）：4 格汇总指标（移动端 2×2 内部细线分割，桌面端单行 4 列），图表面板 `space-y-5`、`xl:grid-cols-2`。
+  - **衣橱筛选栏**（[`WardrobePage.tsx`](frontend/src/pages/WardrobePage.tsx)）：`sm` 起使用无外框的两行工具栏（搜索、视图和批量操作在上，季节和三项筛选在下），细线下显示衣物计数。窄屏为搜索与筛选抽屉一行，计数与视图/批量操作一行。非默认排序会显示在筛选摘要中。衣橱标题旁保留「添加衣物」和低强调的「AI」入口。
+  - **概览看板**（[`OverviewPage.tsx`](frontend/src/pages/OverviewPage.tsx)）：移动端主要指标独占一行，其余三项横排；`md` 起四项同排。宽屏将购衣支出与右侧的品类分布、闲置提醒并列，四季分布和排行接在后面。
 - **文本防溢出守则**：所有嵌套 Flex/Grid 容器必须声明 `min-w-0`；长名称与长价格优先配合 `truncate`、`line-clamp-2` 或 `wrap-anywhere` 使用。
 
 ---
@@ -192,7 +192,7 @@ WearLedger 的核心模式是 **Operate（高效资产管理）** 与 **Lookbook
 WearLedger 采用**低海拔色调分层**，避免多余投影堆叠：
 
 1. **Level 0 — 语义表面分层**：页面底（`canvas`）承载表头/导航/图槽（`rail`）与内容卡片（`panel`）。
-2. **Level 1 — `shadow-panel` (`0 1px 2px rgb(28 25 23 / 0.04)`)**：配合 `border border-line` 应用于 [`Card.tsx`](frontend/src/components/ui/Card.tsx)、画廊卡片、输入框与次级按钮（`secondary`）。
+2. **Level 1 — `shadow-panel` (`0 1px 2px rgb(28 25 23 / 0.04)`)**：配合 `border border-line` 应用于 [`Card.tsx`](frontend/src/components/ui/Card.tsx)、输入框与次级按钮（`secondary`）。
 3. **Level 2 — `shadow-float` (`0 16px 44px rgb(15 15 25 / 0.18)`)**：仅用于脱离页面流的高层级浮层——[`Dialog.tsx`](frontend/src/components/ui/Dialog.tsx)、弹窗 [`Select.tsx`](frontend/src/components/ui/Select.tsx) 与图片源选择弹出层（[`ImagePicker.tsx`](frontend/src/components/garments/ImagePicker.tsx)），且必须使用固定层序：`普通 Dialog z-50`、`Select 下拉 z-[60]`、`高优确认/子选择弹窗 (priority) z-[80]`、`跳过导航链路 z-[85]`。
 
 ---
@@ -201,7 +201,7 @@ WearLedger 采用**低海拔色调分层**，避免多余投影堆叠：
 
 | 维度 | 规范 | 应用场景 |
 | --- | --- | --- |
-| 图片容器比例 | `aspect-[4/5] sm:aspect-[3/4]` | 画廊卡片封面、详情页主图、表单预览图块；列表紧凑缩略图固定 `size-10`（`40×40`） |
+| 图片容器比例 | 画廊 `4:5`，通用大图 `4:5` / `3:4` | 画廊封面、详情主图和表单预览按各自容器适配；列表紧凑缩略图为 `40×40px` |
 | 徽章与小图 | `rounded-md`（`6px`） | [`Badge.tsx`](frontend/src/components/ui/Badge.tsx)、列表 `40×40` 缩略图、详情内小控件 |
 | 按钮与控件组 | `rounded-lg`（`8px`） | [`Button.tsx`](frontend/src/components/ui/Button.tsx)、`.choice` 切换胶囊、`Select` 浮层、侧边导航项 |
 | 卡片与输入框 | `rounded-xl`（`12px`） | [`Card.tsx`](frontend/src/components/ui/Card.tsx)、画廊卡片、[`Input.tsx`](frontend/src/components/ui/Input.tsx)、桌面详情图框 |
