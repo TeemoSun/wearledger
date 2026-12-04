@@ -1,17 +1,16 @@
-import { Plus, Tags, Trash2 } from 'lucide-react'
+import { Plus, Shirt, Tags, Trash2 } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ApiError, errorMessage, json } from '@/api/client'
 import { PageHeading } from '@/components/layout/PageHeading'
 import { groupCategories } from '@/components/garments/categoryOptions'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClass } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Dialog } from '@/components/ui/Dialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
-import { Tooltip } from '@/components/ui/Tooltip'
 import { categoryIcons, groupIcons, groups } from '@/lib/catalog'
 import { money, number } from '@/lib/format'
 import { useCategories } from '@/lib/useCategories'
@@ -132,8 +131,7 @@ export default function CategoriesPage() {
     <>
       <PageHeading title="品类管理" description="按分组查看衣物件数与购入金额，整理衣橱的分类。">
         <Button variant="primary" onClick={() => setEditor({})}><Plus size={18} aria-hidden="true" />添加品类</Button>
-      </PageHeading>
-      {error && <Card className="mb-4"><ErrorState message={error} retry={reload} /></Card>}
+      </PageHeading>      {error && <Card className="mb-4"><ErrorState message={error} retry={reload} /></Card>}
       {loading && !data && <Card><LoadingState /></Card>}
       {data?.length === 0 && <Card><EmptyState title="还没有品类" description="添加一个品类，衣物入库时就能归类。" icon={Tags}>
         <Button variant="primary" onClick={() => setEditor({})}>添加品类</Button>
@@ -152,9 +150,9 @@ export default function CategoriesPage() {
             <ul className="px-3 sm:px-5">
               {items.map((category) => {
                 const CategoryIcon = categoryIcons[category.icon as keyof typeof categoryIcons]?.icon ?? groupIcons[group]
-                return <li key={category.id} className="data-row flex min-w-0 items-center gap-1 py-1.5 sm:gap-3">
+                return <li key={category.id} className="data-row flex min-w-0 items-center gap-1 py-1 sm:gap-3">
                   <Link to={`/wardrobe?category_id=${category.id}`}
-                    className="grid min-h-11 min-w-0 flex-1 content-center gap-x-4 rounded-md px-1 py-1 text-sm hover:text-accent sm:grid-cols-[minmax(0,1fr)_5rem_minmax(5rem,9rem)] sm:items-baseline">
+                    className="grid min-h-11 min-w-0 flex-1 content-center gap-x-4 rounded-md px-1 text-sm hover:text-accent sm:grid-cols-[minmax(0,1fr)_5rem_minmax(5rem,9rem)] sm:items-baseline">
                     <span className="flex min-w-0 items-start gap-2 font-semibold">
                       <CategoryIcon size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
                       <span className="min-w-0 wrap-anywhere">{category.name}</span>
@@ -164,13 +162,12 @@ export default function CategoriesPage() {
                     <span className="text-xs text-dim wrap-anywhere sm:hidden">{number(category.count)} 件　{money(category.total_price, currency)}</span>
                   </Link>
                   <Button variant="ghost" size="small" onClick={() => setEditor({ category })} aria-label={`编辑 ${category.name}`}>编辑</Button>
-                  <Tooltip label={category.count ? '请先迁移关联衣物' : '删除品类'}>
-                    <Button variant="ghost" size="icon" aria-disabled={category.count > 0} className="text-danger aria-disabled:text-dim aria-disabled:opacity-55"
-                      onClick={() => { if (!category.count) setRemoval(category) }}
-                      aria-label={`删除 ${category.name}${category.count ? '，请先迁移关联衣物' : ''}`}>
-                      <Trash2 size={16} aria-hidden="true" />
-                    </Button>
-                  </Tooltip>
+                  {/* A category with garments stays clickable so touch and keyboard users learn why it can't be removed. */}
+                  <Button variant="ghost" size="icon" className={category.count ? 'text-dim opacity-60 hover:text-danger' : 'text-danger'}
+                    onClick={() => setRemoval(category)}
+                    aria-label={category.count ? `删除 ${category.name}（有 ${number(category.count)} 件衣物）` : `删除 ${category.name}`}>
+                    <Trash2 size={16} aria-hidden="true" />
+                  </Button>
                 </li>
               })}
             </ul>
@@ -180,7 +177,15 @@ export default function CategoriesPage() {
       {editor && <CategoryDialog category={editor.category} draft={draft}
         onClose={() => protection.requestClose(draft, closeEditor)} onSaved={() => { closeEditor(); reload() }} />}
       {protection.confirmation && <ConfirmDialog {...protection.confirmation} />}
-      {removal && <ConfirmDialog title="删除品类？" description={`“${removal.name}”将从品类列表中永久移除。`}
+      {removal && removal.count > 0 && <Dialog title="暂时无法删除品类" size="small" onClose={() => setRemoval(undefined)}
+        description={`“${removal.name}”下还有 ${number(removal.count)} 件衣物。先把它们改到其他品类，再删除这个品类。`}>
+        <div className="flex flex-wrap justify-end gap-2 p-4 pt-0 sm:p-6 sm:pt-0">
+          <Button onClick={() => setRemoval(undefined)}>知道了</Button>
+          <Link to={`/wardrobe?category_id=${removal.id}`} className={buttonClass('primary')}
+            onClick={() => setRemoval(undefined)}><Shirt size={16} aria-hidden="true" />去衣橱查看这些衣物</Link>
+        </div>
+      </Dialog>}
+      {removal && !removal.count && <ConfirmDialog title="删除品类？" description={`“${removal.name}”将从品类列表中永久移除。`}
         action="删除品类" onClose={() => setRemoval(undefined)} onConfirm={async () => {
           await api<void>(`/categories/${removal.id}`, { method: 'DELETE' })
           toast('品类已删除')

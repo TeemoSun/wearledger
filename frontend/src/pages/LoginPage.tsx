@@ -53,14 +53,14 @@ export default function LoginPage() {
   if (user) return <Navigate to={destination} replace />
 
   return (
-    <main className="relative grid min-h-dvh place-items-center bg-canvas px-4 pt-24 pb-10">
+    <main className="relative grid min-h-dvh place-items-center bg-canvas px-4 pt-16 pb-10 sm:pt-24">
       <div className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 sm:right-6"><ThemeToggle /></div>
       <Card className="w-full max-w-md">
         <div className="px-6 pt-6 sm:px-8 sm:pt-8"><Brand /></div>
         <div className="px-6 pt-4 pb-7 sm:px-8 sm:pt-5 sm:pb-9">
-          <h1 className="text-3xl font-bold tracking-[-0.03em]">登录衣橱</h1>
-          <p className="mt-2 text-sm leading-6 text-dim">查看你的衣物、穿着记录与花费。</p>
-          <form noValidate onChange={() => { if (error?.field) setError(undefined) }} onSubmit={(event) => void submit(event)} className="mt-7 space-y-5">
+          <h1 className="text-2xl font-bold tracking-[-0.03em] sm:text-3xl">登录衣橱</h1>
+          <p className="mt-1.5 text-sm leading-6 text-dim sm:mt-2">查看你的衣物、穿着记录与花费。</p>
+          <form noValidate onChange={() => { if (error?.field) setError(undefined) }} onSubmit={(event) => void submit(event)} className="mt-5 space-y-4 sm:mt-7 sm:space-y-5">
             <div>
               <label htmlFor="username" className="form-label">用户名 <span aria-hidden="true" className="text-danger">*</span></label>
               <Input ref={username} id="username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required {...controlError('username')} />

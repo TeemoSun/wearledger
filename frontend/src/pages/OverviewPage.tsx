@@ -1,9 +1,9 @@
-import { CalendarClock, ChartNoAxesColumn, CircleDollarSign, Layers, Shirt } from 'lucide-react'
+import { CalendarClock, ChartNoAxesColumn, CircleDollarSign, Layers, Plus, Shirt } from 'lucide-react'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeading } from '@/components/layout/PageHeading'
 import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClass } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/EmptyState'
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/Tabs'
@@ -33,8 +33,8 @@ function StatsSection({ title, id, children }: { title: string; id: string; chil
 
 function GarmentRow({ garment, children, className = '' }: { garment: Garment; children: ReactNode; className?: string }) {
   return <li className={'data-row ' + className}>
-    <Link to={`/wardrobe?garment=${garment.id}`} className="flex min-h-11 items-center gap-2 rounded-md px-1 py-2 text-sm hover:bg-canvas hover:text-accent focus-visible:outline-offset-[-2px]">
-      <span className="min-w-0 flex-1 font-medium wrap-anywhere">{garment.name}</span>
+    <Link to={`/wardrobe?garment=${garment.id}`} className="flex min-h-11 items-center gap-3 rounded-md px-1 py-2 text-sm hover:bg-canvas hover:text-accent focus-visible:outline-offset-[-2px]">
+      <span className="min-w-0 flex-1 leading-5 font-medium wrap-anywhere line-clamp-2">{garment.name}</span>
       {children}
     </Link>
   </li>
@@ -84,8 +84,7 @@ function CategoryBreakdown({ categories, currency }: { categories: CategoryStats
   const total = primary.reduce((sum, item) => sum + item.count, other.count)
   const otherColor = 'var(--category-other)'
   return <figure aria-label="按品类划分的衣物件数与购入金额"
-    className="grid min-w-0 items-start gap-x-5 gap-y-2 p-4 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] sm:p-5">
-    <Suspense fallback={<div className="h-44 sm:h-48" aria-hidden="true" />}>
+    className="grid min-w-0 items-start gap-x-5 gap-y-2 p-4 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] sm:p-5">    <Suspense fallback={<div className="hidden h-44 sm:block sm:h-48" aria-hidden="true" />}>
       <CategoryChart data={remaining.length ? [...chartData, { ...other, label: '其他', color: otherColor }] : chartData} total={total} currency={currency} />
     </Suspense>
     <div className="min-w-0">
@@ -111,12 +110,17 @@ function CategoryBreakdown({ categories, currency }: { categories: CategoryStats
 }
 
 function SpendBreakdown({ data, interval, currency }: { data: (Breakdown & { label: string })[]; interval: 'month' | 'year'; currency: string }) {
+  const empty = data.every((item) => item.count === 0)
   return <figure aria-label={interval === 'year' ? '年度购衣支出' : '近 12 个月购衣支出'}>
     {currency.length > 3 && <p className="mb-2 text-xs text-dim wrap-anywhere">金额单位 {currency}</p>}
-    <Suspense fallback={<div className="h-52 sm:h-64" aria-hidden="true" />}>
-      <SpendChart data={data} interval={interval} currency={currency} />
-    </Suspense>
-    <details className="mt-2 border-t border-line pt-2">
+    {empty
+      ? <p className="flex h-28 items-center justify-center rounded-lg border border-dashed border-line text-sm text-dim">
+        {interval === 'year' ? '还没有按年的购入记录' : '近 12 个月没有购入衣物'}
+      </p>
+      : <Suspense fallback={<div className="h-52 sm:h-64" aria-hidden="true" />}>
+        <SpendChart data={data} interval={interval} currency={currency} />
+      </Suspense>}
+    {data.length > 0 && <details className="mt-2 border-t border-line pt-2">
       <summary className="touch-target w-fit cursor-pointer rounded px-1.5 py-2 text-sm font-medium text-accent hover:bg-mark">查看支出明细</summary>
       <table className="mt-2 w-full table-fixed text-left text-sm tabular-nums">
         <thead className="border-b border-line text-dim"><tr>
@@ -129,7 +133,7 @@ function SpendBreakdown({ data, interval, currency }: { data: (Breakdown & { lab
           <td className="px-2 py-2 text-right wrap-anywhere">{money(item.total_price, currency)}</td>
         </tr>)}</tbody>
       </table>
-    </details>
+    </details>}
   </figure>
 }
 
@@ -169,6 +173,11 @@ export default function OverviewPage() {
           </dl>
         </Card>
 
+        {data.summary.total_count === 0 ? <Card>
+          <EmptyState title="衣橱还是空的" description="添加第一件衣物后，这里会显示支出趋势、四季与品类分布，以及穿着排行。" icon={Shirt}>
+            <Link to="/wardrobe" className={buttonClass('primary')}><Plus size={16} aria-hidden="true" />去衣橱添加衣物</Link>
+          </EmptyState>
+        </Card> : <>
         <StatsSection title="购衣支出" id="spend-stats">
           <Tabs value={yearly ? 'year' : 'month'} onValueChange={(value) => {
             const next = new URLSearchParams(params)
@@ -232,6 +241,7 @@ export default function OverviewPage() {
               `目前没有达到 ${number(preferences.idle_warn_days)} 天提醒阈值的衣物。` : '目前没有闲置提醒。'} />
           </StatsSection>
         </div>
+        </>}
       </div>}
     </>
   )

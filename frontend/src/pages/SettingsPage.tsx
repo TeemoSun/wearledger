@@ -71,7 +71,7 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
   return (
     <>
       <form noValidate onSubmit={(event) => void save(event)} className="space-y-4">
-        <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-3">
+        <fieldset disabled={busy} className="grid gap-x-3 gap-y-4 min-[420px]:grid-cols-2 sm:grid-cols-3">
           <div>
             <label htmlFor={id + '-view'} className="form-label">衣橱默认视图 <span aria-hidden="true" className="text-danger">*</span></label>
             <Select id={id + '-view'} label="衣橱默认视图" required value={view} disabled={busy}
