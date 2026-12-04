@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS ai_intake_jobs (
     thumb_path TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','failed','done')),
     stage TEXT NOT NULL DEFAULT '',
+    progress SMALLINT NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 100),
     attempts INTEGER NOT NULL DEFAULT 0,
     error_message TEXT NOT NULL DEFAULT '',
     garment_id BIGINT REFERENCES garments(id) ON DELETE SET NULL,
@@ -118,6 +119,7 @@ CREATE TABLE IF NOT EXISTS ai_intake_jobs (
     updated_at BIGINT NOT NULL,
     UNIQUE (user_id, request_key)
 );
+ALTER TABLE ai_intake_jobs ADD COLUMN IF NOT EXISTS progress SMALLINT NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS ai_intake_jobs_queue_idx ON ai_intake_jobs(id)
     WHERE status IN ('queued', 'running');
 `
