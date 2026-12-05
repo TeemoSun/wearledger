@@ -35,7 +35,7 @@ WearLedger 把个人衣物当成资产台账管理：记录购入价格与日期
 - 功能面：登录会话（双 Token + CSRF）、衣物 CRUD（乐观锁 409）、穿着打卡（+1）、
   品类管理（内置 15 品类、分组、删除受限）、统计看板、CSV/JSON 导出、偏好设置
   （默认视图/货币符号/闲置阈值）、照片上传（JPEG/PNG/WebP/GIF，10MB）、
-  AI 涂抹抠图与 AI 自动录入任务队列（轮询）。
+  AI 自动录入任务队列（轮询）。
 - 硬约束（AGENTS.md）：CSP `script-src 'self'` 禁内联脚本；`npm run build` 零报错；
   每个滤镜 `useId()` 隔离；`theme-init.js` 防闪烁三态主题；未保存离开确认
   （`useUnsavedChanges`）；会话失效时 `ReauthDialog` 重认证；tabular-nums 金额对齐。
