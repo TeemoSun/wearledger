@@ -136,7 +136,7 @@ docker compose up -d --force-recreate
 
 模型请求的输出被截断时自动降低推理强度，服务不接受最高档时先降为中等档。结构不符合要求时调整温度并加强 JSON 提示。限流、超时和服务端错误会有限退避重试，仍失败时可在衣橱里重试整个任务。主服务需要访问设置页填写的视觉 API。
 
-> 历史版本曾内置 EdgeSAM 涂抹抠图（照片去底、透明展示）与抠图后自动调色方案，已于 2026-12 移除，代码与调研结论归档在 [docs/archive/2026-12-cutout-and-tuning](docs/archive/2026-12-cutout-and-tuning/README.md)。
+> 历史版本曾内置 EdgeSAM 涂抹抠图（照片去底、透明展示）与抠图后自动调色方案，已于 2026-12 移除，代码与调研结论归档在 [docs/archive/2026-12-cutout-and-tuning](docs/archive/2026-12-cutout-and-tuning/README.md)。升级到此版本时迁移会直接删除 `garments` 表的 cutout 列（不可逆，升级前建议先 `pg_dump` 备份；已保存的透明图文件仍留在 uploads 目录，可手动清理）。
 
 ## 常用环境变量速查
 
