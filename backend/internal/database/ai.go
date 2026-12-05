@@ -126,12 +126,6 @@ func stageProgress(stage string) int {
 	switch stage {
 	case "recognizing":
 		return 10
-	case "segmenting":
-		return 35
-	case "reviewing":
-		return 60
-	case "repairing":
-		return 75
 	case "saving":
 		return 90
 	}
@@ -156,7 +150,7 @@ func (s *Store) EndAIJob(ctx context.Context, job AIJob, message string, now int
 	return recordError(err)
 }
 
-func (s *Store) FinishAIJob(ctx context.Context, job AIJob, fields GarmentInput, full, thumb string, now int64) error {
+func (s *Store) FinishAIJob(ctx context.Context, job AIJob, fields GarmentInput, now int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -168,8 +162,7 @@ func (s *Store) FinishAIJob(ctx context.Context, job AIJob, fields GarmentInput,
 	if err != nil {
 		return recordError(err)
 	}
-	g, err := createGarment(ctx, tx, fields, Images{ImagePath: original, ThumbPath: originalThumb,
-		CutoutPath: full, CutoutThumbPath: thumb, CutoutStatus: "ready"}, now)
+	g, err := createGarment(ctx, tx, fields, Images{ImagePath: original, ThumbPath: originalThumb}, now)
 	if err != nil {
 		return err
 	}

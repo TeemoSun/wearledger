@@ -15,7 +15,6 @@ import (
 
 	"github.com/TeemoSun/wearledger/internal/aiintake"
 	"github.com/TeemoSun/wearledger/internal/config"
-	"github.com/TeemoSun/wearledger/internal/cutout"
 	"github.com/TeemoSun/wearledger/internal/database"
 	"github.com/TeemoSun/wearledger/internal/media"
 	"github.com/TeemoSun/wearledger/internal/security"
@@ -37,13 +36,12 @@ type server struct {
 	limiter    *security.LoginLimiter
 	bcryptSlot chan struct{}
 	uploadSlot chan struct{}
-	cutout     *cutout.Client
 	dummyHash  []byte
 	aiClient   *aiintake.Client
 	aiSecrets  *aiintake.Secrets
 }
 
-func New(cfg config.Config, db *database.Store, storage *media.Storage, loc *time.Location, cutoutClient *cutout.Client) (http.Handler, error) {
+func New(cfg config.Config, db *database.Store, storage *media.Storage, loc *time.Location) (http.Handler, error) {
 	dummyHash, err := bcrypt.GenerateFromPassword([]byte("dummy-user-password"), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
@@ -56,7 +54,7 @@ func New(cfg config.Config, db *database.Store, storage *media.Storage, loc *tim
 		cfg: cfg, db: db, media: storage, location: loc, aiClient: aiintake.NewClient(), aiSecrets: secrets,
 		tokens: security.NewTokens(cfg.JWTSecret), limiter: security.NewLoginLimiter(),
 		network:    security.Network{TrustProxy: cfg.TrustProxy, TrustedProxies: cfg.TrustedProxies},
-		bcryptSlot: make(chan struct{}, 4), uploadSlot: make(chan struct{}, 2), cutout: cutoutClient, dummyHash: dummyHash,
+		bcryptSlot: make(chan struct{}, 4), uploadSlot: make(chan struct{}, 2), dummyHash: dummyHash,
 	}
 	return s.routes(), nil
 }
@@ -104,8 +102,6 @@ func (s *server) routes() http.Handler {
 				r.Post("/wear", s.addWear)
 				r.Delete("/wear/{logId}", s.deleteWear)
 				r.Post("/image", s.putImage)
-				r.Post("/image/cutout/preview", s.refineCutout)
-				r.Put("/image/cutout", s.refineCutout)
 				r.Delete("/image", s.deleteImage)
 			})
 			r.Get("/uploads/{filename}", s.getUpload)
@@ -127,10 +123,6 @@ func requestTimeout(next http.Handler) http.Handler {
 			timeout = 2 * time.Second
 		case r.URL.Path == "/api/ai/settings/test":
 			timeout = 45 * time.Second
-		case strings.HasPrefix(r.URL.Path, "/api/garments/") &&
-			(r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/image/cutout/preview") ||
-				r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/image/cutout")):
-			timeout = 40 * time.Second
 		case strings.HasPrefix(r.URL.Path, "/api/export/"):
 			timeout = 60 * time.Second
 		}

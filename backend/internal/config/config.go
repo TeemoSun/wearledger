@@ -30,7 +30,6 @@ type Config struct {
 	TrustProxy      bool
 	TrustedProxies  []netip.Prefix
 	CookieSecure    string
-	CutoutURL       string
 	AIEncryptionKey string
 }
 
@@ -75,18 +74,10 @@ func Load() (Config, error) {
 		AuthPassword:    os.Getenv("AUTH_PASSWORD"),
 		JWTSecret:       os.Getenv("JWT_SECRET"),
 		CookieSecure:    strings.ToLower(env("COOKIE_SECURE", "false")),
-		CutoutURL:       env("CUTOUT_URL", ""),
 		AIEncryptionKey: os.Getenv("AI_ENCRYPTION_KEY"),
 	}
 	if cfg.AIEncryptionKey != "" && len(cfg.AIEncryptionKey) < 32 {
 		return Config{}, fmt.Errorf("AI_ENCRYPTION_KEY 至少需要 32 字节")
-	}
-	if cfg.CutoutURL != "" {
-		endpoint, err := url.Parse(cfg.CutoutURL)
-		if err != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.Hostname() == "" ||
-			endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
-			return Config{}, fmt.Errorf("CUTOUT_URL 必须为抠图服务的 HTTP 或 HTTPS 地址")
-		}
 	}
 	if err := cfg.validateCredentials(); err != nil {
 		return Config{}, err

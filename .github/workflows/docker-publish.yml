@@ -80,64 +80,6 @@ jobs:
           tags: wearledger:ci-smoke
           cache-from: type=gha
 
-      - name: Build amd64 cutout image for smoke test
-        uses: docker/build-push-action@v6
-        with:
-          context: ./cutout
-          platforms: linux/amd64
-          load: true
-          tags: wearledger-cutout:ci-smoke
-          cache-from: type=gha,scope=cutout
-
-      - name: Smoke test CPU cutout
-        run: |
-          set -eu
-          docker run -d --name wearledger-ci-cutout wearledger-cutout:ci-smoke
-          trap 'docker logs wearledger-ci-cutout; docker rm -f wearledger-ci-cutout >/dev/null' EXIT
-          for _ in $(seq 1 20); do
-            status=$(docker inspect -f '{{.State.Health.Status}}' wearledger-ci-cutout)
-            [ "$status" = "healthy" ] && break
-            curl_command="from urllib.request import urlopen; urlopen('http://127.0.0.1:7000/health', timeout=1)"
-            docker exec wearledger-ci-cutout python -c "$curl_command" 2>/dev/null && break
-            sleep 1
-          done
-          docker exec -i wearledger-ci-cutout python - <<'PY'
-          import io, json
-          from urllib.request import Request, urlopen
-          from PIL import Image, ImageDraw
-
-          base = "http://127.0.0.1:7000"
-          # Lazy loading: the model is not resident at startup, so trigger a real
-          # inference first, then assert the resolved auto->CPU fallback.
-          with urlopen(base + "/health", timeout=3) as response:
-              health = json.load(response)
-              assert health["mode"] == "auto" and "model unloaded" in health["device"]
-          image = Image.new("RGB", (4000, 3000), "#e4d8bc")
-          ImageDraw.Draw(image).polygon([(1550, 450), (2450, 450), (3100, 1000), (2640, 1460),
-                                        (2370, 1200), (2370, 2480), (1630, 2480), (1630, 1200),
-                                        (1360, 1460), (900, 1000)], fill="#3c567c")
-          buffer = io.BytesIO()
-          image.save(buffer, format="JPEG")
-          headers = {"X-Cutout-Points": "[[0.50,0.45,1],[0.50,0.57,1],[0.10,0.90,0]]"}
-          for preview, size in [(True, (800, 600)), (False, (1600, 1200))]:
-              if preview:
-                  headers["X-Cutout-Preview"] = "1"
-              else:
-                  headers.pop("X-Cutout-Preview")
-              with urlopen(Request(base + "/cutout", data=buffer.getvalue(), headers=headers), timeout=15) as response:
-                  assert response.headers.get_content_type() == "image/png"
-                  assert response.headers["X-Cutout-Model"] == "edgesam"
-                  result = Image.open(io.BytesIO(response.read()))
-                  assert result.size == size
-                  alpha = result.getchannel("A")
-                  assert alpha.getpixel((size[0] // 2, size[1] // 2)) > 192
-                  assert alpha.getpixel((size[0] // 10, size[1] // 10)) < 64
-          # After the first request the model must be loaded and resolved to CPU.
-          with urlopen(base + "/health", timeout=3) as response:
-              health = json.load(response)
-              assert health["mode"] == "cpu" and health["device"] == "ONNX Runtime CPU"
-          PY
-
       - name: Smoke test container (default and non-root UID 1000)
         run: |
           set -eu
@@ -229,25 +171,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      - name: Extract cutout image metadata
-        id: cutout-meta
-        uses: docker/metadata-action@v5
-        with:
-          flavor: latest=false
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: |
-            type=raw,value=cutout-latest,enable=${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-            type=semver,pattern={{version}},prefix=cutout-
-            type=sha,format=short,prefix=cutout-sha-
-
-      - name: Build and push cutout image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./cutout
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.cutout-meta.outputs.tags }}
-          labels: ${{ steps.cutout-meta.outputs.labels }}
-          cache-from: type=gha,scope=cutout
-          cache-to: type=gha,mode=max,scope=cutout

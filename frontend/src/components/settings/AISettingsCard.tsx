@@ -85,7 +85,6 @@ function ModelForm({ initial }: { initial: AISettings }) {
       </div>
     </div>
     <p className="text-xs leading-5 text-dim">AI 录入会将处理用的照片发送给此模型服务。每次请求的输出上限为 {saved.max_tokens.toLocaleString('zh-CN')} tokens。</p>
-    {!saved.available && <p className="text-sm text-caution">本地抠图服务未启用，暂时无法创建 AI 录入任务。</p>}
     {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? 'text-sm text-danger' : 'text-sm text-positive'}>{notice.text}</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="secondary" onClick={() => void apply('test')} disabled={!enabled} busy={busy === 'test'}>

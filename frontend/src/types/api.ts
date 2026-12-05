@@ -98,10 +98,6 @@ export interface Metrics {
 export interface Garment extends GarmentRecord, Metrics {
   image_url: string
   thumb_url: string
-  cutout_url?: string
-  cutout_thumb_url?: string
-  cutout_status?: 'ready'
-  cutout_path?: string
 }
 
 export interface WearLog {
@@ -122,7 +118,6 @@ export interface WearResponse extends Garment {
 }
 
 export interface GarmentDetail extends Garment {
-  cutout_available: boolean
   wear_logs: WearLog[]
   wear_page: number
   wear_total: number

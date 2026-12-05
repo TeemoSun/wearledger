@@ -14,7 +14,7 @@
 - **数据库**：PostgreSQL 16+（通过 `DATABASE_URL` 连接，`pgx/v5/stdlib` 连接池 `MaxOpenConns(25)` / `MaxIdleConns(5)`，表结构与预置品类在启动时幂等迁移）
 - **文件存储**：衣物原图与服务端生成的缩略图存放在 `$DATA_DIR/uploads/`，通过受认证保护的 `/api/uploads/{filename}` 提供访问
 - **前端**：React 19 + TypeScript + Vite + Tailwind CSS v4 + `@radix-ui/react-*`（Dialog / Select / Tabs / Tooltip 等现代无障碍原语，shadcn 风格设计）+ `lucide-react` + `recharts` + `zustand`
-- **交付形态**：多阶段 `Dockerfile`（Node 构建前端 -> Go 静态编译 -> Alpine 非 root 运行时），Go 后端同时服务 `/api/*` 与前端构建产物 `dist/`（SPA fallback）；通过 `compose.yaml` 编排 `db`（`postgres:16-alpine`）、`wearledger` 与内网隔离的 `cutout` 抠图服务，GitHub Actions 自动构建并推送 `ghcr.io/teemosun/wearledger`。
+- **交付形态**：多阶段 `Dockerfile`（Node 构建前端 -> Go 静态编译 -> Alpine 非 root 运行时），Go 后端同时服务 `/api/*` 与前端构建产物 `dist/`（SPA fallback）；通过 `compose.yaml` 编排 `db`（`postgres:16-alpine`）与 `wearledger`，GitHub Actions 自动构建并推送 `ghcr.io/teemosun/wearledger`。
 
 ---
 
@@ -188,12 +188,9 @@ wearledger/
   - 使用 `crypto/rand` 生成随机文件名（如 `<uuid>.<ext>` 与 `<uuid>_thumb.jpg`），存放于 `$DATA_DIR/uploads/`，数据库仅存文件名。
   - 若解码成功，自动依据 EXIF 方向或直接等比缩放生成最长边不超过 `640px` 的 JPEG 缩略图（采用 `golang.org/x/image/draw` 的 `CatmullRom`），确保画廊页面高速加载。
   - 替换或删除衣物时同步清理旧的图片文件。
-- 衣物详情返回 `cutout_available`，表示后端是否已配置抠图服务。用户在「涂抹抠图」中标记保留和去除，再预览或保存结果。
-- `POST /api/garments/{id}/image/cutout/preview` 生成长边最多 800 px 的透明 PNG 预览。`PUT /api/garments/{id}/image/cutout` 保存长边最多 1600 px 的透明展示图和 640 px 缩略图，返回更新后的衣物数据。
-- 两个接口都接收 `image_path`、`cutout_path`（缺省或空字符串表示尚无抠图）和 `points`。提示点为 `[x, y, label]`，其中坐标相对于应用 EXIF 朝向后的图片归一化到 `[0, 1)`，标签 `1` 表示保留、`0` 表示去除。最多 64 个点，至少一个保留点。原图或已保存的抠图被替换后返回 `409`，需重新打开编辑器。
-- sidecar 通过 EdgeSAM ONNX 生成遮罩，重复编辑时复用最近一张图的编码。预览不入库，保存后清理上次抠图文件。旧版已保存的透明图片继续可用。
-- 容器按需加载 ONNX Runtime CPU 或 OpenVINO GPU。默认空闲 600 秒后释放模型及缓存，`CUTOUT_IDLE_UNLOAD=0` 表示常驻。遮罩边缘由 `CUTOUT_MASK_FEATHER` 控制。
 - 访问：`GET /api/uploads/{filename}` 受 `requireAuth` 保护，严格校验文件名格式 `^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif)$` 且 `filepath.Clean` 防穿越，返回 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: default-src 'none'`。
+
+> 涂抹抠图接口（`POST /image/cutout/preview`、`PUT /image/cutout`、`cutout_available` 字段与 `garments` 表的 cutout 列）已于 2026-12 移除，历史实现见 [`docs/archive/2026-12-cutout-and-tuning`](archive/2026-12-cutout-and-tuning/README.md)。
 
 ---
 
@@ -201,7 +198,7 @@ wearledger/
 
 - `ai_settings` 保存 HTTPS Base URL、模型、思考等级和 AES-GCM 加密的 API Key。API 响应与数据导出不包含密钥。更改模型服务地址时需填写该地址的密钥。
 - `ai_intake_jobs` 保存上传原图和缩略图、任务阶段、尝试次数、失败原因、租约及衣物关联。前端上传使用 `Idempotency-Key`。一个后台 worker 顺序处理，租约到期可恢复。创建衣物和任务成功状态在同一 PostgreSQL 事务提交。
-- 模型以实际品类 ID 和归一化框、提示点作为输出。内部 `POST /cutout/auto` 接收 `X-Cutout-Guide`（`box`、`keep`、`remove`），复用 EdgeSAM 的图像编码。本地候选从框、正点和负点中计算。模型核对原图、保留与去除像素，最多请求一次自动修正，独立再次验收合格后入库。无法确定唯一主体、抠图质量或结构化资料时任务失败。
+- 模型以结构化 JSON 输出衣物元数据：名称、品类 ID、中文主色与主色十六进制值 `color_hex`（服务端校验并归一化为 `#RRGGBB`，非法值整次拒绝）、季节。无法确定唯一主要衣物、找不到品类或结构不符合要求时任务失败。
 - 请求默认 `reasoning_effort=high` 与 `max_tokens=16384`，优先流式读取。输出达到限制时降思考级别，结构错误时调整温度并重申格式。暂时性网络或服务错误有有限次数的退避重试。任务重试复用原图。
 - AI 录入的购入日期为空，购入金额在 PostgreSQL 中为 NULL。响应以 `purchase_price_unknown` 标记未知金额，CSV 留空，未知金额不计入成本和 CPW，未知日期不计入按购入日期统计。默认购入日期排序只为未知日期使用当地录入日排序。
 

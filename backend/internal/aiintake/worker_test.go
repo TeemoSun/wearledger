@@ -15,13 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/TeemoSun/wearledger/internal/cutout"
 	"github.com/TeemoSun/wearledger/internal/database"
 	"github.com/TeemoSun/wearledger/internal/media"
 	"github.com/TeemoSun/wearledger/internal/testdb"
 )
 
-func TestJobRetryRepairsAndSavesExactlyOnce(t *testing.T) {
+func TestJobRetrySavesExactlyOnce(t *testing.T) {
 	ctx := context.Background()
 	store, err := database.Open(ctx, testdb.NewSchema(t))
 	if err != nil {
@@ -48,28 +47,9 @@ func TestJobRetryRepairsAndSavesExactlyOnce(t *testing.T) {
 	}
 	categoryID = categories[0].ID
 
-	var masks atomic.Int32
-	sidecar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var guide cutout.Guide
-		if r.URL.Path != "/cutout/auto" || json.Unmarshal([]byte(r.Header.Get("X-Cutout-Guide")), &guide) != nil {
-			t.Error("invalid auto-cutout request")
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		masks.Add(1)
-		bounds := image.Rect(18, 20, 55, 78)
-		if len(guide.Keep) > 2 {
-			bounds.Max.X = 74
-		}
-		mask := image.NewNRGBA(image.Rect(0, 0, 100, 100))
-		draw.Draw(mask, bounds, image.NewUniform(color.NRGBA{58, 70, 94, 255}), image.Point{}, draw.Src)
-		w.Header().Set("Content-Type", "image/png")
-		w.Header().Set("X-Cutout-Model", "edgesam")
-		_ = png.Encode(w, mask)
-	}))
-	defer sidecar.Close()
-
-	var reviews atomic.Int32
+	// 第一次识别故意返回 wrong shape（no_garment），第二次返回完整资料，
+	// 以验证失败任务重试后只创建一条衣物记录。
+	var recognizes atomic.Int32
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request providerRequest
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
@@ -77,17 +57,12 @@ func TestJobRetryRepairsAndSavesExactlyOnce(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
-		prompt := request.Messages[0].Content[1].Text
 		var result any
-		switch {
-		case strings.Contains(prompt, "录入一件主要衣物"):
-			result = prediction{Status: "ok", Name: "灰蓝短袖", CategoryID: categoryID, Color: "灰蓝色", Seasons: []string{"summer"},
-				Box: []int{180, 200, 750, 780}, Keep: [][]int{{330, 340}, {500, 600}}}
-		case strings.Contains(prompt, "验收报告"):
-			result = correction{Action: "local", Region: []int{520, 190, 800, 820}, Keep: [][]int{{650, 500}}}
-		default:
-			step := reviews.Add(1)
-			result = map[string]bool{"missing": step == 2, "extra": false, "wrong_target": step == 1, "uncertain": false}
+		if step := recognizes.Add(1); step == 1 {
+			result = prediction{Status: "no_garment"}
+		} else {
+			result = prediction{Status: "ok", Name: "灰蓝短袖", CategoryID: categoryID, Color: "灰蓝色",
+				ColorHex: "#3a465e", Seasons: []string{"summer"}}
 		}
 		answer, _ := json.Marshal(result)
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{
@@ -96,7 +71,7 @@ func TestJobRetryRepairsAndSavesExactlyOnce(t *testing.T) {
 	}))
 	defer model.Close()
 
-	worker, err := NewWorker(store, storage, cutout.NewClient(storage, sidecar.URL+"/cutout"), seed)
+	worker, err := NewWorker(store, storage, seed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,12 +86,13 @@ func TestJobRetryRepairsAndSavesExactlyOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = store.SaveAISettings(ctx, database.AISettings{BaseURL: "https://model.example/v1", Model: "glm", Effort: "high", EncryptedKey: key}, "")
-	if err != nil {
+	if _, err := store.SaveAISettings(ctx, database.AISettings{BaseURL: "https://model.example/v1", Model: "glm", Effort: "high", EncryptedKey: key}, ""); err != nil {
 		t.Fatal(err)
 	}
 	photo := image.NewRGBA(image.Rect(0, 0, 100, 100))
 	draw.Draw(photo, photo.Bounds(), image.White, image.Point{}, draw.Src)
+	// 中央画一块蓝灰色布料，供主色提取采样。
+	draw.Draw(photo, image.Rect(18, 20, 82, 80), image.NewUniform(color.NRGBA{58, 70, 94, 255}), image.Point{}, draw.Src)
 	var content bytes.Buffer
 	if err := png.Encode(&content, photo); err != nil {
 		t.Fatal(err)
@@ -158,14 +134,39 @@ func TestJobRetryRepairsAndSavesExactlyOnce(t *testing.T) {
 	run()
 	list, err = store.AIJobs(ctx, user.ID, 0)
 	if err != nil || len(list) != 1 || list[0].Status != "done" || list[0].Attempts != 2 ||
-		list[0].GarmentID == nil || list[0].OriginalPath != "" || masks.Load() != 3 || reviews.Load() != 3 {
-		t.Fatalf("unexpected completed job or calls: %#v, masks=%d, reviews=%d, error=%v", list, masks.Load(), reviews.Load(), err)
+		list[0].GarmentID == nil || list[0].OriginalPath != "" {
+		t.Fatalf("unexpected completed job: %#v, error=%v", list, err)
 	}
 	garments, count, err := store.Garments(ctx, database.GarmentFilter{Sort: "purchase_date_desc"})
 	if err != nil || count != 1 || garments[0].ID != *list[0].GarmentID || !garments[0].PriceUnknown ||
-		garments[0].PurchaseDate != "" || garments[0].ImagePath != original || garments[0].CutoutPath == "" ||
-		garments[0].ColorHex != "#3a465e" {
+		garments[0].PurchaseDate != "" || garments[0].ImagePath != original ||
+		garments[0].ColorHex != "#3A465E" || garments[0].Color != "灰蓝色" || garments[0].Name != "灰蓝短袖" {
 		t.Fatalf("unexpected recorded garments: %#v %v", garments, err)
+	}
+}
+
+func TestNormalizeColorHex(t *testing.T) {
+	cases := map[string]string{
+		"#3a465e": "#3A465E",
+		" #b89 ":  "#BB8899",
+		"#B8A888": "#B8A888",
+		"#F00":    "#FF0000",
+		"":        "",
+		"f0f":     "",
+		"#12345":  "",
+		"red":     "",
+	}
+	for input, want := range cases {
+		got, err := normalizeColorHex(input)
+		if err != nil && want != "" {
+			t.Fatalf("normalizeColorHex(%q) unexpected error: %v", input, err)
+		}
+		if got != want {
+			t.Fatalf("normalizeColorHex(%q) = %q, want %q", input, got, want)
+		}
+	}
+	if _, err := normalizeColorHex("#12345"); err == nil {
+		t.Fatal("invalid hex must be rejected")
 	}
 }
 

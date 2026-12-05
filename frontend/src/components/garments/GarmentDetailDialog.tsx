@@ -1,4 +1,4 @@
-import { Pencil, Plus, ScanLine, Upload, ZoomIn } from 'lucide-react'
+import { Pencil, Plus, Upload, ZoomIn } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorMessage } from '@/api/client'
 import { addWear, uploadGarmentImage } from '@/api/garments'
@@ -21,7 +21,6 @@ import type { Category, GarmentDetail, WearLog } from '@/types/api'
 import { GarmentImage } from './GarmentImage'
 import { SeasonBadges, StatusBadge } from './GarmentBadges'
 import { ImagePicker } from './ImagePicker'
-import { GarmentCutoutDialog } from './GarmentCutoutDialog'
 
 const fields = [
   ['brand', '品牌'], ['size', '尺码'], ['color', '颜色'], ['material', '材质'],
@@ -58,7 +57,6 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
   const path = `/garments/${id}`
   const [action, setAction] = useState('')
   const [zoom, setZoom] = useState(false)
-  const [cutout, setCutout] = useState<GarmentDetail>()
   const busy = draft.busy
   const [actionError, setActionError] = useState('')
   const defaultToday = useAppToday()
@@ -164,11 +162,6 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
           <Button variant="ghost" className="px-2.5 text-danger hover:bg-danger-bg hover:text-danger" disabled={disabled}
             onClick={() => setConfirmation({ type: 'garment' })}>删除衣物</Button>
           <div className="flex items-center gap-2">
-            {data.image_url && data.cutout_available && (
-              <Button variant="secondary" disabled={disabled} onClick={() => setCutout(data)}>
-                <ScanLine size={15} aria-hidden="true" />涂抹抠图
-              </Button>
-            )}
             <Button variant="secondary" disabled={disabled} onClick={() => onEdit(data, discard)}>
               <Pencil size={15} aria-hidden="true" />编辑衣物
             </Button>
@@ -331,13 +324,8 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
           </Tabs>
         </>}
       </Dialog>
-      {cutout && <GarmentCutoutDialog garment={cutout}
-        onDirtyChange={(dirty) => draft.update({ dirty: Boolean(dirty || file || wearDate !== defaultToday || note) })}
-        onSaving={(saving) => setBusy(saving ? 'cutout' : '')}
-        onClose={() => { setCutout(undefined); reload() }}
-        onSaved={() => { setCutout(undefined); updated('抠图已保存') }} />}
       {zoom && data && <Dialog title="查看原图" size="large" onClose={() => setZoom(false)}>
-        <GarmentImage garment={data} category={category} variant="contain" priority="high" showOriginal className="h-[min(70dvh,48rem)]" />
+        <GarmentImage garment={data} category={category} variant="contain" priority="high" className="h-[min(70dvh,48rem)]" />
       </Dialog>}
       {confirmation && confirmCopy && <ConfirmDialog {...confirmCopy} onClose={() => setConfirmation(undefined)} onConfirm={async () => {
         setBusy('delete')

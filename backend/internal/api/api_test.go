@@ -18,8 +18,6 @@ func TestRequestTimeouts(t *testing.T) {
 		{http.MethodGet, "/api/export/csv", 60 * time.Second},
 		{http.MethodGet, "/api/export/json", 60 * time.Second},
 		{http.MethodGet, "/api/health", 2 * time.Second},
-		{http.MethodPost, "/api/garments/1/image/cutout/preview", 40 * time.Second},
-		{http.MethodPut, "/api/garments/1/image/cutout", 40 * time.Second},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
