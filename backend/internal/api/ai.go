@@ -33,6 +33,7 @@ type aiSettingsView struct {
 
 func (s *server) aiSettingsView(settings database.AISettings) aiSettingsView {
 	_, err := s.aiSecrets.Open(settings.EncryptedKey, settings.BaseURL)
+	// Available 恒为 true：旧接口字段，原表示抠图服务可用性，抠图下线后仅为兼容保留。
 	return aiSettingsView{BaseURL: settings.BaseURL, Model: settings.Model, Effort: settings.Effort,
 		HasKey: settings.EncryptedKey != "", Configured: err == nil, Available: true, MaxTokens: aiintake.MaxTokens}
 }

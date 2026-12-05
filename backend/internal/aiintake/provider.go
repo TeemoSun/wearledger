@@ -323,7 +323,7 @@ func (c *Client) JSON(ctx context.Context, provider Provider, picture []byte, pr
 			if badAnswers > 1 {
 				request.Temperature = .35
 			}
-			parts[1].Text = prompt + "\n上次格式校验未通过。逐项检查枚举、字段类型和坐标，输出符合结构的单个 JSON 对象。"
+			parts[1].Text = prompt + "\n上次格式校验未通过。逐项检查枚举和字段类型，输出符合结构的单个 JSON 对象。"
 		case errors.As(failure, &httpFailure) && (httpFailure.status == 400 || httpFailure.status == 422):
 			fields := strings.FieldsFunc(strings.ToLower(httpFailure.detail), func(r rune) bool {
 				return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
