@@ -229,10 +229,9 @@ func jpegWithOrientation(data []byte, orientation uint16, order binary.ByteOrder
 	return append(out, data[2:]...)
 }
 
-// AI intake derives the segmentation box from VisionImage, while the cutout sidecar
-// re-reads the stored original and applies PIL's exif_transpose. Both must agree on the
-// orientation or every box for a rotated phone photo lands 90° off the garment.
-func TestVisionImageAppliesEXIFOrientationLikeTheCutoutSidecar(t *testing.T) {
+// VisionImage must apply EXIF orientation so any consumer reading the stored original
+// sees the upright photo; a missing transpose lands rotated phone photos 90° off.
+func TestVisionImageAppliesEXIFOrientation(t *testing.T) {
 	const width, height = 800, 400
 	img := image.NewGray(image.Rect(0, 0, width, height))
 	shades := [4]uint8{30, 80, 150, 230}

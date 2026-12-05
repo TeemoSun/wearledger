@@ -115,10 +115,9 @@ func (s *server) listGarments(w http.ResponseWriter, r *http.Request) {
 
 type garmentDetail struct {
 	service.Garment
-	CutoutAvailable bool               `json:"cutout_available"`
-	WearLogs        []database.WearLog `json:"wear_logs"`
-	WearPage        int                `json:"wear_page,omitempty"`
-	WearTotal       *int               `json:"wear_total,omitempty"`
+	WearLogs  []database.WearLog `json:"wear_logs"`
+	WearPage  int                `json:"wear_page,omitempty"`
+	WearTotal *int               `json:"wear_total,omitempty"`
 }
 
 func (s *server) getGarment(w http.ResponseWriter, r *http.Request) {
@@ -141,7 +140,7 @@ func (s *server) getGarment(w http.ResponseWriter, r *http.Request) {
 		dataError(w, err)
 		return
 	}
-	response := garmentDetail{Garment: service.WithMetrics(garment, s.now().Format(database.DateLayout)), WearLogs: logs, CutoutAvailable: s.cfg.CutoutURL != ""}
+	response := garmentDetail{Garment: service.WithMetrics(garment, s.now().Format(database.DateLayout)), WearLogs: logs}
 	if limit > 0 {
 		response.WearPage = actualPage
 		response.WearTotal = &total

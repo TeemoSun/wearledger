@@ -7,9 +7,6 @@ import { GarmentImage } from './GarmentImage'
 const stageLabels: Record<AIJob['stage'], string> = {
   '': '等待处理',
   recognizing: '识别衣物资料',
-  segmenting: '生成抠图',
-  reviewing: '验收抠图',
-  repairing: '修正衣物边界',
   saving: '保存到衣橱',
 }
 

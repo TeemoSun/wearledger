@@ -21,7 +21,7 @@ import (
 
 func TestAISettingsAndJobRemoval(t *testing.T) {
 	t.Parallel()
-	f := setupWithCutout(t, false, "http://unused.invalid/cutout")
+	f := setupFixture(t, false)
 	auth := login(t, f)
 	ctx := t.Context()
 	admin, err := f.store.UserByName(ctx, username)
@@ -145,7 +145,7 @@ func TestIncompleteAIIntakeGarment(t *testing.T) {
 	}
 	input := garmentInput(categories(t, f, auth)[0].ID, "待补充资料")
 	input.PriceUnknown, input.PurchaseDate, input.Seasons, input.PurchasePrice = true, "", nil, 0
-	if err := f.store.FinishAIJob(ctx, job, input, "", "", now.Unix()); err != nil {
+	if err := f.store.FinishAIJob(ctx, job, input, now.Unix()); err != nil {
 		t.Fatal(err)
 	}
 	result := decode[struct {

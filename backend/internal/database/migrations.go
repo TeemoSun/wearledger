@@ -86,12 +86,10 @@ CREATE TABLE IF NOT EXISTS schema_meta (
     value TEXT NOT NULL
 );
 ALTER TABLE garments ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 1;
-ALTER TABLE garments ADD COLUMN IF NOT EXISTS cutout_path TEXT NOT NULL DEFAULT '';
-ALTER TABLE garments ADD COLUMN IF NOT EXISTS cutout_thumb_path TEXT NOT NULL DEFAULT '';
-ALTER TABLE garments ADD COLUMN IF NOT EXISTS cutout_status TEXT NOT NULL DEFAULT ''
-    CHECK (cutout_status IN ('', 'pending', 'ready', 'failed'));
-ALTER TABLE garments ADD COLUMN IF NOT EXISTS cutout_claim_until BIGINT NOT NULL DEFAULT 0;
-UPDATE garments SET cutout_status = '', cutout_claim_until = 0 WHERE cutout_status IN ('pending', 'failed');
+ALTER TABLE garments DROP COLUMN IF EXISTS cutout_path;
+ALTER TABLE garments DROP COLUMN IF EXISTS cutout_thumb_path;
+ALTER TABLE garments DROP COLUMN IF EXISTS cutout_status;
+ALTER TABLE garments DROP COLUMN IF EXISTS cutout_claim_until;
 CREATE INDEX IF NOT EXISTS garments_category_idx ON garments(category_id);
 CREATE INDEX IF NOT EXISTS wear_logs_garment_date_idx ON wear_logs(garment_id, worn_date DESC, id DESC);
 ALTER TABLE garments ALTER COLUMN purchase_price DROP NOT NULL;

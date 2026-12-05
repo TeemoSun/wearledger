@@ -368,7 +368,7 @@ export default function WardrobePage() {
           disabled={!categories.length} className={headingAction}>
           <Plus size={17} className="shrink-0" aria-hidden="true" />添加衣物
         </Button>
-        {jobData?.available && jobData.configured ? (
+        {jobData?.configured ? (
           <ImagePicker file={null} disabled={uploading || !categories.length}
             onChange={(file) => { if (file) void submitAIPhoto(file) }}
             onError={(message) => toast(message, 'error')}

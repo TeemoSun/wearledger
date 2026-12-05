@@ -34,7 +34,7 @@ type aiSettingsView struct {
 func (s *server) aiSettingsView(settings database.AISettings) aiSettingsView {
 	_, err := s.aiSecrets.Open(settings.EncryptedKey, settings.BaseURL)
 	return aiSettingsView{BaseURL: settings.BaseURL, Model: settings.Model, Effort: settings.Effort,
-		HasKey: settings.EncryptedKey != "", Configured: err == nil, Available: s.cfg.CutoutURL != "", MaxTokens: aiintake.MaxTokens}
+		HasKey: settings.EncryptedKey != "", Configured: err == nil, Available: true, MaxTokens: aiintake.MaxTokens}
 }
 
 func (s *server) getAISettings(w http.ResponseWriter, r *http.Request) {
@@ -252,8 +252,6 @@ func (s *server) requireAIReady(w http.ResponseWriter, r *http.Request) bool {
 	}
 	view := s.aiSettingsView(settings)
 	switch {
-	case !view.Available:
-		problem(w, http.StatusServiceUnavailable, "本地抠图服务未启用")
 	case !view.Configured:
 		problem(w, http.StatusServiceUnavailable, "请先在设置中配置视觉模型")
 	default:

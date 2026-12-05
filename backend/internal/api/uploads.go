@@ -103,7 +103,7 @@ func (s *server) deleteImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) removeImages(images database.Images) {
-	for _, filename := range []string{images.ImagePath, images.ThumbPath, images.CutoutPath, images.CutoutThumbPath} {
+	for _, filename := range []string{images.ImagePath, images.ThumbPath} {
 		if err := s.media.Remove(filename); err != nil {
 			slog.Warn("remove stored image", "filename", filename, "error", err)
 		}
