@@ -65,17 +65,16 @@ func (s *Store) DeleteCategory(ctx context.Context, id int64) error {
 type Preferences struct {
 	DefaultView    string `json:"default_view"`
 	CurrencySymbol string `json:"currency_symbol"`
-	IdleWarnDays   int    `json:"idle_warn_days"`
 	UpdatedAt      int64  `json:"updated_at"`
 }
 
 func scanPreferences(row scanner) (Preferences, error) {
 	var prefs Preferences
-	err := row.Scan(&prefs.DefaultView, &prefs.CurrencySymbol, &prefs.IdleWarnDays, &prefs.UpdatedAt)
+	err := row.Scan(&prefs.DefaultView, &prefs.CurrencySymbol, &prefs.UpdatedAt)
 	return prefs, recordError(err)
 }
 
-const preferenceColumns = "default_view, currency_symbol, idle_warn_days, updated_at"
+const preferenceColumns = "default_view, currency_symbol, updated_at"
 
 func preferences(ctx context.Context, q querier) (Preferences, error) {
 	return scanPreferences(q.QueryRowContext(ctx, "SELECT "+preferenceColumns+" FROM preferences WHERE id = 1"))
@@ -86,6 +85,6 @@ func (s *Store) Preferences(ctx context.Context) (Preferences, error) {
 }
 
 func (s *Store) UpdatePreferences(ctx context.Context, prefs Preferences, now int64) (Preferences, error) {
-	return scanPreferences(s.db.QueryRowContext(ctx, `UPDATE preferences SET default_view = $1, currency_symbol = $2, idle_warn_days = $3, updated_at = $4
-		WHERE id = 1 RETURNING `+preferenceColumns, prefs.DefaultView, prefs.CurrencySymbol, prefs.IdleWarnDays, now))
+	return scanPreferences(s.db.QueryRowContext(ctx, `UPDATE preferences SET default_view = $1, currency_symbol = $2, updated_at = $3
+		WHERE id = 1 RETURNING `+preferenceColumns, prefs.DefaultView, prefs.CurrencySymbol, now))
 }

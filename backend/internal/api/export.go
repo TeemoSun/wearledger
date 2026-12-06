@@ -14,7 +14,7 @@ import (
 )
 
 func (s *server) overview(w http.ResponseWriter, r *http.Request) {
-	snapshot, err := s.db.Snapshot(r.Context(), false)
+	snapshot, err := s.db.Snapshot(r.Context())
 	if err != nil {
 		internalError(w, err)
 		return
@@ -24,7 +24,7 @@ func (s *server) overview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) exportJSON(w http.ResponseWriter, r *http.Request) {
-	snapshot, err := s.db.Snapshot(r.Context(), true)
+	snapshot, err := s.db.Snapshot(r.Context())
 	if err != nil {
 		internalError(w, err)
 		return
@@ -33,13 +33,12 @@ func (s *server) exportJSON(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, http.StatusOK, struct {
 		Categories  []database.Category  `json:"categories"`
 		Garments    []database.Garment   `json:"garments"`
-		WearLogs    []database.WearLog   `json:"wear_logs"`
 		Preferences database.Preferences `json:"preferences"`
-	}{snapshot.Categories, snapshot.Garments, snapshot.WearLogs, snapshot.Preferences})
+	}{snapshot.Categories, snapshot.Garments, snapshot.Preferences})
 }
 
 func (s *server) exportCSV(w http.ResponseWriter, r *http.Request) {
-	snapshot, err := s.db.Snapshot(r.Context(), false)
+	snapshot, err := s.db.Snapshot(r.Context())
 	if err != nil {
 		internalError(w, err)
 		return
@@ -64,8 +63,8 @@ func (s *server) exportCSV(w http.ResponseWriter, r *http.Request) {
 	}()
 	if err := writer.Write([]string{
 		"id", "name", "category_id", "category_name", "seasons", "purchase_date", "purchase_price", "status",
-		"sold_date", "sold_price", "wear_count", "last_worn_at", "net_cost", "cpw", "holding_days", "daily_cost",
-		"days_since_last_worn", "brand", "size", "color", "color_hex", "material", "storage_location",
+		"sold_date", "sold_price", "net_cost", "holding_days", "daily_cost",
+		"brand", "size", "color", "color_hex", "material", "storage_location",
 		"purchase_channel", "care_notes", "notes", "image_path", "thumb_path", "created_at", "updated_at",
 	}); err != nil {
 		return
@@ -73,22 +72,18 @@ func (s *server) exportCSV(w http.ResponseWriter, r *http.Request) {
 	today := s.now().Format(database.DateLayout)
 	for _, garment := range snapshot.Garments {
 		g := service.WithMetrics(garment, today)
-		price, net, holding, daily, since := money(g.PurchasePrice), money(g.NetCost), strconv.Itoa(g.HoldingDays), money(g.DailyCost), strconv.Itoa(g.DaysSinceLastWorn)
+		price, net, holding, daily := money(g.PurchasePrice), money(g.NetCost), strconv.Itoa(g.HoldingDays), money(g.DailyCost)
 		if g.PriceUnknown {
 			price, net, daily = "", "", ""
 		}
 		if g.PurchaseDate == "" {
 			holding, daily = "", ""
-			if g.LastWornAt == nil {
-				since = ""
-			}
 		}
 		if err := writer.Write([]string{
 			strconv.FormatInt(g.ID, 10), csvText(g.Name), strconv.FormatInt(g.CategoryID, 10),
 			csvText(categories[g.CategoryID]), strings.Join(g.Seasons, ","), g.PurchaseDate,
 			price, g.Status, optionalText(g.SoldDate), optionalMoney(g.SoldPrice),
-			strconv.Itoa(g.WearCount), optionalText(g.LastWornAt), net, optionalMoney(g.CPW),
-			holding, daily, since,
+			net, holding, daily,
 			csvText(g.Brand), csvText(g.Size), csvText(g.Color), csvText(g.ColorHex), csvText(g.Material),
 			csvText(g.StorageLocation), csvText(g.PurchaseChannel), csvText(g.CareNotes), csvText(g.Notes),
 			g.ImagePath, g.ThumbPath, strconv.FormatInt(g.CreatedAt, 10), strconv.FormatInt(g.UpdatedAt, 10),

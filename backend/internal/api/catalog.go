@@ -118,12 +118,8 @@ func (s *server) putPreferences(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input.CurrencySymbol = strings.TrimSpace(input.CurrencySymbol)
-	if input.CurrencySymbol == "" || input.IdleWarnDays <= 0 {
-		problem(w, http.StatusBadRequest, "请填写货币符号与大于零的闲置提醒天数")
-		return
-	}
-	if input.IdleWarnDays > 36500 {
-		problem(w, http.StatusBadRequest, "闲置提醒天数不能超过 36500")
+	if input.CurrencySymbol == "" {
+		problem(w, http.StatusBadRequest, "请填写货币符号")
 		return
 	}
 	prefs, err := s.db.UpdatePreferences(r.Context(), input, s.now().Unix())

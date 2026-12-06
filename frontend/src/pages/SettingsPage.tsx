@@ -22,15 +22,14 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
   const id = useId()
   const [view, setView] = useState(preferences.default_view)
   const [currency, setCurrency] = useState(preferences.currency_symbol)
-  const [days, setDays] = useState(String(preferences.idle_warn_days))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [invalid, setInvalid] = useState<'currency' | 'days'>()
-  const controlError = (field: 'currency' | 'days') => ({
+  const [invalid, setInvalid] = useState<'currency'>()
+  const controlError = (field: 'currency') => ({
     'aria-invalid': invalid === field,
     'aria-describedby': invalid === field ? id + '-' + field + '-error' : undefined,
   })
-  const dirty = view !== preferences.default_view || currency !== preferences.currency_symbol || days !== String(preferences.idle_warn_days)
+  const dirty = view !== preferences.default_view || currency !== preferences.currency_symbol
   const reauthRequired = useAuthStore((state) => state.reauthRequired)
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (
     !!useAuthStore.getState().user && (dirty || busy) && !signingOut.current && currentLocation.pathname !== nextLocation.pathname
@@ -42,23 +41,20 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const idleDays = Number(days)
-    if (!currency.trim() || !Number.isSafeInteger(idleDays) || idleDays <= 0) {
-      const field = currency.trim() ? 'days' : 'currency'
-      setInvalid(field)
-      requestAnimationFrame(() => document.getElementById(id + '-' + field)?.focus())
+    if (!currency.trim()) {
+      setInvalid('currency')
+      requestAnimationFrame(() => document.getElementById(id + '-currency')?.focus())
       return
     }
     setInvalid(undefined)
     setBusy(true)
     setError('')
     try {
-      await usePrefsStore.getState().save({ default_view: view, currency_symbol: currency.trim(), idle_warn_days: idleDays })
+      await usePrefsStore.getState().save({ default_view: view, currency_symbol: currency.trim() })
       const saved = usePrefsStore.getState().preferences
       if (saved) {
         setView(saved.default_view)
         setCurrency(saved.currency_symbol)
-        setDays(String(saved.idle_warn_days))
       }
       toast('偏好已保存')
     } catch (error) {
@@ -71,8 +67,8 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
   return (
     <>
       <form noValidate onSubmit={(event) => void save(event)} className="space-y-4">
-        <fieldset disabled={busy} className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)]">
-          <div className="col-span-2 sm:col-span-1">
+        <fieldset disabled={busy} className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div>
             <label htmlFor={id + '-view'} className="form-label">衣橱默认视图 <span aria-hidden="true" className="text-danger">*</span></label>
             <Select id={id + '-view'} label="衣橱默认视图" required value={view} disabled={busy}
               onChange={(value) => setView(value as ViewMode)} options={[{ label: '画廊', value: 'gallery' }, { label: '表格', value: 'table' }]} />
@@ -82,13 +78,6 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
             <Input id={id + '-currency'} name="currency_symbol" value={currency} onChange={(event) => { setCurrency(event.target.value); if (invalid === 'currency') setInvalid(undefined) }}
               required {...controlError('currency')} />
             {invalid === 'currency' && <p id={id + '-currency-error'} role="alert" className="mt-1 text-sm text-danger">请填写货币符号。</p>}
-          </div>
-          <div>
-            <label htmlFor={id + '-days'} className="form-label">闲置提醒天数 <span aria-hidden="true" className="text-danger">*</span></label>
-            <Input id={id + '-days'} name="idle_warn_days" type="number" min={1} max={Number.MAX_SAFE_INTEGER} step={1} inputMode="numeric"
-              value={days} onChange={(event) => { setDays(event.target.value); if (invalid === 'days') setInvalid(undefined) }}
-              required {...controlError('days')} />
-            {invalid === 'days' && <p id={id + '-days-error'} role="alert" className="mt-1 text-sm text-danger">请输入大于零的整数天数。</p>}
           </div>
         </fieldset>
         {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger">{error}</p>}
@@ -177,7 +166,7 @@ export default function SettingsPage() {
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold">完整数据</h3>
-                <p className="mt-1 text-sm leading-5 text-dim">品类、衣物、穿着记录和偏好（不含图片）。</p>
+                <p className="mt-1 text-sm leading-5 text-dim">品类、衣物和偏好（不含图片）。</p>
               </div>
               <Button className="justify-self-start sm:min-w-48" disabled={!!download} busy={download === 'json'} onClick={() => void exportData('json')}>
                 {download !== 'json' && <Download size={16} aria-hidden="true" />}{download === 'json' ? '导出中…' : '导出完整数据（JSON）'}

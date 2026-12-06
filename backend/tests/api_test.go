@@ -280,7 +280,7 @@ func TestAuthCSRFRefreshLogoutAndCredentialChange(t *testing.T) {
 	if me.CSRF != first.CSRF || me.User.Username != username {
 		t.Fatal("me did not return the active identity and CSRF token")
 	}
-	prefs := database.Preferences{DefaultView: "table", CurrencySymbol: "€", IdleWarnDays: 30}
+	prefs := database.Preferences{DefaultView: "table", CurrencySymbol: "€"}
 	check(t, send(t, f, session{Access: first.Access}, "PUT", "/api/preferences", prefs, nil), 403)
 	check(t, send(t, f, first, "PUT", "/api/preferences", prefs, map[string]string{"X-CSRF-Token": "invalid"}), 403)
 	check(t, send(t, f, first, "PUT", "/api/preferences", prefs, nil), 200)
@@ -423,10 +423,8 @@ func TestGarmentCRUDFilteringBatchAndSale(t *testing.T) {
 	auth := login(t, f)
 	cats := categories(t, f, auth)
 	input := garmentInput(cats[0].ID, "秋冬毛衣")
-	count := 5
-	input.WearCount = &count
 	winter := createGarment(t, f, auth, input)
-	if winter.Status != "active" || winter.CPW == nil || *winter.CPW != 50 || winter.NetCost != 250 {
+	if winter.Status != "active" || winter.NetCost != 250 {
 		t.Fatalf("created garment: %+v", winter)
 	}
 
@@ -435,9 +433,6 @@ func TestGarmentCRUDFilteringBatchAndSale(t *testing.T) {
 	summerInput.Brand, summerInput.Notes = "Other", ""
 	summerInput.PurchaseDate, summerInput.PurchasePrice = "2025-03-12", 100
 	summer := createGarment(t, f, auth, summerInput)
-	if summer.CPW != nil {
-		t.Fatal("unworn garment had CPW")
-	}
 	query := "?q=wear+lab&season=spring&season=winter&category_id=" + strconv.FormatInt(cats[0].ID, 10) + "&status=active"
 	if page := garments(t, f, auth, query); page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != winter.ID {
 		t.Fatalf("combined filters: %+v", page)
@@ -452,7 +447,7 @@ func TestGarmentCRUDFilteringBatchAndSale(t *testing.T) {
 		page.Page != 2 || page.PageSize != 1 || len(page.Items) != 1 || page.Items[0].ID != summer.ID {
 		t.Fatalf("pagination: %+v", page)
 	}
-	for _, sort := range []string{"purchase_date_asc", "price_desc", "wear_desc", "cpw_asc"} {
+	for _, sort := range []string{"purchase_date_asc", "price_desc"} {
 		if page := garments(t, f, auth, "?sort="+sort); len(page.Items) != 2 || page.Items[0].ID != winter.ID {
 			t.Fatalf("sort %s: %+v", sort, page)
 		}
@@ -477,10 +472,8 @@ func TestGarmentCRUDFilteringBatchAndSale(t *testing.T) {
 	idPath := garmentPath(winter.ID)
 	soldPrice, soldDate := 150.0, "2024-01-11"
 	input.Name, input.Status, input.SoldPrice, input.SoldDate = "已售毛衣", "sold", &soldPrice, &soldDate
-	input.WearCount = nil
 	sold := decode[service.Garment](t, check(t, send(t, f, auth, "PUT", idPath, input, nil), 200))
-	if sold.Name != input.Name || sold.WearCount != 5 || sold.NetCost != 100 || sold.CPW == nil ||
-		*sold.CPW != 20 || sold.HoldingDays != 10 || sold.DailyCost != 10 {
+	if sold.Name != input.Name || sold.NetCost != 100 || sold.HoldingDays != 10 || sold.DailyCost != 10 {
 		t.Fatalf("sale metrics or edit failed: %+v", sold)
 	}
 
@@ -545,7 +538,7 @@ func TestGarmentCRUDFilteringBatchAndSale(t *testing.T) {
 	check(t, send(t, f, auth, "GET", idPath, nil, nil), 404)
 }
 
-func TestGarmentVersionsAndWearCountInvariant(t *testing.T) {
+func TestGarmentVersionsAndOptimisticLock(t *testing.T) {
 	t.Parallel()
 	f := setup(t, false)
 	auth := login(t, f)
@@ -566,25 +559,7 @@ func TestGarmentVersionsAndWearCountInvariant(t *testing.T) {
 	if string(rejected.body) != "{\"error\":\"衣物资料已被其他页面修改，请刷新后重试\"}\n" {
 		t.Fatalf("unexpected edit conflict: %s", rejected.body)
 	}
-	type wearResult struct {
-		service.Garment
-		Log database.WearLog `json:"wear_log"`
-	}
-	worn := decode[wearResult](t, check(t, send(t, f, auth, "POST", path+"/wear", nil, nil), 201))
-	if worn.Version != current.Version+1 || worn.Name != current.Name {
-		t.Fatalf("check-in version or name incorrect: %+v", worn.Garment)
-	}
-	zero := 0
-	input.Version, input.WearCount = &worn.Version, &zero
-	rejected = check(t, send(t, f, auth, "PUT", path, input, nil), 400)
-	if string(rejected.body) != "{\"error\":\"穿着次数不能少于已记录的打卡次数\"}\n" {
-		t.Fatalf("unexpected wear count error: %s", rejected.body)
-	}
-	undo := decode[service.Garment](t, check(t, send(t, f, auth, "DELETE", fmt.Sprintf("%s/wear/%d", path, worn.Log.ID), nil, nil), 200))
-	if undo.Version != worn.Version+1 || undo.WearCount != 0 || undo.Name != current.Name {
-		t.Fatalf("undo version or garment state incorrect: %+v", undo)
-	}
-	input.Version = &undo.Version
+	input.Version = &current.Version
 	input.CategoryID = 9999
 	check(t, send(t, f, auth, "PUT", path, input, nil), 400)
 }
@@ -606,9 +581,8 @@ func TestInputRejectsInvalidCharactersAndBounds(t *testing.T) {
 		{"valid UTF-8 before raw NUL", "POST", "/api/categories", rawJSON("{\"name\":\"衣\x00物\"}")},
 		{"raw invalid UTF-8", "POST", "/api/categories", rawJSON("{\"name\":\"bad\xff\"}")},
 		{"unpaired UTF-16 escape", "POST", "/api/categories", rawJSON(`{"name":"\ud800"}`)},
-		{"wear note", "POST", path + "/wear", map[string]string{"note": "note\x00"}},
 		{"login password", "POST", "/api/auth/login", credentials(username, "pass\x00")},
-		{"preference symbol", "PUT", "/api/preferences", database.Preferences{DefaultView: "table", CurrencySymbol: "\x00", IdleWarnDays: 90}},
+		{"preference symbol", "PUT", "/api/preferences", database.Preferences{DefaultView: "table", CurrencySymbol: "\x00"}},
 		{"batch sale snapshot", "PATCH", "/api/garments/batch-status", rawJSON(`{"expected_sales":[{"sold_date":"\u0000"}]}`)},
 		{"search NUL", "GET", "/api/garments?q=%00", nil},
 		{"search invalid UTF-8", "GET", "/api/garments?q=%ff", nil},
@@ -629,21 +603,15 @@ func TestInputRejectsInvalidCharactersAndBounds(t *testing.T) {
 	input.PurchasePrice = 1e9 + 1
 	check(t, send(t, f, auth, "POST", "/api/garments", input, nil), 400)
 	input.PurchasePrice = 1e9
-	sale, count := 1e9+1, 1_000_001
+	sale := 1e9 + 1
 	input.Status, input.SoldPrice = "sold", &sale
 	check(t, send(t, f, auth, "POST", "/api/garments", input, nil), 400)
 	sale = 1e9
-	input.WearCount = &count
-	check(t, send(t, f, auth, "POST", "/api/garments", input, nil), 400)
-	count = 1_000_000
 	atLimit := createGarment(t, f, auth, input)
-	if atLimit.WearCount != count || atLimit.PurchasePrice != 1e9 || atLimit.SoldPrice == nil || *atLimit.SoldPrice != 1e9 {
+	if atLimit.PurchasePrice != 1e9 || atLimit.SoldPrice == nil || *atLimit.SoldPrice != 1e9 {
 		t.Fatalf("inclusive garment limits rejected: %+v", atLimit)
 	}
-	check(t, send(t, f, auth, "POST", garmentPath(atLimit.ID)+"/wear", nil, nil), 400)
-	prefs := database.Preferences{DefaultView: "table", CurrencySymbol: "¥", IdleWarnDays: 36501}
-	check(t, send(t, f, auth, "PUT", "/api/preferences", prefs, nil), 400)
-	prefs.IdleWarnDays--
+	prefs := database.Preferences{DefaultView: "table", CurrencySymbol: "¥"}
 	check(t, send(t, f, auth, "PUT", "/api/preferences", prefs, nil), 200)
 	check(t, send(t, f, auth, "GET", "/api/garments?page_size=201", nil, nil), 400)
 	if page := garments(t, f, auth, "?page_size=200"); page.PageSize != 200 {
@@ -651,65 +619,6 @@ func TestInputRejectsInvalidCharactersAndBounds(t *testing.T) {
 	}
 	if page := garments(t, f, auth, "?page_size=0"); page.PageSize != 0 || len(page.Items) != page.Total {
 		t.Fatalf("zero page size did not return all garments: %+v", page)
-	}
-}
-
-func TestWearAddListUndoAndCascade(t *testing.T) {
-	t.Parallel()
-	f := setup(t, false)
-	auth := login(t, f)
-	input := garmentInput(categories(t, f, auth)[0].ID, "打卡毛衣")
-	initial := 7
-	input.WearCount = &initial
-	g := createGarment(t, f, auth, input)
-	url := garmentPath(g.ID) + "/wear"
-	type wearResult struct {
-		service.Garment
-		Log database.WearLog `json:"wear_log"`
-	}
-	before := time.Now().In(f.loc).Format(database.DateLayout)
-	first := decode[wearResult](t, check(t, send(t, f, auth, "POST", url, nil, nil), 201))
-	after := time.Now().In(f.loc).Format(database.DateLayout)
-	if first.WearCount != 8 || first.Log.ID <= 0 || first.LastWornAt == nil || *first.LastWornAt != first.Log.WornDate ||
-		(first.Log.WornDate != before && first.Log.WornDate != after) {
-		t.Fatalf("default wear record: %+v", first)
-	}
-	second := decode[wearResult](t, check(t, send(t, f, auth, "POST", url, map[string]string{
-		"worn_date": "2024-12-01", "note": "通勤",
-	}, nil), 201))
-	if second.WearCount != 9 || second.LastWornAt == nil || *second.LastWornAt != first.Log.WornDate || second.Log.Note != "通勤" {
-		t.Fatalf("backdated wear record: %+v", second)
-	}
-	check(t, send(t, f, auth, "POST", url, map[string]string{"worn_date": "2025-02-29"}, nil), 400)
-	logs := decode[[]database.WearLog](t, check(t, send(t, f, auth, "GET", url, nil, nil), 200))
-	if len(logs) != 2 || logs[0].ID != first.Log.ID || logs[1].ID != second.Log.ID {
-		t.Fatalf("unexpected log ordering: %+v", logs)
-	}
-	detail := decode[struct {
-		WearLogs []database.WearLog `json:"wear_logs"`
-	}](t, check(t, send(t, f, auth, "GET", garmentPath(g.ID), nil, nil), 200))
-	if len(detail.WearLogs) != 2 {
-		t.Fatal("garment detail did not include wear logs")
-	}
-	undo := fmt.Sprintf("%s/%d", url, first.Log.ID)
-	g = decode[service.Garment](t, check(t, send(t, f, auth, "DELETE", undo, nil, nil), 200))
-	if g.WearCount != 8 || g.LastWornAt == nil || *g.LastWornAt != "2024-12-01" {
-		t.Fatalf("undo did not restore the next latest date: %+v", g)
-	}
-	check(t, send(t, f, auth, "DELETE", undo, nil, nil), 404)
-	undo = fmt.Sprintf("%s/%d", url, second.Log.ID)
-	g = decode[service.Garment](t, check(t, send(t, f, auth, "DELETE", undo, nil, nil), 200))
-	if g.WearCount != initial || g.LastWornAt != nil {
-		t.Fatalf("undo removed manually added wears: %+v", g)
-	}
-	check(t, send(t, f, auth, "POST", url, nil, nil), 201)
-	check(t, send(t, f, auth, "DELETE", garmentPath(g.ID), nil, nil), 204)
-	check(t, send(t, f, auth, "GET", url, nil, nil), 404)
-	export := decode[struct {
-		WearLogs []database.WearLog `json:"wear_logs"`
-	}](t, check(t, send(t, f, auth, "GET", "/api/export/json", nil, nil), 200))
-	if len(export.WearLogs) != 0 {
-		t.Fatal("garment deletion left wear logs")
 	}
 }
 
@@ -867,7 +776,7 @@ func TestServerTodayInAuthAndPreferences(t *testing.T) {
 		}
 	}
 
-	prefs := database.Preferences{DefaultView: "table", CurrencySymbol: "¥", IdleWarnDays: 45}
+	prefs := database.Preferences{DefaultView: "table", CurrencySymbol: "¥"}
 	for _, method := range []string{"GET", "PUT"} {
 		var body any
 		if method == "PUT" {
@@ -882,7 +791,7 @@ func TestServerTodayInAuthAndPreferences(t *testing.T) {
 		}](t, res)
 		checkToday(got.Today, before)
 		if got.TimeZone != f.loc.String() || method == "PUT" &&
-			(got.DefaultView != prefs.DefaultView || got.CurrencySymbol != prefs.CurrencySymbol || got.IdleWarnDays != prefs.IdleWarnDays) {
+			(got.DefaultView != prefs.DefaultView || got.CurrencySymbol != prefs.CurrencySymbol) {
 			t.Fatalf("unexpected preferences: %+v", got)
 		}
 	}
@@ -898,18 +807,15 @@ func TestPreferencesOverviewAndExports(t *testing.T) {
 	auth := login(t, f)
 	res := check(t, send(t, f, auth, "GET", "/api/preferences", nil, nil), 200)
 	prefs := decode[database.Preferences](t, res)
-	if prefs.DefaultView != "gallery" || prefs.CurrencySymbol != "¥" || prefs.IdleWarnDays != 90 {
+	if prefs.DefaultView != "gallery" || prefs.CurrencySymbol != "¥" {
 		t.Fatalf("unexpected defaults: %+v", prefs)
 	}
-	prefs.DefaultView, prefs.CurrencySymbol, prefs.IdleWarnDays = "table", "元", 30
+	prefs.DefaultView, prefs.CurrencySymbol = "table", "元"
 	check(t, send(t, f, auth, "PUT", "/api/preferences", prefs, nil), 200)
-	invalid := prefs
-	invalid.IdleWarnDays = 0
-	check(t, send(t, f, auth, "PUT", "/api/preferences", invalid, nil), 400)
 
 	res = check(t, send(t, f, auth, "GET", "/api/stats/overview", nil, nil), 200)
 	empty := decode[service.Overview](t, res)
-	if empty.Summary.TotalCount != 0 || empty.Summary.AverageCPW != nil ||
+	if empty.Summary.TotalCount != 0 ||
 		len(empty.MonthlySpend) != 12 || len(empty.Seasons) != 4 || len(empty.Statuses) != 6 {
 		t.Fatalf("invalid empty overview: %+v", empty.Summary)
 	}
@@ -919,24 +825,21 @@ func TestPreferencesOverviewAndExports(t *testing.T) {
 	purchase := time.Date(current.Year(), current.Month(), 1, 12, 0, 0, 0, f.loc)
 	prior := purchase.AddDate(-2, 0, 0)
 	activeInput := garmentInput(cats[0].ID, "面料, 外套")
-	wearCount := 2
-	activeInput.PurchaseDate, activeInput.WearCount, activeInput.Notes = purchase.Format(database.DateLayout), &wearCount, "=1+1"
+	activeInput.PurchaseDate, activeInput.Notes = purchase.Format(database.DateLayout), "=1+1"
 	active := createGarment(t, f, auth, activeInput)
-	check(t, send(t, f, auth, "POST", garmentPath(active.ID)+"/wear", map[string]string{"note": "通勤"}, nil), 201)
 
 	soldInput := garmentInput(cats[1].ID, "已出售")
-	soldPrice, soldCount := 50.0, 5
-	soldInput.Status, soldInput.SoldPrice, soldInput.WearCount = "sold", &soldPrice, &soldCount
+	soldPrice := 50.0
+	soldInput.Status, soldInput.SoldPrice = "sold", &soldPrice
 	soldInput.PurchaseDate, soldInput.PurchasePrice, soldInput.Seasons = prior.Format(database.DateLayout), 100, []string{"summer"}
-	sold := createGarment(t, f, auth, soldInput)
+	createGarment(t, f, auth, soldInput)
 	storedInput := garmentInput(cats[1].ID, "闲置夹克")
 	storedInput.Status, storedInput.PurchaseDate, storedInput.PurchasePrice = "stored", prior.Format(database.DateLayout), 50
-	stored := createGarment(t, f, auth, storedInput)
+	createGarment(t, f, auth, storedInput)
 
 	out := decode[service.Overview](t, check(t, send(t, f, auth, "GET", "/api/stats/overview", nil, nil), 200))
 	if out.Summary.TotalCount != 3 || out.Summary.ActiveCount != 1 || out.Summary.TotalNetCost != 350 ||
-		out.Summary.TotalPrice != 400 || out.Summary.TotalWearCount != 8 || out.Summary.AverageCPW == nil ||
-		*out.Summary.AverageCPW != 43.75 {
+		out.Summary.TotalPrice != 400 {
 		t.Fatalf("summary: %+v", out.Summary)
 	}
 	if len(out.Seasons) != 4 || out.Seasons[1].Count != 1 || out.Seasons[2].TotalPrice != 300 ||
@@ -955,10 +858,6 @@ func TestPreferencesOverviewAndExports(t *testing.T) {
 		out.YearlySpend[1].Year != purchase.Year() || out.YearlySpend[1].TotalPrice != 250 {
 		t.Fatalf("spend: %+v %+v", out.MonthlySpend, out.YearlySpend)
 	}
-	if len(out.BestCPWGarments) != 2 || out.BestCPWGarments[0].ID != sold.ID || len(out.MostWornGarments) != 2 ||
-		out.MostWornGarments[0].ID != sold.ID || len(out.IdleAlerts) != 1 || out.IdleAlerts[0].ID != stored.ID {
-		t.Fatalf("rankings or idle alerts: %+v", out.IdleAlerts)
-	}
 
 	res = check(t, send(t, f, auth, "GET", "/api/export/csv", nil, nil), 200)
 	if !bytes.HasPrefix(res.body, []byte{0xef, 0xbb, 0xbf}) ||
@@ -975,20 +874,18 @@ func TestPreferencesOverviewAndExports(t *testing.T) {
 		activeRow[key] = rows[1][i]
 	}
 	if activeRow["name"] != activeInput.Name || activeRow["id"] != strconv.FormatInt(active.ID, 10) ||
-		activeRow["wear_count"] != "3" || activeRow["notes"] != "'=1+1" {
+		activeRow["notes"] != "'=1+1" {
 		t.Fatalf("CSV values: %+v", activeRow)
 	}
 	res = check(t, send(t, f, auth, "GET", "/api/export/json", nil, nil), 200)
 	jsonData := decode[struct {
 		Categories  []database.Category  `json:"categories"`
 		Garments    []database.Garment   `json:"garments"`
-		WearLogs    []database.WearLog   `json:"wear_logs"`
 		Preferences database.Preferences `json:"preferences"`
 	}](t, res)
 	if res.header.Get("Content-Disposition") != `attachment; filename="wearledger.json"` ||
 		len(jsonData.Categories) != 15 || len(jsonData.Garments) != 3 || jsonData.Garments[0].Notes != "=1+1" ||
-		len(jsonData.WearLogs) != 1 || jsonData.WearLogs[0].Note != "通勤" ||
-		jsonData.Preferences.DefaultView != "table" || jsonData.Preferences.IdleWarnDays != 30 ||
+		jsonData.Preferences.DefaultView != "table" ||
 		bytes.Contains(res.body, []byte("password_hash")) || bytes.Contains(res.body, []byte("refresh_tokens")) {
 		t.Fatal("JSON export contents were incorrect")
 	}

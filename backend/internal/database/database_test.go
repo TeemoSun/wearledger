@@ -29,7 +29,7 @@ func openTestStore(t *testing.T, ctx context.Context, databaseURL string) *Store
 func resetTestStore(t *testing.T, ctx context.Context, store *Store) {
 	t.Helper()
 	if _, err := store.db.ExecContext(ctx, `TRUNCATE users, refresh_tokens, categories, garments,
-		wear_logs, preferences, schema_meta RESTART IDENTITY CASCADE`); err != nil {
+		preferences, schema_meta RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.migrate(ctx); err != nil {
@@ -103,7 +103,7 @@ func TestConcurrentMigrationsAndSeedsPersist(t *testing.T) {
 		}
 	}
 	prefs, err := store.Preferences(ctx)
-	if err != nil || prefs.DefaultView != "gallery" || prefs.CurrencySymbol != "¥" || prefs.IdleWarnDays != 90 {
+	if err != nil || prefs.DefaultView != "gallery" || prefs.CurrencySymbol != "¥" {
 		t.Fatalf("preferences = %+v, err=%v", prefs, err)
 	}
 	prefs.DefaultView = "table"
@@ -167,7 +167,7 @@ func TestUpgradeGarmentVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	store = openTestStore(t, ctx, databaseURL)
-	g, _, err := store.GarmentDetail(ctx, 1)
+	g, err := store.GarmentDetail(ctx, 1)
 	if err != nil || g.Name != "legacy garment" || g.Version != 1 {
 		t.Fatalf("legacy garment after migration: %+v, %v", g, err)
 	}
@@ -265,45 +265,7 @@ func TestPostgreSQLErrorMapping(t *testing.T) {
 	}
 }
 
-func TestConcurrentWearIncrements(t *testing.T) {
-	ctx := context.Background()
-	store := openTestStore(t, ctx, testdb.NewSchema(t))
-	categories, err := store.Categories(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := 3
-	g, err := store.CreateGarment(ctx, GarmentInput{
-		GarmentFields: GarmentFields{Name: "夹克", CategoryID: categories[0].ID, Seasons: []string{"autumn"},
-			PurchaseDate: "2024-10-01", Status: "active"},
-		WearCount: &start,
-	}, time.Now().Unix())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	const records = 12
-	var group sync.WaitGroup
-	ready := make(chan struct{})
-	for i := 0; i < records; i++ {
-		group.Add(1)
-		go func() {
-			defer group.Done()
-			<-ready
-			if _, _, err := store.AddWear(ctx, g.ID, "2024-12-12", "", time.Now().Unix()); err != nil {
-				t.Errorf("add wear: %v", err)
-			}
-		}()
-	}
-	close(ready)
-	group.Wait()
-	result, logs, err := store.GarmentDetail(ctx, g.ID)
-	if err != nil || result.WearCount != start+records || len(logs) != records || result.Version != g.Version+records {
-		t.Fatalf("count=%d logs=%d version=%d err=%v", result.WearCount, len(logs), result.Version, err)
-	}
-}
-
-func TestGarmentUpdateCountsWearCommittedWhileWaitingForLock(t *testing.T) {
+func TestGarmentUpdateWaitsForRowLock(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	store := openTestStore(t, ctx, testdb.NewSchema(t))
@@ -320,17 +282,12 @@ func TestGarmentUpdateCountsWearCommittedWhileWaitingForLock(t *testing.T) {
 	}
 	defer tx.Rollback()
 	var pid int
-	err = tx.QueryRowContext(ctx, "UPDATE garments SET wear_count = 1, version = version + 1 WHERE id = $1 RETURNING pg_backend_pid()", g.ID).
+	err = tx.QueryRowContext(ctx, "UPDATE garments SET name = '并发改名', version = version + 1 WHERE id = $1 RETURNING pg_backend_pid()", g.ID).
 		Scan(&pid)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO wear_logs (garment_id, worn_date, created_at) VALUES ($1, '2024-12-12', 110)", g.ID); err != nil {
-		t.Fatal(err)
-	}
 
-	zero := 0
-	input.WearCount = &zero
 	result := make(chan error, 1)
 	go func() {
 		_, err := store.UpdateGarment(ctx, g.ID, input, 120)
@@ -360,7 +317,14 @@ func TestGarmentUpdateCountsWearCommittedWhileWaitingForLock(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-result; !errors.Is(err, ErrWearCountBelowLogs) {
-		t.Fatalf("edit returned %v, want ErrWearCountBelowLogs", err)
+	if err := <-result; err != nil {
+		t.Fatalf("concurrent edit failed: %v", err)
+	}
+	updated, err := store.GarmentDetail(ctx, g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Name != input.Name || updated.Version != g.Version+2 {
+		t.Fatalf("concurrent edit state: name=%q version=%d, want %q/%d", updated.Name, updated.Version, input.Name, g.Version+2)
 	}
 }

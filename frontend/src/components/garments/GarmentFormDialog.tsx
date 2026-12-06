@@ -84,7 +84,6 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const [purchasePrice, setPurchasePrice] = useState(garment?.purchase_price_unknown ? '' : String(garment?.purchase_price ?? 0))
   const currentGarment = saved ?? garment
   const allowIncomplete = Boolean(currentGarment && (!currentGarment.purchase_date || currentGarment.purchase_price_unknown || !currentGarment.seasons.length))
-  const [wearCount, setWearCount] = useState(String(garment?.wear_count ?? 0))
   const [soldDate, setSoldDate] = useState(garment?.sold_date ?? '')
   const [soldPrice, setSoldPrice] = useState(garment?.sold_price != null ? String(garment.sold_price) : '')
 
@@ -111,7 +110,6 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
   const { busy } = draft
   const errorId = id + '-field-error'
   const formId = id + '-form'
-  const countBaseline = useRef(garment?.wear_count ?? 0)
   const colorNameLookup = useRef<Promise<string> | undefined>(undefined)
   const categoryTrigger = useRef<HTMLButtonElement>(null)
   const firstSeason = useRef<HTMLButtonElement>(null)
@@ -197,10 +195,6 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
 
     if ((!allowIncomplete || purchasePrice.trim()) && !isValidNonNegNumber(purchasePrice)) return { step: 1, field: 'purchase_price', message: '请输入大于或等于零的购入金额。', controlId: id + '-purchase_price' }
     if ((!allowIncomplete || purchaseDate) && !isValidIsoDate(purchaseDate)) return { step: 1, field: 'purchase_date', message: '请选择有效的购入日期。', controlId: id + '-purchase_date' }
-    const trimmedCount = wearCount.trim()
-    if (!/^\d+$/.test(trimmedCount) || Number(trimmedCount) > Number.MAX_SAFE_INTEGER) {
-      return { step: 1, field: 'wear_count', message: '请输入大于或等于零的整数次数。', controlId: id + '-wear_count' }
-    }
     if (status === 'sold' && soldDate.trim() && !isValidIsoDate(soldDate.trim())) {
       return { step: 1, field: 'sold_date', message: '请选择有效的售出日期。', controlId: id + '-sold_date' }
     }
@@ -241,7 +235,6 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
     const issue = validateUpTo(intent === 'skip' ? 1 : 2)
     if (issue) { focusIssue(issue); return }
 
-    const rawCount = Number(wearCount.trim())
     const trimmedSoldDate = soldDate.trim()
     const trimmedSoldPrice = soldPrice.trim()
     const input: GarmentInput = {
@@ -263,8 +256,6 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
       purchase_channel: attrs.purchase_channel.trim(),
       care_notes: attrs.care_notes.trim(),
       notes: attrs.notes.trim(),
-      // Omit an untouched count so an independent wear entry is preserved.
-      wear_count: rawCount === countBaseline.current ? undefined : rawCount,
       version: (saved ?? garment)?.version,
     }
 
@@ -280,7 +271,6 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
         if (lookup) input.color = (await lookup).trim()
         result = await saveGarment(input, saved?.id ?? garment?.id)
         setSaved(result)
-        countBaseline.current = rawCount
         setFieldDirty(false)
         draft.update({ dirty: file !== null })
         const previous = saved ?? garment
@@ -347,15 +337,12 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
       errorId={errorId}
       invalid={invalid}
       busy={busy}
-      isEdit={!isWizard}
       allowIncomplete={allowIncomplete}
       currency={currency}
       purchaseDate={purchaseDate}
       onPurchaseDateChange={(value) => { setEditedPurchaseDate(value); fieldChanged(); clearFieldError('purchase_date') }}
       purchasePrice={purchasePrice}
       onPurchasePriceChange={(value) => { setPurchasePrice(value); fieldChanged(); clearFieldError('purchase_price') }}
-      wearCount={wearCount}
-      onWearCountChange={(value) => { setWearCount(value); fieldChanged(); clearFieldError('wear_count') }}
       status={status}
       onStatusChange={(next) => { setStatus(next); fieldChanged(); if (invalid?.field.startsWith('sold_')) setInvalid(undefined) }}
       showStatusField={isWizard}
@@ -471,7 +458,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
               {basicsNode}
             </section>
             <section aria-labelledby={id + '-purchase'} className="space-y-3.5 border-t border-line pt-5">
-              <h3 id={id + '-purchase'} className="text-xs font-semibold tracking-wide text-dim">购入与穿着</h3>
+              <h3 id={id + '-purchase'} className="text-xs font-semibold tracking-wide text-dim">购入信息</h3>
               {purchaseNode}
             </section>
             <section className="border-t border-line pt-3">

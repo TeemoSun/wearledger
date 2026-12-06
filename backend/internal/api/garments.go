@@ -113,39 +113,17 @@ func (s *server) listGarments(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-type garmentDetail struct {
-	service.Garment
-	WearLogs  []database.WearLog `json:"wear_logs"`
-	WearPage  int                `json:"wear_page,omitempty"`
-	WearTotal *int               `json:"wear_total,omitempty"`
-}
-
 func (s *server) getGarment(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	page, limit := 1, 0
-	if raw := r.URL.Query().Get("wear_page"); raw != "" {
-		var err error
-		page, err = strconv.Atoi(raw)
-		if err != nil || page < 1 {
-			problem(w, http.StatusBadRequest, "穿着记录页码无效")
-			return
-		}
-		limit = 12
-	}
-	garment, logs, actualPage, total, err := s.db.GarmentDetailPage(r.Context(), id, page, limit)
+	garment, err := s.db.GarmentDetail(r.Context(), id)
 	if err != nil {
 		dataError(w, err)
 		return
 	}
-	response := garmentDetail{Garment: service.WithMetrics(garment, s.now().Format(database.DateLayout)), WearLogs: logs}
-	if limit > 0 {
-		response.WearPage = actualPage
-		response.WearTotal = &total
-	}
-	jsonResponse(w, http.StatusOK, response)
+	jsonResponse(w, http.StatusOK, service.WithMetrics(garment, s.now().Format(database.DateLayout)))
 }
 
 func decodeGarment(w http.ResponseWriter, r *http.Request, now time.Time, editing bool) (database.GarmentInput, bool) {
@@ -194,9 +172,6 @@ func (s *server) updateGarment(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, database.ErrIncompleteGarment):
 		problem(w, http.StatusBadRequest, "请保留适穿季节、购入日期和金额")
-		return
-	case errors.Is(err, database.ErrWearCountBelowLogs):
-		problem(w, http.StatusBadRequest, "穿着次数不能少于已记录的打卡次数")
 		return
 	}
 	writeGarment(w, http.StatusOK, garment, now, err)
@@ -267,67 +242,4 @@ func (s *server) batchStatus(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, http.StatusOK, struct {
 		Updated int64 `json:"updated"`
 	}{count})
-}
-
-func (s *server) listWear(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	_, logs, err := s.db.GarmentDetail(r.Context(), id)
-	if err != nil {
-		dataError(w, err)
-		return
-	}
-	jsonResponse(w, http.StatusOK, logs)
-}
-
-func (s *server) addWear(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	var input struct {
-		WornDate string `json:"worn_date"`
-		Note     string `json:"note"`
-	}
-	if !decodeJSON(w, r, &input, true) {
-		return
-	}
-	now := s.now()
-	today := now.Format(database.DateLayout)
-	if input.WornDate == "" {
-		input.WornDate = today
-	}
-	if !service.ValidDate(input.WornDate) {
-		problem(w, http.StatusBadRequest, "穿着日期必须为有效的 YYYY-MM-DD 日期")
-		return
-	}
-	garment, log, err := s.db.AddWear(r.Context(), id, input.WornDate, input.Note, now.Unix())
-	if errors.Is(err, database.ErrWearCountLimit) {
-		problem(w, http.StatusBadRequest, "穿着次数不能超过 1000000")
-		return
-	}
-	if err != nil {
-		dataError(w, err)
-		return
-	}
-	jsonResponse(w, http.StatusCreated, struct {
-		service.Garment
-		WearLog database.WearLog `json:"wear_log"`
-	}{service.WithMetrics(garment, today), log})
-}
-
-func (s *server) deleteWear(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	logID, ok := pathID(w, r, "logId")
-	if !ok {
-		return
-	}
-	now := s.now()
-	garment, err := s.db.DeleteWear(r.Context(), id, logID, now.Unix())
-	writeGarment(w, http.StatusOK, garment, now, err)
 }

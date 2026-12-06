@@ -23,19 +23,18 @@ func TestMetricsCivilDatesAndSale(t *testing.T) {
 		},
 	}
 	active := WithMetrics(g, today)
-	if active.CPW != nil || active.HoldingDays != 1 || active.DaysSinceLastWorn != 1 || active.DailyCost != 100.25 {
+	if active.HoldingDays != 1 || active.DailyCost != 100.25 {
 		t.Fatalf("active metrics: %+v", active.Metrics)
 	}
-	soldPrice, soldDate, worn := 25.0, "2025-03-10", "2025-03-09"
-	g.Status, g.WearCount, g.SoldPrice, g.SoldDate, g.LastWornAt = "sold", 3, &soldPrice, &soldDate, &worn
+	soldPrice, soldDate := 25.0, "2025-03-10"
+	g.Status, g.SoldPrice, g.SoldDate = "sold", &soldPrice, &soldDate
 	sold := WithMetrics(g, "2025-03-12")
-	if sold.NetCost != 75.25 || sold.CPW == nil || *sold.CPW != 25.08 || sold.HoldingDays != 2 ||
-		sold.DailyCost != 37.63 || sold.DaysSinceLastWorn != 3 {
+	if sold.NetCost != 75.25 || sold.HoldingDays != 2 || sold.DailyCost != 37.63 {
 		t.Fatalf("sold metrics: %+v", sold.Metrics)
 	}
 	soldPrice = 200
 	profit := WithMetrics(g, "2025-03-12")
-	if profit.NetCost != 0 || *profit.CPW != 0 {
+	if profit.NetCost != 0 || profit.DailyCost != 0 {
 		t.Fatalf("profitable sale had cost: %+v", profit.Metrics)
 	}
 }
@@ -62,13 +61,13 @@ func TestGarmentValidation(t *testing.T) {
 	}
 }
 
-func TestOverviewLocalMonthAndRankings(t *testing.T) {
+func TestOverviewLocalMonth(t *testing.T) {
 	loc := time.FixedZone("east", 8*3600)
 	localNow := time.Date(2025, 12, 31, 16, 30, 0, 0, time.UTC).In(loc)
-	snapshot := database.Snapshot{Preferences: database.Preferences{IdleWarnDays: 90}}
+	snapshot := database.Snapshot{}
 	for id := 1; id <= 12; id++ {
 		snapshot.Garments = append(snapshot.Garments, database.Garment{
-			ID: int64(id), WearCount: id,
+			ID: int64(id),
 			GarmentFields: database.GarmentFields{
 				Name: "衣物", PurchaseDate: "2026-01-01", PurchasePrice: 120,
 				Status: "active", Seasons: []string{"winter"},
@@ -81,9 +80,7 @@ func TestOverviewLocalMonthAndRankings(t *testing.T) {
 		len(out.YearlySpend) != 1 || out.YearlySpend[0].Year != 2026 || out.YearlySpend[0].Count != 12 {
 		t.Fatalf("monthly=%+v, yearly=%+v", out.MonthlySpend, out.YearlySpend)
 	}
-	if len(out.BestCPWGarments) != 10 || out.BestCPWGarments[0].ID != 12 ||
-		len(out.MostWornGarments) != 10 || out.MostWornGarments[0].ID != 12 ||
-		out.Summary.AverageCPW == nil || *out.Summary.AverageCPW != 18.46 {
-		t.Fatalf("invalid rankings or summary: %+v", out.Summary)
+	if out.Summary.TotalCount != 12 || out.Summary.TotalPrice != 1440 || out.Summary.TotalNetCost != 1440 {
+		t.Fatalf("invalid summary: %+v", out.Summary)
 	}
 }

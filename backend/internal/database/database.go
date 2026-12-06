@@ -18,13 +18,11 @@ import (
 )
 
 var (
-	ErrNotFound           = errors.New("record not found")
-	ErrConflict           = errors.New("record conflicts with existing data")
-	ErrUnavailable        = errors.New("PostgreSQL temporarily unavailable")
-	ErrInvalidCategory    = errors.New("garment references a missing category")
-	ErrIncompleteGarment  = errors.New("garment must retain purchase fields and seasons")
-	ErrWearCountBelowLogs = errors.New("wear count below logged wears")
-	ErrWearCountLimit     = errors.New("wear count at its limit")
+	ErrNotFound          = errors.New("record not found")
+	ErrConflict          = errors.New("record conflicts with existing data")
+	ErrUnavailable       = errors.New("PostgreSQL temporarily unavailable")
+	ErrInvalidCategory   = errors.New("garment references a missing category")
+	ErrIncompleteGarment = errors.New("garment must retain purchase fields and seasons")
 )
 
 type Store struct {

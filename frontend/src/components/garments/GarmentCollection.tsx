@@ -1,9 +1,8 @@
 import type { AIJob } from '@/api/ai'
 import { Link } from 'react-router-dom'
-import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 import { seasonInfo } from '@/lib/catalog'
-import { date, money, number } from '@/lib/format'
+import { date, money } from '@/lib/format'
 import type { Category, Garment, ViewMode } from '@/types/api'
 import { AIIntakeCard, IntakePhoto, IntakeActions, IntakeStatus } from './AIIntakeCard'
 import { GarmentImage } from './GarmentImage'
@@ -20,9 +19,6 @@ interface CollectionProps {
   currency: string
   detailHref: (id: number) => string
   preloadDetail: () => Promise<unknown>
-  wear: (garment: Garment) => void
-  wearDisabled: boolean
-  pending: ReadonlySet<number>
   selection?: {
     selected: ReadonlyMap<number, Garment>
     toggle: (garment: Garment) => void
@@ -42,26 +38,11 @@ function Selection({ garment, selection, className }: {
   </label>
 }
 
-// F8: one verb everywhere — "记录 +1" in dense rows, "+1" in the icon-only mobile ledger.
-const wearLabels = { label: '记录 +1', compact: '+1', gallery: '记录 +1' }
-
-function QuickWear({ garment, pending, wear, disabled, size = 'label', className }: {
-  garment: Garment; pending: boolean; wear: CollectionProps['wear']; disabled: boolean; size?: keyof typeof wearLabels; className?: string
-}) {
-  return <Button variant={size === 'gallery' ? 'ghost' : 'secondary'} size={size === 'compact' ? 'icon' : 'small'}
-    onClick={() => wear(garment)} busy={pending} disabled={disabled}
-    aria-label={pending ? `记录中…（${garment.name}）` : `记录 +1：${garment.name}（今天穿过）`}
-    title={pending ? undefined : '记录一次今天的穿着'}
-    className={cn('shrink-0 text-accent', className)}>
-    {pending ? size === 'label' && '记录中…' : wearLabels[size]}
-  </Button>
-}
-
 function seasonText(garment: Garment) {
   return garment.seasons.length === 4 ? '四季' : (garment.seasons.map((season) => seasonInfo[season].short).join('、') || '—')
 }
 
-function MobileLedger({ entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob, onRemoveJob }: ViewProps) {
+function MobileLedger({ entries, categories, currency, detailHref, preloadDetail, selection, retryingJobs, onRetryJob, onRemoveJob }: ViewProps) {
   return <ul aria-label="衣物清单" className="rounded-xl border border-line bg-panel shadow-panel md:hidden">
     {entries.map((entry) => {
       if ('job' in entry) return <li key={entry.key} className="data-row grid min-h-16 grid-cols-[auto_minmax(0,1fr)] items-start gap-2 px-2.5 py-2.5">
@@ -80,13 +61,11 @@ function MobileLedger({ entries, categories, currency, detailHref, preloadDetail
             <span className="line-clamp-2 min-w-0 text-sm/5 font-semibold wrap-anywhere group-hover:text-accent">{garment.name}</span>
           </Link>
         </div>
-        <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} size="compact" className="size-11" />
       </div>
-      <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)] gap-2 px-0.5 tabular-nums">
+      <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 px-0.5 tabular-nums">
         {[
           ['购入金额', money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)],
-          ['穿着次数', number(garment.wear_count) + ' 次'],
-          ['单次成本', money(garment.cpw, currency)],
+          ['品类', categories.get(garment.category_id)?.name ?? '—'],
         ].map(([label, value]) => <div key={label} className="min-w-0">
           <dt className="text-xs text-dim">{label}</dt>
           <dd className="mt-0.5 text-sm font-semibold wrap-anywhere">{value}</dd>
@@ -103,11 +82,11 @@ function MobileLedger({ entries, categories, currency, detailHref, preloadDetail
 }
 
 function GarmentTable(props: ViewProps) {
-  const { entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob, onRemoveJob } = props
+  const { entries, categories, currency, detailHref, preloadDetail, selection, retryingJobs, onRetryJob, onRemoveJob } = props
   return <>
     <MobileLedger {...props} />
     <div className="hidden overflow-x-auto rounded-xl border border-line bg-panel shadow-panel md:block" tabIndex={0} role="region" aria-label="衣物表格">
-      <table className="w-full min-w-[41rem] border-collapse text-left text-sm tabular-nums">
+      <table className="w-full min-w-[36rem] border-collapse text-left text-sm tabular-nums">
         <caption className="sr-only">衣物清单</caption>
         <thead className="border-b border-line bg-rail text-xs text-dim">
           <tr>
@@ -116,17 +95,14 @@ function GarmentTable(props: ViewProps) {
             <th scope="col" className="px-2 py-3">季节</th>
             <th scope="col" className="px-2 py-3">状态</th>
             <th scope="col" className="px-2 py-3">购入日期</th>
-            <th scope="col" className="px-2 py-3 text-right">购入金额</th>
-            <th scope="col" className="px-2 py-3 text-right">穿着次数</th>
-            <th scope="col" className="px-2 py-3 text-right">单次成本</th>
-            <th scope="col" className="px-3 py-3 text-right">记录穿着</th>
+            <th scope="col" className="px-3 py-3 text-right">购入金额</th>
           </tr>
         </thead>
         <tbody>
           {entries.map((entry) => {
             if ('job' in entry) return <tr key={entry.key} className="data-row">
               {selection && <td />}
-              <td className="px-3 py-2.5" colSpan={7}>
+              <td className="px-3 py-2.5" colSpan={4}>
                 <div className="flex min-w-0 items-center gap-2.5">
                   <IntakePhoto job={entry.job} compact />
                   <IntakeStatus job={entry.job} />
@@ -153,10 +129,7 @@ function GarmentTable(props: ViewProps) {
               <td className="px-2 py-2.5 text-xs whitespace-nowrap text-dim">{seasonText(garment)}</td>
               <td className="px-2 py-2.5 whitespace-nowrap"><StatusBadge status={garment.status} /></td>
               <td className="px-2 py-2.5 whitespace-nowrap text-dim"><time dateTime={garment.purchase_date}>{date(garment.purchase_date)}</time></td>
-              <td className="max-w-40 px-2 py-2.5 text-right font-semibold wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</td>
-              <td className="px-2 py-2.5 text-right whitespace-nowrap">{number(garment.wear_count)} 次</td>
-              <td className="max-w-40 px-2 py-2.5 text-right wrap-anywhere">{money(garment.cpw, currency)}</td>
-              <td className="px-3 py-2.5 text-right whitespace-nowrap"><QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} /></td>
+              <td className="max-w-40 px-3 py-2.5 text-right font-semibold wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</td>
             </tr>
           })}
         </tbody>
@@ -165,7 +138,7 @@ function GarmentTable(props: ViewProps) {
   </>
 }
 
-function GarmentGallery({ entries, categories, currency, detailHref, preloadDetail, wear, wearDisabled, pending, selection, retryingJobs, onRetryJob, onRemoveJob }: ViewProps) {
+function GarmentGallery({ entries, categories, currency, detailHref, preloadDetail, selection, retryingJobs, onRetryJob, onRemoveJob }: ViewProps) {
   return <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 min-[470px]:grid-cols-3 sm:gap-x-5 sm:gap-y-7 xl:grid-cols-4 2xl:grid-cols-5">
     {entries.map((entry, index) => {
       if ('job' in entry) return <AIIntakeCard key={entry.key} job={entry.job}
@@ -196,16 +169,11 @@ function GarmentGallery({ entries, categories, currency, detailHref, preloadDeta
               <dt className="sr-only">购入金额</dt>
               <dd className="text-base/6 font-bold tracking-[-0.01em] wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</dd>
             </div>
-            <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-5">
-              <dt className="text-dim" title="单次成本 = 净投入 ÷ 累计穿着次数">单次成本<span className="sr-only">（净投入 ÷ 累计穿着次数）</span></dt>
-              <dd className="min-w-0 font-medium wrap-anywhere">{money(garment.cpw, currency)}</dd>
+            <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-5 text-dim">
+              <dt>购入日期</dt>
+              <dd className="min-w-0 font-medium wrap-anywhere"><time dateTime={garment.purchase_date}>{date(garment.purchase_date)}</time></dd>
             </div>
           </dl>
-          <div className="mt-1 flex items-center justify-between gap-1 border-t border-line text-xs text-dim">
-            <span className="min-w-0 wrap-anywhere">{number(garment.wear_count)} 次穿着</span>
-            <QuickWear garment={garment} pending={pending.has(garment.id)} wear={wear} disabled={wearDisabled} size="gallery"
-              className="min-w-11 px-1.5 text-xs whitespace-nowrap" />
-          </div>
         </div>
       </article>
     })}

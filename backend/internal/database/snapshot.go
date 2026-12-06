@@ -9,10 +9,9 @@ type Snapshot struct {
 	Categories  []Category
 	Garments    []Garment
 	Preferences Preferences
-	WearLogs    []WearLog
 }
 
-func (s *Store) Snapshot(ctx context.Context, includeLogs bool) (Snapshot, error) {
+func (s *Store) Snapshot(ctx context.Context) (Snapshot, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return Snapshot{}, err
@@ -31,12 +30,6 @@ func (s *Store) Snapshot(ctx context.Context, includeLogs bool) (Snapshot, error
 	snapshot.Preferences, err = preferences(ctx, tx)
 	if err != nil {
 		return Snapshot{}, err
-	}
-	if includeLogs {
-		snapshot.WearLogs, err = listWearLogs(ctx, tx, 0)
-		if err != nil {
-			return Snapshot{}, err
-		}
 	}
 	return snapshot, tx.Commit()
 }

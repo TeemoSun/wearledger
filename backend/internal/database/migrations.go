@@ -50,8 +50,6 @@ CREATE TABLE IF NOT EXISTS garments (
     status TEXT NOT NULL DEFAULT 'active',
     sold_date TEXT,
     sold_price DOUBLE PRECISION,
-    wear_count BIGINT NOT NULL DEFAULT 0,
-    last_worn_at TEXT,
     brand TEXT NOT NULL DEFAULT '',
     size TEXT NOT NULL DEFAULT '',
     color TEXT NOT NULL DEFAULT '',
@@ -67,18 +65,10 @@ CREATE TABLE IF NOT EXISTS garments (
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS wear_logs (
-    id BIGSERIAL PRIMARY KEY,
-    garment_id BIGINT NOT NULL REFERENCES garments(id) ON DELETE CASCADE,
-    worn_date TEXT NOT NULL,
-    note TEXT NOT NULL DEFAULT '',
-    created_at BIGINT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS preferences (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     default_view TEXT NOT NULL DEFAULT 'gallery',
     currency_symbol TEXT NOT NULL DEFAULT '¥',
-    idle_warn_days BIGINT NOT NULL DEFAULT 90,
     updated_at BIGINT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -90,8 +80,12 @@ ALTER TABLE garments DROP COLUMN IF EXISTS cutout_path;
 ALTER TABLE garments DROP COLUMN IF EXISTS cutout_thumb_path;
 ALTER TABLE garments DROP COLUMN IF EXISTS cutout_status;
 ALTER TABLE garments DROP COLUMN IF EXISTS cutout_claim_until;
+DROP TABLE IF EXISTS wear_logs;
+DROP INDEX IF EXISTS wear_logs_garment_date_idx;
+ALTER TABLE garments DROP COLUMN IF EXISTS wear_count;
+ALTER TABLE garments DROP COLUMN IF EXISTS last_worn_at;
+ALTER TABLE preferences DROP COLUMN IF EXISTS idle_warn_days;
 CREATE INDEX IF NOT EXISTS garments_category_idx ON garments(category_id);
-CREATE INDEX IF NOT EXISTS wear_logs_garment_date_idx ON wear_logs(garment_id, worn_date DESC, id DESC);
 ALTER TABLE garments ALTER COLUMN purchase_price DROP NOT NULL;
 CREATE TABLE IF NOT EXISTS ai_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),

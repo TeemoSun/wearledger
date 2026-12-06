@@ -21,7 +21,7 @@ export const statusGroups: { group: string; hint?: string; statuses: GarmentStat
 ]
 export const sortLabels: Record<GarmentSort, string> = {
   purchase_date_desc: '最近购入', purchase_date_asc: '最早购入', price_desc: '购入价从高到低',
-  price_asc: '购入价从低到高', wear_desc: '穿着次数最多', cpw_asc: '单次成本最低', updated_desc: '最近更新',
+  price_asc: '购入价从低到高', updated_desc: '最近更新',
 }
 export const sorts = Object.keys(sortLabels) as GarmentSort[]
 export const defaultSort: GarmentSort = 'purchase_date_desc'

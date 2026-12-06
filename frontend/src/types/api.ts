@@ -2,7 +2,7 @@ export type Season = 'spring' | 'summer' | 'autumn' | 'winter'
 export type GarmentStatus = 'active' | 'stored' | 'idle' | 'sold' | 'donated' | 'discarded'
 export type ViewMode = 'gallery' | 'table'
 export type CategoryGroup = '上装' | '内搭' | '外套' | '下装' | '连身' | '运动' | '鞋履' | '配饰'
-export type GarmentSort = 'purchase_date_desc' | 'purchase_date_asc' | 'price_desc' | 'price_asc' | 'wear_desc' | 'cpw_asc' | 'updated_desc'
+export type GarmentSort = 'purchase_date_desc' | 'purchase_date_asc' | 'price_desc' | 'price_asc' | 'updated_desc'
 
 export interface User {
   id: number
@@ -22,7 +22,6 @@ export interface ApiProblem {
 export interface PreferencesInput {
   default_view: ViewMode
   currency_symbol: string
-  idle_warn_days: number
 }
 
 export interface Preferences extends PreferencesInput {
@@ -73,14 +72,11 @@ export interface GarmentFields {
 
 export interface GarmentInput extends GarmentFields {
   version?: number
-  wear_count?: number | null
 }
 
 export interface GarmentRecord extends GarmentFields {
   id: number
   version: number
-  wear_count: number
-  last_worn_at: string | null
   image_path: string
   thumb_path: string
   created_at: number
@@ -89,10 +85,8 @@ export interface GarmentRecord extends GarmentFields {
 
 export interface Metrics {
   net_cost: number
-  cpw: number | null
   holding_days: number
   daily_cost: number
-  days_since_last_worn: number
 }
 
 export interface Garment extends GarmentRecord, Metrics {
@@ -100,28 +94,7 @@ export interface Garment extends GarmentRecord, Metrics {
   thumb_url: string
 }
 
-export interface WearLog {
-  id: number
-  garment_id: number
-  worn_date: string
-  note: string
-  created_at: number
-}
-
-export interface WearInput {
-  worn_date?: string
-  note?: string
-}
-
-export interface WearResponse extends Garment {
-  wear_log: WearLog
-}
-
-export interface GarmentDetail extends Garment {
-  wear_logs: WearLog[]
-  wear_page: number
-  wear_total: number
-}
+export interface GarmentDetail extends Garment {}
 
 export interface GarmentPage {
   items: Garment[]
@@ -145,10 +118,8 @@ export interface BatchStatusResponse {
 export interface Summary {
   total_count: number
   active_count: number
-  total_wear_count: number
   total_price: number
   total_net_cost: number
-  average_cpw: number | null
 }
 
 export interface SeasonStats extends Breakdown { season: Season }
@@ -170,14 +141,10 @@ export interface OverviewStats {
   statuses: StatusStats[]
   monthly_spend: MonthlySpend[]
   yearly_spend: YearlySpend[]
-  best_cpw_garments: Garment[]
-  most_worn_garments: Garment[]
-  idle_alerts: Garment[]
 }
 
 export interface ExportSnapshot {
   categories: Category[]
   garments: GarmentRecord[]
-  wear_logs: WearLog[]
   preferences: PreferencesInput & Pick<Preferences, 'updated_at'>
 }

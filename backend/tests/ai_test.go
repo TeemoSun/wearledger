@@ -155,14 +155,13 @@ func TestIncompleteAIIntakeGarment(t *testing.T) {
 		t.Fatalf("completed jobs = %+v", result.Jobs)
 	}
 	garment := result.Jobs[0].Garment
-	if !garment.PriceUnknown || garment.PurchaseDate != "" || len(garment.Seasons) != 0 || garment.CPW != nil {
+	if !garment.PriceUnknown || garment.PurchaseDate != "" || len(garment.Seasons) != 0 {
 		t.Fatalf("completed garment = %+v", garment)
 	}
 	path := garmentPath(garment.ID)
 	check(t, send(t, f, auth, "PUT", path, input, nil), 200)
-	check(t, send(t, f, auth, "POST", path+"/wear", nil, nil), 201)
 	stats := decode[service.Overview](t, check(t, send(t, f, auth, "GET", "/api/stats/overview", nil, nil), 200))
-	if stats.Summary.TotalCount != 1 || stats.Summary.TotalPrice != 0 || stats.Summary.AverageCPW != nil || len(stats.YearlySpend) != 0 {
+	if stats.Summary.TotalCount != 1 || stats.Summary.TotalPrice != 0 || len(stats.YearlySpend) != 0 {
 		t.Fatalf("stats = %+v, years = %+v", stats.Summary, stats.YearlySpend)
 	}
 
@@ -171,7 +170,7 @@ func TestIncompleteAIIntakeGarment(t *testing.T) {
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("CSV rows=%v, err=%v", rows, err)
 	}
-	for _, column := range []string{"seasons", "purchase_date", "purchase_price", "cpw"} {
+	for _, column := range []string{"seasons", "purchase_date", "purchase_price"} {
 		if index := slices.Index(rows[0], column); index < 0 || rows[1][index] != "" {
 			t.Errorf("CSV column %s should be present and empty", column)
 		}

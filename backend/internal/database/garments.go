@@ -10,8 +10,7 @@ import (
 )
 
 const (
-	DateLayout   = "2006-01-02"
-	MaxWearCount = 1_000_000
+	DateLayout = "2006-01-02"
 )
 
 type GarmentFields struct {
@@ -37,15 +36,12 @@ type GarmentFields struct {
 
 type GarmentInput struct {
 	GarmentFields
-	WearCount *int   `json:"wear_count"`
-	Version   *int64 `json:"version"`
+	Version *int64 `json:"version"`
 }
 
 type Garment struct {
 	ID int64 `json:"id"`
 	GarmentFields
-	WearCount  int     `json:"wear_count"`
-	LastWornAt *string `json:"last_worn_at"`
 	Images
 	Version   int64 `json:"version"`
 	CreatedAt int64 `json:"created_at"`
@@ -60,7 +56,7 @@ type Images struct {
 var seasons = [...]string{"spring", "summer", "autumn", "winter"}
 
 const garmentColumns = `id, name, category_id, season_spring, season_summer, season_autumn, season_winter,
-	purchase_date, purchase_price, status, sold_date, sold_price, wear_count, last_worn_at, brand, size,
+	purchase_date, purchase_price, status, sold_date, sold_price, brand, size,
 	color, color_hex, material, storage_location, purchase_channel, care_notes, notes, image_path, thumb_path,
 	created_at, updated_at, version`
 
@@ -69,8 +65,7 @@ func scanGarment(row scanner) (Garment, error) {
 	var flags [len(seasons)]bool
 	var price sql.NullFloat64
 	err := row.Scan(&g.ID, &g.Name, &g.CategoryID, &flags[0], &flags[1], &flags[2], &flags[3],
-		&g.PurchaseDate, &price, &g.Status, &g.SoldDate, &g.SoldPrice, &g.WearCount,
-		&g.LastWornAt, &g.Brand, &g.Size, &g.Color, &g.ColorHex, &g.Material, &g.StorageLocation,
+		&g.PurchaseDate, &price, &g.Status, &g.SoldDate, &g.SoldPrice, &g.Brand, &g.Size, &g.Color, &g.ColorHex, &g.Material, &g.StorageLocation,
 		&g.PurchaseChannel, &g.CareNotes, &g.Notes, &g.ImagePath, &g.ThumbPath, &g.CreatedAt, &g.UpdatedAt, &g.Version)
 	g.PurchasePrice, g.PriceUnknown = price.Float64, !price.Valid
 	g.Seasons = make([]string, 0, len(seasons))
@@ -97,7 +92,7 @@ func garmentArgs(input GarmentInput) []any {
 	}
 	return []any{
 		input.Name, input.CategoryID, flags[0], flags[1], flags[2], flags[3],
-		input.PurchaseDate, price, input.Status, input.SoldDate, input.SoldPrice, input.WearCount,
+		input.PurchaseDate, price, input.Status, input.SoldDate, input.SoldPrice,
 		input.Brand, input.Size, input.Color, input.ColorHex, input.Material, input.StorageLocation,
 		input.PurchaseChannel, input.CareNotes, input.Notes,
 	}
@@ -111,10 +106,10 @@ func createGarment(ctx context.Context, q querier, input GarmentInput, images Im
 	args := append(garmentArgs(input), now, images.ImagePath, images.ThumbPath)
 	return scanGarment(q.QueryRowContext(ctx, `INSERT INTO garments (
 		name, category_id, season_spring, season_summer, season_autumn, season_winter, purchase_date, purchase_price,
-		status, sold_date, sold_price, wear_count, brand, size, color, color_hex, material, storage_location,
+		status, sold_date, sold_price, brand, size, color, color_hex, material, storage_location,
 		purchase_channel, care_notes, notes, created_at, updated_at, image_path, thumb_path)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12::bigint, 0),
-		$13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $22, $23, $24) RETURNING `+garmentColumns, args...))
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+		$12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $21, $22, $23) RETURNING `+garmentColumns, args...))
 }
 
 func (s *Store) UpdateGarment(ctx context.Context, id int64, input GarmentInput, now int64) (Garment, error) {
@@ -138,22 +133,12 @@ func (s *Store) UpdateGarment(ctx context.Context, id int64, input GarmentInput,
 	if !wasIncomplete && (input.PurchaseDate == "" || input.PriceUnknown || len(input.Seasons) == 0) {
 		return Garment{}, ErrIncompleteGarment
 	}
-	if input.WearCount != nil {
-		// Take a fresh snapshot after locking so wears committed while waiting are counted.
-		var loggedCount int64
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM wear_logs WHERE garment_id = $1", id).Scan(&loggedCount); err != nil {
-			return Garment{}, err
-		}
-		if int64(*input.WearCount) < loggedCount {
-			return Garment{}, ErrWearCountBelowLogs
-		}
-	}
 
 	g, err := scanGarment(tx.QueryRowContext(ctx, `UPDATE garments SET
 		name = $1, category_id = $2, season_spring = $3, season_summer = $4, season_autumn = $5, season_winter = $6,
-		purchase_date = $7, purchase_price = $8, status = $9, sold_date = $10, sold_price = $11, wear_count = COALESCE($12, wear_count),
-		brand = $13, size = $14, color = $15, color_hex = $16, material = $17, storage_location = $18, purchase_channel = $19,
-		care_notes = $20, notes = $21, updated_at = $22, version = version + 1 WHERE id = $23 RETURNING `+garmentColumns,
+		purchase_date = $7, purchase_price = $8, status = $9, sold_date = $10, sold_price = $11,
+		brand = $12, size = $13, color = $14, color_hex = $15, material = $16, storage_location = $17, purchase_channel = $18,
+		care_notes = $19, notes = $20, updated_at = $21, version = version + 1 WHERE id = $22 RETURNING `+garmentColumns,
 		append(garmentArgs(input), now, id)...))
 	if errors.Is(err, ErrConflict) {
 		return Garment{}, fmt.Errorf("%w: %w", ErrInvalidCategory, err)
@@ -168,35 +153,8 @@ func getGarment(ctx context.Context, q querier, id int64) (Garment, error) {
 	return scanGarment(q.QueryRowContext(ctx, "SELECT "+garmentColumns+" FROM garments WHERE id = $1", id))
 }
 
-func (s *Store) GarmentDetail(ctx context.Context, id int64) (Garment, []WearLog, error) {
-	g, logs, _, _, err := s.GarmentDetailPage(ctx, id, 1, 0)
-	return g, logs, err
-}
-
-func (s *Store) GarmentDetailPage(ctx context.Context, id int64, page, limit int) (Garment, []WearLog, int, int, error) {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
-	if err != nil {
-		return Garment{}, nil, 0, 0, err
-	}
-	defer tx.Rollback()
-
-	g, err := getGarment(ctx, tx, id)
-	if err != nil {
-		return Garment{}, nil, 0, 0, err
-	}
-	var total int
-	if limit > 0 {
-		err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM wear_logs WHERE garment_id = $1", id).Scan(&total)
-		if err != nil {
-			return Garment{}, nil, 0, 0, err
-		}
-		page = min(page, max(1, (total+limit-1)/limit))
-	}
-	logs, err := queryWearLogs(ctx, tx, id, limit, (page-1)*limit)
-	if err != nil {
-		return Garment{}, nil, 0, 0, err
-	}
-	return g, logs, page, total, tx.Commit()
+func (s *Store) GarmentDetail(ctx context.Context, id int64) (Garment, error) {
+	return getGarment(ctx, s.db, id)
 }
 
 func (s *Store) DeleteGarment(ctx context.Context, id int64) (Images, error) {
@@ -320,11 +278,7 @@ var garmentOrder = map[string]string{
 	"purchase_date_asc":  "NULLIF(purchase_date, '') ASC NULLS LAST",
 	"price_desc":         "purchase_price DESC NULLS LAST",
 	"price_asc":          "purchase_price ASC NULLS LAST",
-	"wear_desc":          "wear_count DESC",
-	"cpw_asc": `CASE WHEN purchase_price IS NULL THEN 2 WHEN wear_count <= 0 THEN 1 ELSE 0 END ASC,
-		(CASE WHEN status = 'sold' AND sold_price IS NOT NULL THEN GREATEST(0.0, purchase_price - sold_price)
-		ELSE purchase_price END) / NULLIF(wear_count, 0) ASC NULLS FIRST`,
-	"updated_desc": "updated_at DESC",
+	"updated_desc":       "updated_at DESC",
 }
 
 func IsGarmentSort(sort string) bool {

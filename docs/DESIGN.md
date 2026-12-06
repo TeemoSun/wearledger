@@ -3,7 +3,7 @@
 ## 1. 项目定位
 
 **WearLedger** 是一个面向个人自托管的**个人衣物资产管理系统（Personal Clothing Asset Management System）**。
-聚焦管理个人衣橱中的所有服饰资产：明确“有什么衣服、什么时候买的、属于春夏秋冬哪个季节、属于什么品类（卫衣、秋衣、冲锋衣、羽绒服等）”，并结合照片画廊、扩展属性、穿着频次与单次穿着成本（CPW）统计，直观掌握衣橱结构与资产利用率。
+聚焦管理个人衣橱中的所有服饰资产：明确“有什么衣服、什么时候买的、属于春夏秋冬哪个季节、属于什么品类（卫衣、秋衣、冲锋衣、羽绒服等）”，并结合照片画廊、扩展属性与支出统计，直观掌握衣橱结构与资产构成。
 
 ---
 
@@ -32,7 +32,7 @@ wearledger/
 │   │   ├── database/               # PostgreSQL 连接池、幂等迁移、预置品类种子、仓储层
 │   │   ├── media/                  # 纯 Go 图片解码、魔数校验、缩略图生成与清理
 │   │   ├── security/               # JWT、CSRF、登录限流（支持 TRUST_PROXY）
-│   │   ├── service/                # 成本/CPW/统计计算（严格按 TZ 本地日历）
+│   │   ├── service/                # 成本/统计计算（严格按 TZ 本地日历）
 │   │   └── api/                    # Chi 路由、Auth/Garment/Category/Stats/Upload/Static
 │   ├── tests/                      # Go 集成与接口测试
 │   ├── go.mod
@@ -117,8 +117,6 @@ wearledger/
    - `status TEXT NOT NULL DEFAULT 'active'`（`active` 在穿 / `stored` 换季收纳 / `idle` 闲置 / `sold` 已售出 / `donated` 已送人 / `discarded` 已淘汰）
    - `sold_date TEXT`（可空，`YYYY-MM-DD`）
    - `sold_price DOUBLE PRECISION`（可空，回血金额）
-   - `wear_count BIGINT NOT NULL DEFAULT 0`
-   - `last_worn_at TEXT`（可空，`YYYY-MM-DD`）
    - `brand TEXT NOT NULL DEFAULT ''`
    - `size TEXT NOT NULL DEFAULT ''`
    - `color TEXT NOT NULL DEFAULT ''`
@@ -132,17 +130,10 @@ wearledger/
    - `thumb_path TEXT NOT NULL DEFAULT ''`（仅文件名，实际位于 `$DATA_DIR/uploads/`）
    - `created_at BIGINT NOT NULL`
    - `updated_at BIGINT NOT NULL`
-5. `wear_logs`（穿着打卡记录）
-   - `id BIGSERIAL PRIMARY KEY`
-   - `garment_id BIGINT NOT NULL REFERENCES garments(id) ON DELETE CASCADE`
-   - `worn_date TEXT NOT NULL`（`YYYY-MM-DD`）
-   - `note TEXT NOT NULL DEFAULT ''`
-   - `created_at BIGINT NOT NULL`
-6. `preferences`
+5. `preferences`
    - `id INTEGER PRIMARY KEY CHECK (id = 1)`
    - `default_view TEXT NOT NULL DEFAULT 'gallery'`（`gallery` | `table`）
    - `currency_symbol TEXT NOT NULL DEFAULT '¥'`
-   - `idle_warn_days BIGINT NOT NULL DEFAULT 90`
    - `updated_at BIGINT NOT NULL`
 
 ### 4.2 预置衣物分类（首次启动幂等写入）
@@ -162,20 +153,15 @@ wearledger/
 
 ## 5. 核心业务规则与计算口径
 
-1. **时区一致性**：全站加载 `TZ`（默认 `Asia/Shanghai`），所有“今日”、`+1` 穿衣日期、持有天数、月/年购衣统计均以 `TZ` 本地日历计算，禁止使用 UTC 导致跨日偏差。
+1. **时区一致性**：全站加载 `TZ`（默认 `Asia/Shanghai`），所有“今日”、持有天数、月/年购衣统计均以 `TZ` 本地日历计算，禁止使用 UTC 导致跨日偏差。
 2. **季节校验**：创建或编辑衣物时，`seasons` 数组只允许 `spring`、`summer`、`autumn`、`winter`，且至少选择 1 个季节。
 3. **状态与售出校验**：
    - `status` 枚举：`active`、`stored`、`idle`、`sold`、`donated`、`discarded`。
    - 当 `status != 'sold'` 时，忽略或清空 `sold_date` 与 `sold_price`；当 `status == 'sold'` 时允许填写 `sold_date`（默认今日）与 `sold_price`（>= 0）。
 4. **成本指标计算**：
    - `net_cost`：若 `status == 'sold'` 且 `sold_price != nil`，则 `max(0, purchase_price - *sold_price)`；否则 `purchase_price`。
-   - `cpw`（单次穿着成本）：若 `wear_count > 0`，`round2(net_cost / wear_count)`；否则 `null`。
    - `holding_days`：若 `status == 'sold'` 且存在 `sold_date`，计算 `purchase_date` 到 `sold_date` 的天数；否则计算 `purchase_date` 到 `today` 的天数（最小为 1）。
    - `daily_cost`：`round2(net_cost / holding_days)`。
-   - `days_since_last_worn`：若有 `last_worn_at`，为 `last_worn_at` 至 `today` 天数；否则为 `purchase_date` 至 `today` 天数。
-5. **穿着次数与打卡**：
-   - 支持一键“穿一次 +1”接口（写入 `wear_logs` 并原子更新 `wear_count = wear_count + 1`、更新 `last_worn_at`），也支持在详情弹窗中查看/撤回（删除）最近穿着记录（撤回时同步递减 `wear_count` 并重算 `last_worn_at`）。
-   - 在编辑表单中也允许直接录入/校准初始 `wear_count`（例如录入历史已穿过的旧衣服）。
 
 ---
 
@@ -200,7 +186,7 @@ wearledger/
 - `ai_intake_jobs` 保存上传原图和缩略图、任务阶段、尝试次数、失败原因、租约及衣物关联。前端上传使用 `Idempotency-Key`。一个后台 worker 顺序处理，租约到期可恢复。创建衣物和任务成功状态在同一 PostgreSQL 事务提交。
 - 模型以结构化 JSON 输出衣物元数据：名称、品类 ID、中文主色与主色十六进制值 `color_hex`（服务端校验并归一化为 `#RRGGBB`，非法值整次拒绝）、季节。无法确定唯一主要衣物、找不到品类或结构不符合要求时任务失败。
 - 请求默认 `reasoning_effort=high` 与 `max_tokens=16384`，优先流式读取。输出达到限制时降思考级别，结构错误时调整温度并重申格式。暂时性网络或服务错误有有限次数的退避重试。任务重试复用原图。
-- AI 录入的购入日期为空，购入金额在 PostgreSQL 中为 NULL。响应以 `purchase_price_unknown` 标记未知金额，CSV 留空，未知金额不计入成本和 CPW，未知日期不计入按购入日期统计。默认购入日期排序只为未知日期使用当地录入日排序。
+- AI 录入的购入日期为空，购入金额在 PostgreSQL 中为 NULL。响应以 `purchase_price_unknown` 标记未知金额，CSV 留空，未知金额不计入成本统计，未知日期不计入按购入日期统计。默认购入日期排序只为未知日期使用当地录入日排序。
 
 ## 7. 安全与认证设计
 
@@ -222,14 +208,12 @@ AI 录入的认证接口包括 `GET/PUT /api/ai/settings`、`POST /api/ai/settin
 - `POST /api/auth/login` / `POST /api/auth/refresh` / `POST /api/auth/logout` / `GET /api/auth/me`
 - `GET /api/preferences` / `PUT /api/preferences`
 - `GET /api/categories` / `POST /api/categories` / `PUT /api/categories/{id}` / `DELETE /api/categories/{id}`
-- `GET /api/garments`：支持分页/全量筛选参数 `q`（名称/品牌/颜色/存放位置/备注）、`season`（可多值）、`category_id`、`status`、`sort`（`purchase_date_desc` / `purchase_date_asc` / `price_desc` / `price_asc` / `wear_desc` / `cpw_asc` / `updated_desc`）
+- `GET /api/garments`：支持分页/全量筛选参数 `q`（名称/品牌/颜色/存放位置/备注）、`season`（可多值）、`category_id`、`status`、`sort`（`purchase_date_desc` / `purchase_date_asc` / `price_desc` / `price_asc` / `updated_desc`）
 - `POST /api/garments` / `GET /api/garments/{id}` / `PUT /api/garments/{id}` / `DELETE /api/garments/{id}`
 - `PATCH /api/garments/batch-status`：批量更新状态（换季批量改 `stored` / `active`）
-- `POST /api/garments/{id}/wear`：穿衣打卡 +1（可选 `{ worn_date, note }`）
-- `DELETE /api/garments/{id}/wear/{logId}`：撤回单条穿着记录
-- `POST /api/garments/{id}/image` / `DELETE /api/garments/{id}/image`
+- `POST /api/garments/{id}/image` / `DELETE /api/garments/{id}/image`：上传 / 删除衣物图片
 - `GET /api/uploads/{filename}`：受保护的图片静态服务
-- `GET /api/stats/overview`：衣橱概览指标、春夏秋冬四季分布（件数/总价）、品类分布（件数/总价/均价）、年度及近 12 个月购衣支出趋势、最值回票价（CPW 最低）Top 10、穿着最多 Top 10、长期未穿闲置提醒列表
+- `GET /api/stats/overview`：衣橱概览指标、春夏秋冬四季分布（件数/总价）、品类分布（件数/总价/均价）、年度及近 12 个月购衣支出趋势
 - `GET /api/export/csv` / `GET /api/export/json`：数据导出备份（CSV 带 UTF-8 BOM 方便 Excel 打开）
 
 ---
@@ -244,10 +228,10 @@ AI 录入的认证接口包括 `GET/PUT /api/ai/settings`、`POST /api/ai/settin
   - 移动端：顶部精简标题栏 + 底部固定 Tab 导航栏 + 大弹窗自动转 Bottom Sheet
 - **核心页面**：
   1. `/login`：简洁单用户登录页（密码显隐切换、错误反馈、深浅色同步）
-  2. `/`（概览看板）：4 格 KPI 指标 + 四季分布（标签与柱状图）+ 品类分布环形图与明细 + 近 12 月/年度购衣走势 + 最值 CPW / 穿着排行与“长期未穿”提示
+  2. `/`（概览看板）：KPI 指标（累计净投入、衣物总数、在穿衣物）+ 四季分布（标签与柱状图）+ 品类分布环形图与明细 + 近 12 月/年度购衣走势
   3. `/wardrobe`（我的衣橱）：
      - 桌面端合卡双行筛选栏（搜索 / 视图切换 / 批量选择 + 季节胶囊 / 品类 / 状态 / 排序）；移动端收敛为“单行搜索 + 筛选抽屉（Filter Sheet）”，优先在首屏露出衣物
-     - 画廊卡片：4:5（移动端）/ 3:4（桌面端）服饰图（无图时显示按 16 品类动态渲染且随 `color_hex` 实时着色的服饰预览图）、非在穿状态徽标、品类与季节、购入日期与价格、穿着次数、CPW、一键“今天穿过 +1”按钮
-     - 新增/编辑表单 & 详情弹窗：采用去箱体化头部排版；支持图片交互块（支持拖拽、从相册选择或拍照上传）、“四季通用”快捷按钮、分类搜索选择器、颜色快捷面板及穿着记录时间线/撤回
+     - 画廊卡片：4:5（移动端）/ 3:4（桌面端）服饰图（无图时显示按 16 品类动态渲染且随 `color_hex` 实时着色的服饰预览图）、非在穿状态徽标、品类与季节、购入日期与价格
+     - 新增/编辑表单 & 详情弹窗：采用去箱体化头部排版；支持图片交互块（支持拖拽、从相册选择或拍照上传）、“四季通用”快捷按钮、分类搜索选择器与颜色快捷面板
   4. `/categories`（品类管理）：展示预置与自定义分类，按大类分组统计当前各品类件数与金额，支持新增/编辑/调整排序/删除空分类
-  5. `/settings`（偏好与备份）：默认视图、空置天数阈值设置、JSON/CSV 全量导出备份、当前系统信息与版本说明
+  5. `/settings`（偏好与备份）：默认视图、货币符号、JSON/CSV 全量导出备份、当前系统信息与版本说明

@@ -2,8 +2,7 @@ import { ArrowLeft, ArrowRight, CheckSquare, LayoutGrid, List, LoaderCircle, Plu
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { aiJobsPath, deleteAIJob, retryAIJob, uploadAIJob, type AIJob, type AIJobs } from '@/api/ai'
-import { api, errorMessage } from '@/api/client'
-import { addWear } from '@/api/garments'
+import { errorMessage } from '@/api/client'
 import { categoryOptions } from '@/components/garments/categoryOptions'
 import { ImagePicker } from '@/components/garments/ImagePicker'
 import { GarmentCollection } from '@/components/garments/GarmentCollection'
@@ -134,8 +133,6 @@ export default function WardrobePage() {
   const [detailVersion, setDetailVersion] = useState(0)
   const [batch, setBatch] = useState<Garment[]>()
   const [selection, setSelection] = useState<{ scope: string; items: ReadonlyMap<number, Garment> }>()
-  const [pending, setPending] = useState<ReadonlySet<number>>(emptyPending)
-  const pendingRef = useRef(new Set<number>())
   const selected = selection?.scope === selectionScope ? selection.items : undefined
   const pages = wardrobe.data ? Math.max(1, Math.ceil(wardrobe.data.total / wardrobe.data.page_size)) : 1
   const hasFilters = Boolean(q || season || category || status)
@@ -207,45 +204,6 @@ export default function WardrobePage() {
     if (stale || !selected?.size) return
     const current = new Map(items.map((item) => [item.id, item]))
     setBatch(Array.from(selected.values(), (item) => current.get(item.id) ?? item))
-  }
-
-  async function wear(garment: Garment) {
-    if (stale || pendingRef.current.has(garment.id)) return
-    pendingRef.current.add(garment.id)
-    setPending(new Set(pendingRef.current))
-    try {
-      const result = await addWear(garment.id)
-      wardrobe.reload()
-      if (detailId === garment.id) setDetailVersion((version) => version + 1)
-      // F18: accidental taps undo in place — the wear-log id from the response lets us
-      // call the same DELETE the detail dialog uses, no detour needed.
-      const logId = result.wear_log?.id
-      toast('已记录一次穿着', logId ? {
-        action: {
-          label: '撤回',
-          onClick: () => {
-            void removeWear(garment.id, logId)
-          },
-        },
-      } : undefined)
-    } catch (error) {
-      toast(errorMessage(error), 'error')
-    } finally {
-      pendingRef.current.delete(garment.id)
-      setPending(new Set(pendingRef.current))
-    }
-  }
-
-  async function removeWear(garmentId: number, logId: number) {
-    try {
-      await api<void>(`/garments/${garmentId}/wear/${logId}`, { method: 'DELETE' })
-      toast('已撤回穿着记录')
-    } catch (error) {
-      toast(errorMessage(error), 'error')
-    } finally {
-      wardrobe.reload()
-      if (detailId === garmentId) setDetailVersion((version) => version + 1)
-    }
   }
 
   function updateAIJob(job: AIJob) {
@@ -487,14 +445,13 @@ export default function WardrobePage() {
       {wardrobe.error && <Card className="mb-4"><ErrorState message={wardrobe.error} retry={wardrobe.reload} /></Card>}
       {(displayJobs.length > 0 || wardrobe.data) && (items.length || displayJobs.length ? <GarmentCollection items={items} categories={categoryMap} view={view}
         aiJobs={displayJobs} retryingJobs={retrying} onRetryJob={(job) => void retryJob(job)} onRemoveJob={setJobToRemove}
-        currency={currency} detailHref={detailHref} wear={(item) => void wear(item)}
-        pending={pending} wearDisabled={stale} preloadDetail={loadGarmentDetailDialog}
+        currency={currency} detailHref={detailHref} preloadDetail={loadGarmentDetailDialog}
         selection={selected && {
           selected, disabled: stale,
           toggle: (item) => toggleSelection([item], selected.has(item.id)),
         }} />
         : !stale && page <= pages && <Card><EmptyState title={hasFilters ? '没有符合条件的衣物' : '衣橱还是空的'} icon={Shirt}
-            description={hasFilters ? '试试缩短关键词或清空筛选。' : '添加第一件衣物，就可以开始记录穿着。'}>
+            description={hasFilters ? '试试缩短关键词或清空筛选。' : '添加第一件衣物，开始管理你的衣橱。'}>
             {hasFilters ? <Button onClick={clearFilters}>清空筛选</Button>
               : categories.length > 0 && <Button variant="primary" onClick={() => setEditor({})}>添加衣物</Button>}
           </EmptyState></Card>)}

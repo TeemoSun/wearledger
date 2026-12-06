@@ -264,15 +264,12 @@ export function PurchaseFields({
   errorId,
   invalid,
   busy,
-  isEdit,
   allowIncomplete,
   currency,
   purchaseDate,
   onPurchaseDateChange,
   purchasePrice,
   onPurchasePriceChange,
-  wearCount,
-  onWearCountChange,
   status,
   onStatusChange,
   showStatusField,
@@ -285,15 +282,12 @@ export function PurchaseFields({
   errorId: string
   invalid?: { field: string; message: string }
   busy: boolean
-  isEdit: boolean
   allowIncomplete: boolean
   currency: string
   purchaseDate: string
   onPurchaseDateChange: (value: string) => void
   purchasePrice: string
   onPurchasePriceChange: (value: string) => void
-  wearCount: string
-  onWearCountChange: (value: string) => void
   status: GarmentStatus
   onStatusChange: (status: GarmentStatus) => void
   showStatusField: boolean
@@ -332,27 +326,6 @@ export function PurchaseFields({
           describedBy={invalid?.field === 'purchase_date' ? errorId : undefined}
         />
         <FieldError id={errorId} invalid={invalid} field="purchase_date" />
-      </div>
-      <div className="min-w-0">
-        <label className="form-label" htmlFor={id + '-wear_count'}>{isEdit ? '当前穿着次数（手动修正）' : '初始穿着次数'} <span aria-hidden="true" className="text-danger">*</span></label>
-        <div className="relative">
-          <Input
-            id={id + '-wear_count'}
-            name="wear_count"
-            type="number"
-            min="0"
-            max={Number.MAX_SAFE_INTEGER}
-            step="1"
-            inputMode="numeric"
-            value={wearCount}
-            onChange={(event) => onWearCountChange(event.target.value)}
-            className="pr-8"
-            required
-            {...controlErrorProps(errorId, invalid, 'wear_count')}
-          />
-          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 grid content-center text-sm text-dim">次</span>
-        </div>
-        <FieldError id={errorId} invalid={invalid} field="wear_count" />
       </div>
       {showStatusField && (
         <div className="min-w-0">

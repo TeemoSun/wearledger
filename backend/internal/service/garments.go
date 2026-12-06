@@ -71,12 +71,6 @@ func validateGarment(input *database.GarmentInput, today string, allowIncomplete
 	if input.PurchasePrice > 1e9 {
 		return fmt.Errorf("购入金额不能超过 1000000000")
 	}
-	if input.WearCount != nil && *input.WearCount < 0 {
-		return fmt.Errorf("穿着次数不能为负数")
-	}
-	if input.WearCount != nil && *input.WearCount > database.MaxWearCount {
-		return fmt.Errorf("穿着次数不能超过 1000000")
-	}
 	if input.Status == "" {
 		input.Status = "active"
 	}
@@ -114,11 +108,9 @@ func ValidateSale(status string, date **string, price **float64) error {
 }
 
 type Metrics struct {
-	NetCost           float64  `json:"net_cost"`
-	CPW               *float64 `json:"cpw"`
-	HoldingDays       int      `json:"holding_days"`
-	DailyCost         float64  `json:"daily_cost"`
-	DaysSinceLastWorn int      `json:"days_since_last_worn"`
+	NetCost     float64  `json:"net_cost"`
+	HoldingDays int      `json:"holding_days"`
+	DailyCost   float64  `json:"daily_cost"`
 }
 
 type Garment struct {
@@ -139,11 +131,6 @@ func WithMetrics(g database.Garment, today string) Garment {
 			end = *g.SoldDate
 		}
 	}
-	var cpw *float64
-	if g.WearCount > 0 && !g.PriceUnknown {
-		value := round2(net / float64(g.WearCount))
-		cpw = &value
-	}
 	holding := 0
 	daily := 0.0
 	if g.PurchaseDate != "" {
@@ -152,13 +139,8 @@ func WithMetrics(g database.Garment, today string) Garment {
 			daily = round2(net / float64(holding))
 		}
 	}
-	last := g.PurchaseDate
-	if g.LastWornAt != nil {
-		last = *g.LastWornAt
-	}
 	result := Garment{Garment: g, Metrics: Metrics{
-		NetCost: net, CPW: cpw, HoldingDays: holding, DailyCost: daily,
-		DaysSinceLastWorn: daysBetween(last, today),
+		NetCost: net, HoldingDays: holding, DailyCost: daily,
 	}}
 	if g.ImagePath != "" {
 		result.ImageURL = "/api/uploads/" + g.ImagePath

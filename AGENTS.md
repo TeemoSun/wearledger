@@ -28,8 +28,8 @@ Browser ──(HTTPS/HTTP)──▶ [Reverse Proxy] ──▶ wearledger (Go 1.2
 | --- | --- |
 | `backend/cmd/server/main.go` | CLI 入口、`serve()`、`-healthcheck` 探针、信号优雅停机、启动阶段 `database.Open` 与 `SyncAdmin` |
 | `backend/internal/config/` | `config.go` 环境变量加载与校验（凭证长度/弱口令黑名单、目录防重叠、`DATABASE_URL`/`PG*`、`TRUST_PROXY`/`TRUSTED_PROXIES`/`COOKIE_SECURE`） |
-| `backend/internal/database/` | `database.go` 连接池（`MaxOpen=10`, `MaxIdle=2`, `ConnMaxLifetime=5m`, `lock_timeout=5s`, `statement_timeout=60s`）；`migrations.go` 事务 + 咨询锁幂等建表与 15 个内置分类种子；`auth.go`/`catalog.go`/`garments.go`/`wear.go`/`ai.go`/`snapshot.go` 仓储层 |
-| `backend/internal/service/` | `garments.go` 与 `stats.go` 核心业务指标计算（`net_cost`、`cpw`、`holding_days`、`daily_cost`、`days_since_last_worn` 与看板聚合，全部按 `TZ` 日历计算） |
+| `backend/internal/database/` | `database.go` 连接池（`MaxOpen=10`, `MaxIdle=2`, `ConnMaxLifetime=5m`, `lock_timeout=5s`, `statement_timeout=60s`）；`migrations.go` 事务 + 咨询锁幂等建表与 15 个内置分类种子；`auth.go`/`catalog.go`/`garments.go`/`ai.go`/`snapshot.go` 仓储层 |
+| `backend/internal/service/` | `garments.go` 与 `stats.go` 核心业务指标计算（`net_cost`、`holding_days`、`daily_cost` 与看板聚合，全部按 `TZ` 日历计算） |
 | `backend/internal/media/` | `media.go` / `exif.go` / `webp.go`：基于文件魔数与真实解码校验图片格式（仅允许 JPEG/PNG/WebP/GIF），EXIF 方向校正，`golang.org/x/image` 生成 640px 缩略图及清理旧文件 |
 | `backend/internal/security/` | `tokens.go`（HS256 Access JWT + 随机 Refresh + HMAC CSRF）、`network.go`（`SameOrigin`、代理链尾解析 `X-Forwarded-*`、`ClientIP`）、`limiter.go`（按 IP 登录失败限流） |
 | `backend/internal/api/` | `api.go` Chi 路由与统一响应/CSP 头；`auth.go`、`catalog.go`、`garments.go`、`ai.go`、`uploads.go`、`export.go`、`static.go` |
@@ -114,7 +114,7 @@ WEARLEDGER_IMAGE=wearledger:local docker compose up -d
 3. **PostgreSQL 迁移与并发冲突**：
    - 表结构变更必须以幂等 `IF NOT EXISTS` / 迁移逻辑写入 `internal/database/migrations.go`，在事务与咨询锁（`migrationLockID`）内执行。
    - 衣物编辑采用乐观锁（`garments.version`），更新不匹配时返回 `409 Conflict`；分类删除仅在无关联衣物时允许。
-   - 穿着记录（`wear_logs`）与 `garments.wear_count` / `last_worn_at` 必须保持原子一致性，`wear_count` 不得低于现存 `wear_logs` 条数。
+   - 穿着记录与 CPW 功能已于 2026-12 移除：`wear_logs` 表与 `garments.wear_count` / `last_worn_at` 列由迁移 `DROP TABLE/COLUMN IF EXISTS` 清理，衣物仅保留购入价格等基础台账字段。
 4. **认证、CSRF 与反向代理边界**：
    - 凭据在启动时通过 `SyncAdmin` 校验并同步至 `users` 表；用户名、密码或 `JWT_SECRET` 变更会自增 `token_version` 并吊销历史刷新令牌。
    - 双 Token Cookie（`wearledger_access` 30 分钟、`wearledger_refresh` 30 天随 `/api/auth/refresh` 轮换）+ HMAC `X-CSRF-Token` + `/api/auth/*` 同源校验（`network.SameOrigin`）+ IP 限流 + `bcryptSlot`/`uploadSlot` 并发限制。
@@ -127,7 +127,7 @@ WEARLEDGER_IMAGE=wearledger:local docker compose up -d
    - 全站界面使用简体中文，色彩/排版/圆角/弹层层级/响应式细节严格遵循 [`DESIGN.md`](DESIGN.md)；维护好 `index.css` 浅色/深色/系统三态变量（由 `theme-init.js` 零闪烁初始化）；画廊/表格双视图与桌面端/移动端交互一致。
    - `GarmentSilhouette.tsx` 中每个 `<svg>` `<filter>` 必须通过 React `useId()` 隔离 ID，防止多卡片同屏渲染时滤镜 ID 冲突。
    - 涉及表单编辑路由守卫时保持与 `useUnsavedChanges.ts` 和会话失效重认证 `ReauthDialog` 的协同（避免切走/失效时丢失表单状态）。
-7. **时区一致性**：所有“今日”、穿衣打卡默认日期、持有天数、CPW 及月度/年度统计一律以 `TZ`（默认 `Asia/Shanghai`）本地日历计算，禁止混用 UTC。
+7. **时区一致性**：所有“今日”、持有天数及月度/年度统计一律以 `TZ`（默认 `Asia/Shanghai`）本地日历计算，禁止混用 UTC。
 
 ---
 

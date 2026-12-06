@@ -8,12 +8,10 @@ import (
 )
 
 type Summary struct {
-	TotalCount     int      `json:"total_count"`
-	ActiveCount    int      `json:"active_count"`
-	TotalWearCount int64    `json:"total_wear_count"`
-	TotalPrice     float64  `json:"total_price"`
-	TotalNetCost   float64  `json:"total_net_cost"`
-	AverageCPW     *float64 `json:"average_cpw"`
+	TotalCount   int     `json:"total_count"`
+	ActiveCount  int     `json:"active_count"`
+	TotalPrice   float64 `json:"total_price"`
+	TotalNetCost float64 `json:"total_net_cost"`
 }
 
 type Breakdown struct {
@@ -55,25 +53,19 @@ type YearlySpend struct {
 }
 
 type Overview struct {
-	Summary          Summary         `json:"summary"`
-	Seasons          []SeasonStats   `json:"seasons"`
-	Categories       []CategoryStats `json:"categories"`
-	Statuses         []StatusStats   `json:"statuses"`
-	MonthlySpend     []MonthlySpend  `json:"monthly_spend"`
-	YearlySpend      []YearlySpend   `json:"yearly_spend"`
-	BestCPWGarments  []Garment       `json:"best_cpw_garments"`
-	MostWornGarments []Garment       `json:"most_worn_garments"`
-	IdleAlerts       []Garment       `json:"idle_alerts"`
+	Summary      Summary         `json:"summary"`
+	Seasons      []SeasonStats   `json:"seasons"`
+	Categories   []CategoryStats `json:"categories"`
+	Statuses     []StatusStats   `json:"statuses"`
+	MonthlySpend []MonthlySpend  `json:"monthly_spend"`
+	YearlySpend  []YearlySpend   `json:"yearly_spend"`
 }
 
 func BuildOverview(snapshot database.Snapshot, localNow time.Time) Overview {
 	today := localNow.Format(database.DateLayout)
 	out := Overview{
-		Categories:       make([]CategoryStats, 0, len(snapshot.Categories)),
-		YearlySpend:      make([]YearlySpend, 0),
-		BestCPWGarments:  make([]Garment, 0),
-		MostWornGarments: make([]Garment, 0),
-		IdleAlerts:       make([]Garment, 0),
+		Categories:  make([]CategoryStats, 0, len(snapshot.Categories)),
+		YearlySpend: make([]YearlySpend, 0),
 	}
 	seasonIndex := make(map[string]int, len(seasons))
 	for i, season := range seasons {
@@ -108,15 +100,12 @@ func BuildOverview(snapshot database.Snapshot, localNow time.Time) Overview {
 		out.MonthlySpend = append(out.MonthlySpend, MonthlySpend{Month: month})
 	}
 	years := make(map[int]Breakdown)
-	var costedWears int64
 	for _, garment := range snapshot.Garments {
 		g := WithMetrics(garment, today)
 		out.Summary.TotalCount++
-		out.Summary.TotalWearCount += int64(g.WearCount)
 		if !g.PriceUnknown {
 			out.Summary.TotalPrice += g.PurchasePrice
 			out.Summary.TotalNetCost += g.NetCost
-			costedWears += int64(g.WearCount)
 		}
 		if g.Status == "active" {
 			out.Summary.ActiveCount++
@@ -137,22 +126,8 @@ func BuildOverview(snapshot database.Snapshot, localNow time.Time) Overview {
 			year.add(g.PurchasePrice)
 			years[purchase.Year()] = year
 		}
-		if g.CPW != nil {
-			out.BestCPWGarments = append(out.BestCPWGarments, g)
-		}
-		if g.WearCount > 0 {
-			out.MostWornGarments = append(out.MostWornGarments, g)
-		}
-		if (g.Status == "active" || g.Status == "stored" || g.Status == "idle") &&
-			g.DaysSinceLastWorn >= snapshot.Preferences.IdleWarnDays {
-			out.IdleAlerts = append(out.IdleAlerts, g)
-		}
 	}
 
-	if costedWears > 0 {
-		average := round2(out.Summary.TotalNetCost / float64(costedWears))
-		out.Summary.AverageCPW = &average
-	}
 	out.Summary.TotalNetCost = round2(out.Summary.TotalNetCost)
 	out.Summary.TotalPrice = round2(out.Summary.TotalPrice)
 	for i := range out.Seasons {
@@ -169,14 +144,5 @@ func BuildOverview(snapshot database.Snapshot, localNow time.Time) Overview {
 		out.YearlySpend = append(out.YearlySpend, YearlySpend{Year: year, Breakdown: breakdown})
 	}
 	sort.Slice(out.YearlySpend, func(i, j int) bool { return out.YearlySpend[i].Year < out.YearlySpend[j].Year })
-	sort.SliceStable(out.BestCPWGarments, func(i, j int) bool { return *out.BestCPWGarments[i].CPW < *out.BestCPWGarments[j].CPW })
-	sort.SliceStable(out.MostWornGarments, func(i, j int) bool {
-		return out.MostWornGarments[i].WearCount > out.MostWornGarments[j].WearCount
-	})
-	sort.SliceStable(out.IdleAlerts, func(i, j int) bool {
-		return out.IdleAlerts[i].DaysSinceLastWorn > out.IdleAlerts[j].DaysSinceLastWorn
-	})
-	out.BestCPWGarments = out.BestCPWGarments[:min(10, len(out.BestCPWGarments))]
-	out.MostWornGarments = out.MostWornGarments[:min(10, len(out.MostWornGarments))]
 	return out
 }
