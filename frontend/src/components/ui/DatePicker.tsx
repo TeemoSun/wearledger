@@ -1,7 +1,7 @@
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
-import { useMemo, useState, type Ref } from 'react'
+import { useMemo, useState, type KeyboardEvent, type Ref } from 'react'
 import { cn } from '@/lib/cn'
-import { isValidIsoDate } from '@/lib/format'
+import { date, isValidIsoDate } from '@/lib/format'
 import { useAppToday } from '@/lib/useAppToday'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
@@ -59,10 +59,10 @@ function mondayIndex(year: number, month: number, day: number) {
 function buildMonthCells(year: number, month: number) {
   const leading = mondayIndex(year, month, 1)
   const currentTotal = daysInMonth(year, month)
-  const prevYear = month === 1 ? Math.max(1, year - 1) : year
+  const prevYear = month === 1 ? year - 1 : year
   const prevMonth = month === 1 ? 12 : month - 1
   const prevTotal = daysInMonth(prevYear, prevMonth)
-  const nextYear = month === 12 ? Math.min(9999, year + 1) : year
+  const nextYear = month === 12 ? year + 1 : year
   const nextMonth = month === 12 ? 1 : month + 1
 
   const cells: { iso: string; day: number; outside: boolean }[] = []
@@ -101,8 +101,12 @@ export function DatePicker({
   const initialParts = parseParts(value) ?? parseParts(todayStr) ?? { year: 2026, month: 1, day: 1 }
   const [viewYear, setViewYear] = useState(initialParts.year)
   const [viewMonth, setViewMonth] = useState(initialParts.month)
+  const [focusedDay, setFocusedDay] = useState('')
 
   const cells = useMemo(() => buildMonthCells(viewYear, viewMonth), [viewYear, viewMonth])
+  const canFocus = (iso: string) => cells.some((cell) => !cell.outside && cell.iso === iso)
+  const activeDay = cells.some((cell) => cell.iso === focusedDay) ? focusedDay
+    : [value, todayStr].find(canFocus) ?? toIso(viewYear, viewMonth, 1)
   const decadeStart = Math.max(1, Math.floor((viewYear - 1) / 12) * 12 + 1)
   const years = useMemo(
     () => Array.from({ length: 12 }, (_, idx) => decadeStart + idx).filter((y) => y <= 9999),
@@ -114,6 +118,7 @@ export function DatePicker({
     const anchor = parseParts(value) ?? parseParts(todayStr) ?? { year: 2026, month: 1, day: 1 }
     setViewYear(anchor.year)
     setViewMonth(anchor.month)
+    setFocusedDay('')
     setMode('day')
     setOpen(true)
   }
@@ -124,11 +129,29 @@ export function DatePicker({
     const nextMonth = ((total % 12) + 12) % 12 + 1
     setViewYear(nextYear)
     setViewMonth(nextMonth)
+    setFocusedDay('')
   }
 
   function selectDate(next: string) {
     onChange(next)
     setOpen(false)
+  }
+
+  function navigateDays(event: KeyboardEvent<HTMLDivElement>) {
+    const buttons = Array.from(event.currentTarget.querySelectorAll('button'))
+    const offset = buttons.indexOf(event.target as HTMLButtonElement)
+    if (offset < 0) return
+    const positions: Record<string, number> = {
+      ArrowLeft: offset - 1,
+      ArrowRight: offset + 1,
+      ArrowUp: offset - 7,
+      ArrowDown: offset + 7,
+      Home: offset - offset % 7,
+      End: offset + 6 - offset % 7,
+    }
+    if (!Object.hasOwn(positions, event.key)) return
+    event.preventDefault()
+    buttons[positions[event.key]]?.focus()
   }
 
   const displayText = isValidIsoDate(value) ? value.replaceAll('-', '/') : ''
@@ -164,7 +187,7 @@ export function DatePicker({
           size="small"
           priority
           onClose={() => setOpen(false)}
-          className="max-w-[22rem]"
+          className="max-w-sm"
           footer={
             <div className="flex items-center justify-between gap-2">
               <Button variant="ghost" size="small" onClick={() => selectDate(todayStr)}>
@@ -200,7 +223,7 @@ export function DatePicker({
                   <button
                     type="button"
                     onClick={() => setMode('month')}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-sm font-semibold text-ink tabular-nums hover:bg-subtle"
+                    className="touch-target inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-sm font-semibold text-ink tabular-nums hover:bg-subtle"
                   >
                     <span>{viewYear} 年 {viewMonth} 月</span>
                     <ChevronDown size={14} aria-hidden="true" className="text-dim" />
@@ -223,23 +246,29 @@ export function DatePicker({
                   ))}
                 </div>
 
-                <div role="grid" aria-label={`${viewYear}年${viewMonth}月`} className="grid grid-cols-7 gap-1">
+                <div role="group" aria-label={`${viewYear}年${viewMonth}月，使用方向键选择日期`} onKeyDown={navigateDays}
+                  className="grid grid-cols-7 gap-0.5">
                   {cells.map((cell) => {
                     const selected = cell.iso === value
                     const isToday = cell.iso === todayStr
+                    const unavailable = !isValidIsoDate(cell.iso)
                     return (
                       <button
                         key={cell.iso}
                         type="button"
-                        aria-label={cell.iso}
+                        aria-label={unavailable ? undefined : date(cell.iso)}
                         aria-pressed={selected}
+                        aria-current={isToday ? 'date' : undefined}
+                        tabIndex={cell.iso === activeDay ? 0 : -1}
+                        disabled={unavailable}
+                        onFocus={() => setFocusedDay(cell.iso)}
                         onClick={() => selectDate(cell.iso)}
                         className={cn(
-                          'touch-target grid min-h-9 place-items-center rounded-lg text-sm tabular-nums transition-colors',
+                          'calendar-day grid min-h-9 place-items-center rounded-lg text-sm tabular-nums transition-colors focus-visible:-outline-offset-2 disabled:opacity-55',
                           selected && 'bg-key font-semibold text-key-ink hover:bg-key-hover',
                           !selected && isToday && 'font-semibold text-accent ring-1 ring-inset ring-accent/60 hover:bg-mark',
                           !selected && !isToday && !cell.outside && 'text-ink hover:bg-subtle',
-                          !selected && !isToday && cell.outside && 'text-dim/45 hover:bg-subtle/60 hover:text-dim',
+                          !selected && !isToday && cell.outside && 'text-dim hover:bg-subtle',
                         )}
                       >
                         {cell.day}
@@ -266,7 +295,7 @@ export function DatePicker({
                   <button
                     type="button"
                     onClick={() => setMode('year')}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-sm font-semibold text-ink tabular-nums hover:bg-subtle"
+                    className="touch-target inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-sm font-semibold text-ink tabular-nums hover:bg-subtle"
                   >
                     <span>{viewYear} 年</span>
                     <ChevronDown size={14} aria-hidden="true" className="text-dim" />

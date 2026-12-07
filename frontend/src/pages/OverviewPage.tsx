@@ -1,5 +1,5 @@
 import { CalendarClock, ChevronDown, Plus, Shirt } from 'lucide-react'
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeading } from '@/components/layout/PageHeading'
 import { Button, buttonClass } from '@/components/ui/Button'
@@ -16,6 +16,12 @@ const loadCharts = () => import('@/components/charts/OverviewCharts')
 const SeasonChart = lazy(() => loadCharts().then(({ SeasonChart }) => ({ default: SeasonChart })))
 const CategoryChart = lazy(() => loadCharts().then(({ CategoryChart }) => ({ default: CategoryChart })))
 const SpendChart = lazy(() => loadCharts().then(({ SpendChart }) => ({ default: SpendChart })))
+const chartLayout = window.matchMedia('(min-width: 40rem)')
+
+function subscribeChartLayout(onChange: () => void) {
+  chartLayout.addEventListener('change', onChange)
+  return () => chartLayout.removeEventListener('change', onChange)
+}
 
 // DESIGN.md v2: section titles live outside the card as typographic hierarchy (Apple:
 // group by whitespace + hairline), not as a header strip inside the box.
@@ -23,12 +29,12 @@ function StatsSection({ title, id, children }: { title: string; id: string; chil
   return (
     <section aria-labelledby={id} className="min-w-0">
       <h2 id={id} className="mb-2 px-1 text-base/6 font-semibold tracking-[0.01em]">{title}</h2>
-      <Card className="h-full rounded-2xl">{children}</Card>
+      <Card>{children}</Card>
     </section>
   )
 }
 
-function CategoryBreakdown({ categories, currency }: { categories: CategoryStats[]; currency: string }) {
+function CategoryBreakdown({ categories, currency, showChart }: { categories: CategoryStats[]; currency: string; showChart: boolean }) {
   const [expanded, setExpanded] = useState(false)
   const ranked = categories.filter((item) => item.count > 0).sort((a, b) => b.count - a.count || a.category_id - b.category_id)
   const primary = ranked.slice(0, 7)
@@ -49,9 +55,9 @@ function CategoryBreakdown({ categories, currency }: { categories: CategoryStats
   const otherColor = 'var(--category-other)'
   return <figure aria-label="按品类划分的衣物件数与购入金额"
     className="grid min-w-0 items-start gap-x-5 gap-y-2 p-4 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] sm:p-5">
-    <Suspense fallback={<div className="hidden h-44 sm:block sm:h-48" aria-hidden="true" />}>
+    {showChart && <Suspense fallback={<div className="h-48" aria-hidden="true" />}>
       <CategoryChart data={remaining.length ? [...chartData, { ...other, label: '其他', color: otherColor }] : chartData} total={total} currency={currency} />
-    </Suspense>
+    </Suspense>}
     <div className="min-w-0">
       <ul aria-label="品类件数及购入金额">
         {[...chartData, ...(expanded ? remaining.map((item) => ({ ...item, color: otherColor })) : [])].map((item) => <li key={item.category_id} className="data-row">
@@ -109,6 +115,7 @@ export default function OverviewPage() {
   const { data, error, loading, reload } = useApiData<OverviewStats>('/stats/overview')
   const [params, setParams] = useSearchParams()
   const yearly = params.get('spend') === 'year'
+  const showDesktopCharts = useSyncExternalStore(subscribeChartLayout, () => chartLayout.matches)
   const preferences = usePrefsStore((state) => state.preferences)
   const currency = preferences?.currency_symbol ?? '¥'
   const maxSeasonCount = Math.max(1, ...(data?.seasons.map(({ count }) => count) ?? []))
@@ -130,15 +137,15 @@ export default function OverviewPage() {
             </div>
             {(() => {
               // F24: when every garment is active the two KPIs duplicate — merge into one fact.
-              const allActive = data.summary.total_count === data.summary.active_count
+              const allActive = data.summary.total_count > 0 && data.summary.total_count === data.summary.active_count
               const secondaries = [
                 { key: 'total', label: allActive ? '衣物总数（全部在穿）' : '衣物总数', value: number(data.summary.total_count), unit: '件', href: '/wardrobe' },
                 ...(allActive ? [] : [{ key: 'active', label: '在穿衣物', value: number(data.summary.active_count), unit: '件', href: '/wardrobe?status=active' }]),
               ]
               return secondaries.map(({ key, label, value, unit, href }) => <div key={key}
-                className="relative min-w-0 flex-1 border-r border-line px-3 py-3 last:border-r-0 sm:px-5 md:py-4">
+                className="relative min-w-0 flex-1 border-r border-line px-3 py-3 last:border-r-0 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-focus sm:px-5 md:py-4">
                 <dt className="text-xs leading-5 font-medium text-dim sm:text-sm">
-                  {href ? <Link className="rounded-sm after:absolute after:inset-0 hover:text-accent hover:underline" to={href}>{label}</Link> : label}
+                  <Link className="after:absolute after:inset-0 hover:text-accent hover:underline focus-visible:outline-none" to={href}>{label}</Link>
                 </dt>
                 <dd className="mt-1 text-lg leading-tight font-semibold tracking-[-0.015em] wrap-anywhere sm:text-2xl">
                   {value}{unit && <span className="ml-1 text-xs font-normal tracking-normal text-dim">{unit}</span>}
@@ -173,7 +180,7 @@ export default function OverviewPage() {
               </Tabs>
             </StatsSection>
             <StatsSection title="品类分布" id="category-stats">
-              <CategoryBreakdown categories={data.categories} currency={currency} />
+              <CategoryBreakdown categories={data.categories} currency={currency} showChart={showDesktopCharts} />
             </StatsSection>
           </div>
           <StatsSection title="四季分布" id="season-stats">
@@ -194,9 +201,9 @@ export default function OverviewPage() {
                   </li>
                 })}
               </ul>
-              <div className="hidden sm:block"><Suspense fallback={<div className="h-36" aria-hidden="true" />}>
+              {showDesktopCharts && <Suspense fallback={<div className="h-36" aria-hidden="true" />}>
                 <SeasonChart seasons={data.seasons} currency={currency} />
-              </Suspense></div>
+              </Suspense>}
               <figcaption id="season-note" className="mt-2 text-xs leading-5 text-dim">跨季衣物计入每个适穿季节。</figcaption>
             </figure>
           </StatsSection>

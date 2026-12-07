@@ -1,6 +1,5 @@
 import { Download, LogOut, Save, UserRound } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { useBlocker } from 'react-router-dom'
 import { apiResponse, errorMessage } from '@/api/client'
 import { AISettingsCard } from '@/components/settings/AISettingsCard'
 import { PageHeading } from '@/components/layout/PageHeading'
@@ -11,18 +10,18 @@ import { ErrorState, LoadingState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
-import { useUnsavedChanges } from '@/lib/useUnsavedChanges'
+import { useDraftProtection, useDraftState, type DraftState } from '@/lib/useUnsavedChanges'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { usePrefsStore } from '@/stores/usePrefsStore'
 import { toast } from '@/stores/useToastStore'
 import { version } from '../../package.json'
 import type { Preferences, ViewMode } from '@/types/api'
 
-function PreferencesForm({ preferences, signingOut }: { preferences: Preferences; signingOut: React.RefObject<boolean> }) {
+function PreferencesForm({ preferences, draft }: { preferences: Preferences; draft: DraftState }) {
   const id = useId()
   const [view, setView] = useState(preferences.default_view)
   const [currency, setCurrency] = useState(preferences.currency_symbol)
-  const [busy, setBusy] = useState(false)
+  const { busy, update } = draft
   const [error, setError] = useState('')
   const [invalid, setInvalid] = useState<'currency'>()
   const controlError = (field: 'currency') => ({
@@ -30,24 +29,18 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
     'aria-describedby': invalid === field ? id + '-' + field + '-error' : undefined,
   })
   const dirty = view !== preferences.default_view || currency !== preferences.currency_symbol
-  const reauthRequired = useAuthStore((state) => state.reauthRequired)
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => (
-    !!useAuthStore.getState().user && (dirty || busy) && !signingOut.current && currentLocation.pathname !== nextLocation.pathname
-  ))
-  useUnsavedChanges(dirty || busy)
-  useEffect(() => {
-    if (reauthRequired && blocker.state === 'blocked') blocker.reset()
-  }, [blocker, reauthRequired])
+  useEffect(() => update({ dirty }), [dirty, update])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (draft.current.current.busy) return
     if (!currency.trim()) {
       setInvalid('currency')
       requestAnimationFrame(() => document.getElementById(id + '-currency')?.focus())
       return
     }
     setInvalid(undefined)
-    setBusy(true)
+    update({ busy: true })
     setError('')
     try {
       await usePrefsStore.getState().save({ default_view: view, currency_symbol: currency.trim() })
@@ -60,36 +53,32 @@ function PreferencesForm({ preferences, signingOut }: { preferences: Preferences
     } catch (error) {
       setError(errorMessage(error))
     } finally {
-      setBusy(false)
+      update({ busy: false })
     }
   }
 
   return (
-    <>
-      <form noValidate onSubmit={(event) => void save(event)} className="space-y-4">
-        <fieldset disabled={busy} className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <div>
-            <label htmlFor={id + '-view'} className="form-label">衣橱默认视图 <span aria-hidden="true" className="text-danger">*</span></label>
-            <Select id={id + '-view'} label="衣橱默认视图" required value={view} disabled={busy}
-              onChange={(value) => setView(value as ViewMode)} options={[{ label: '画廊', value: 'gallery' }, { label: '表格', value: 'table' }]} />
-          </div>
-          <div>
-            <label htmlFor={id + '-currency'} className="form-label">货币符号 <span aria-hidden="true" className="text-danger">*</span></label>
-            <Input id={id + '-currency'} name="currency_symbol" value={currency} onChange={(event) => { setCurrency(event.target.value); if (invalid === 'currency') setInvalid(undefined) }}
-              required {...controlError('currency')} />
-            {invalid === 'currency' && <p id={id + '-currency-error'} role="alert" className="mt-1 text-sm text-danger">请填写货币符号。</p>}
-          </div>
-        </fieldset>
-        {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger">{error}</p>}
-        <div className="flex justify-end border-t border-line pt-3">
-          <Button variant="primary" type="submit" busy={busy}>
-            {!busy && <Save size={16} aria-hidden="true" />}{busy ? '保存中…' : '保存偏好'}
-          </Button>
+    <form noValidate onSubmit={(event) => void save(event)} className="space-y-4">
+      <fieldset disabled={busy} className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div>
+          <label htmlFor={id + '-view'} className="form-label">衣橱默认视图 <span aria-hidden="true" className="text-danger">*</span></label>
+          <Select id={id + '-view'} name="default_view" label="衣橱默认视图" required value={view} disabled={busy}
+            onChange={(value) => setView(value as ViewMode)} options={[{ label: '画廊', value: 'gallery' }, { label: '表格', value: 'table' }]} />
         </div>
-      </form>
-      {!reauthRequired && blocker.state === 'blocked' && <ConfirmDialog title="离开设置？" description="离开后会丢失尚未保存的偏好。"
-        action="离开设置" onClose={() => { if (blocker.state === 'blocked') blocker.reset() }} onConfirm={() => blocker.proceed()} />}
-    </>
+        <div>
+          <label htmlFor={id + '-currency'} className="form-label">货币符号 <span aria-hidden="true" className="text-danger">*</span></label>
+          <Input id={id + '-currency'} name="currency_symbol" value={currency} onChange={(event) => { setCurrency(event.target.value); if (invalid === 'currency') setInvalid(undefined) }}
+            required {...controlError('currency')} />
+          {invalid === 'currency' && <p id={id + '-currency-error'} role="alert" className="mt-1 text-sm text-danger">请填写货币符号。</p>}
+        </div>
+      </fieldset>
+      {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger">{error}</p>}
+      <div className="flex justify-end border-t border-line pt-3">
+        <Button variant="primary" type="submit" busy={busy}>
+          {!busy && <Save size={16} aria-hidden="true" />}{busy ? '保存中…' : '保存偏好'}
+        </Button>
+      </div>
+    </form>
   )
 }
 
@@ -100,6 +89,13 @@ export default function SettingsPage() {
   const [download, setDownload] = useState<'csv' | 'json'>()
   const [confirmLogout, setConfirmLogout] = useState(false)
   const signingOut = useRef(false)
+  const prefsDraft = useDraftState()
+  const aiDraft = useDraftState()
+  const busy = prefsDraft.busy || aiDraft.busy
+  const protection = useDraftProtection(({ currentLocation, nextLocation }) =>
+    !signingOut.current && currentLocation.pathname !== nextLocation.pathname
+    && [prefsDraft, aiDraft].some(({ current }) => current.current.dirty || current.current.busy),
+    busy || prefsDraft.dirty || aiDraft.dirty, busy, () => { prefsDraft.clear(); aiDraft.clear() })
   const retry = useRef<AbortController | null>(null)
   useEffect(() => () => retry.current?.abort(), [])
 
@@ -144,12 +140,12 @@ export default function SettingsPage() {
         <section aria-labelledby="prefs-settings">
           <Card className="rounded-2xl p-4 sm:p-6">
             <h2 id="prefs-settings" className="mb-4 text-base font-semibold">衣橱偏好</h2>
-            {preferences ? <PreferencesForm preferences={preferences} signingOut={signingOut} />
+            {preferences ? <PreferencesForm preferences={preferences} draft={prefsDraft} />
               : prefsError ? <ErrorState message={prefsError} retry={retryPreferences} /> : <LoadingState label="正在加载偏好…" />}
           </Card>
         </section>
 
-        <AISettingsCard />
+        <AISettingsCard draft={aiDraft} />
 
         <section aria-labelledby="export-settings">
           <Card className="space-y-3 rounded-2xl p-4 sm:p-6">
@@ -184,11 +180,13 @@ export default function SettingsPage() {
               </p>}
               <p className="mt-2 text-xs text-dim wrap-anywhere">界面版本 {version}{preferences?.time_zone ? `　统计时区 ${preferences.time_zone}` : ''}</p>
             </div>
-            <Button variant="danger" onClick={() => setConfirmLogout(true)}><LogOut size={16} aria-hidden="true" />退出登录</Button>
+            <Button variant="danger" disabled={busy} onClick={() => setConfirmLogout(true)}><LogOut size={16} aria-hidden="true" />退出登录</Button>
           </Card>
         </section>
       </div>
-      {confirmLogout && <ConfirmDialog title="退出登录？" description="再次访问衣橱时，需要重新登录。请先保存正在编辑的偏好。"
+      {protection.confirmation && <ConfirmDialog {...protection.confirmation} />}
+      {confirmLogout && <ConfirmDialog title="退出登录？" description={prefsDraft.dirty || aiDraft.dirty
+        ? '退出后会丢失设置中尚未保存的修改。' : '再次访问衣橱时，需要重新登录。'}
         action="退出登录" onClose={() => setConfirmLogout(false)} onConfirm={async () => {
           signingOut.current = true
           try { await useAuthStore.getState().signOut() } finally { signingOut.current = false }

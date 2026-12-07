@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { api, ApiError, errorMessage, json } from '@/api/client'
+import { saveGarment } from '@/api/garments'
 import { Button } from '@/components/ui/Button'
 import { DatePicker } from '@/components/ui/DatePicker'
 import { Dialog } from '@/components/ui/Dialog'
@@ -11,8 +12,8 @@ import type { DraftState } from '@/lib/useUnsavedChanges'
 import { toast } from '@/stores/useToastStore'
 import type { BatchStatusInput, BatchStatusResponse, Garment, GarmentStatus } from '@/types/api'
 
-export function BatchStatusDialog({ selected, currency, draft, onClose, onSaved, onConflict }: {
-  selected: Garment[]; currency: string; draft: DraftState; onClose: () => void; onSaved: () => void; onConflict: () => void
+export function BatchStatusDialog({ selected, currency, draft, onClose, onSaved, onConflict, onRestored }: {
+  selected: Garment[]; currency: string; draft: DraftState; onClose: () => void; onSaved: () => void; onConflict: () => void; onRestored: () => void
 }) {
   const id = useId()
   const [status, setStatus] = useState<GarmentStatus | ''>('')
@@ -25,6 +26,36 @@ export function BatchStatusDialog({ selected, currency, draft, onClose, onSaved,
   const sold = selected.filter((item) => item.status === 'sold')
   const warnSale = Boolean(status && status !== 'sold' && sold.length)
   const canSubmit = Boolean(status && !busy && !conflict && (!warnSale || confirmed))
+
+  async function undo() {
+    let restored = 0
+    for (const item of selected) {
+      try {
+        // A single versioned edit restores nullable sale fields as well as the original
+        // status. The batch increments the version once, so subsequent edits are protected.
+        if (item.status === 'sold' && !item.sold_date) continue
+        await saveGarment({
+          version: item.version + 1,
+          name: item.name, category_id: item.category_id, seasons: item.seasons,
+          purchase_date: item.purchase_date, purchase_price: item.purchase_price,
+          purchase_price_unknown: item.purchase_price_unknown,
+          status: item.status, sold_date: item.sold_date, sold_price: item.sold_price,
+          brand: item.brand, size: item.size, color: item.color, color_hex: item.color_hex,
+          material: item.material, storage_location: item.storage_location,
+          purchase_channel: item.purchase_channel, care_notes: item.care_notes, notes: item.notes,
+        }, item.id)
+        restored++
+      } catch {
+        // Other items may still be restored when a record was deleted, edited, or could not be saved.
+      }
+    }
+    onRestored()
+    if (restored === selected.length) {
+      toast('已撤销批量更改')
+    } else {
+      toast(`已恢复 ${number(restored)} 件，另有 ${number(selected.length - restored)} 件未能恢复。请核对衣物的最新状态。`, 'error')
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -42,42 +73,14 @@ export function BatchStatusDialog({ selected, currency, draft, onClose, onSaved,
     setError('')
     try {
       const { updated } = await api<BatchStatusResponse>('/garments/batch-status', json('PATCH', body))
-      // F16: snapshot the pre-change states so the toast can roll the batch back by
-      // re-issuing batch-status per original status group. Sold garments restore with
-      // their previous date/price (the endpoint keeps existing values when omitted).
-      const rollback = new Map<GarmentStatus, number[]>()
-      for (const item of selected) {
-        const ids = rollback.get(item.status) ?? []
-        ids.push(item.id)
-        rollback.set(item.status, ids)
-      }
       toast(`已更新 ${number(updated)} 件衣物的状态`, {
-        action: {
-          label: '撤销',
-          onClick: () => {
-            void (async () => {
-              try {
-                for (const [previous, ids] of rollback) {
-                  await api<BatchStatusResponse>('/garments/batch-status', json('PATCH', {
-                    ids, status: previous,
-                    expected_sales: selected.filter((item) => item.status === 'sold' && ids.includes(item.id))
-                      .map(({ id, sold_date, sold_price }) => ({ id, sold_date, sold_price })),
-                  }))
-                }
-                toast('已撤销批量更改，恢复原状态')
-              } catch (error) {
-                toast(errorMessage(error), 'error')
-              } finally {
-                onSaved()
-              }
-            })()
-          },
-        },
+        action: { label: '撤销', onClick: () => void undo() },
       })
       onSaved()
     } catch (error) {
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
         setConflict(true)
+        draft.update({ dirty: false })
         onConflict()
         setError(error.status === 404 ? '部分衣物已不存在。请关闭窗口后重新选择。'
           : '所选衣物的售出信息已变化。请关闭窗口并重新选择，核对最新信息。')
@@ -91,11 +94,11 @@ export function BatchStatusDialog({ selected, currency, draft, onClose, onSaved,
 
   return (
     <Dialog title="批量更改状态" description={`将更改所选 ${number(selected.length)} 件衣物的状态。`} size="small" busy={busy} onClose={onClose}>
-      <form onSubmit={(event) => void submit(event)} className="space-y-4 p-4 sm:p-6">
+      <form onSubmit={(event) => void submit(event)} onChange={() => draft.update({ dirty: true })} className="space-y-4 p-4 sm:p-6">
         <div>
           <label htmlFor={id + '-status'} className="form-label">新状态</label>
           <Select id={id + '-status'} label="新状态" value={status} disabled={busy || conflict} placeholder="请选择目标状态"
-            onChange={(value) => { setStatus(value as GarmentStatus); setConfirmed(false) }}
+            onChange={(value) => { setStatus(value as GarmentStatus); setConfirmed(false); draft.update({ dirty: true }) }}
             options={statusGroups.map(({ group, hint, statuses }) => ({ group: hint ? `${group}（${hint}）` : group, options: statuses.map((value) => ({ value, label: statusLabels[value] })) }))} />
         </div>
         {warnSale && <div className="space-y-3 rounded-lg border border-caution/30 bg-caution-bg p-3 text-sm text-caution">
@@ -116,7 +119,7 @@ export function BatchStatusDialog({ selected, currency, draft, onClose, onSaved,
           <div>
             <label htmlFor={id + '-sale-date'} className="form-label">售出日期</label>
             <DatePicker id={id + '-sale-date'} name="sold_date" label="售出日期" placeholder="选择日期（选填）" clearable
-              value={soldDate} onChange={setSoldDate} disabled={busy} />
+              value={soldDate} onChange={(value) => { setSoldDate(value); draft.update({ dirty: true }) }} disabled={busy} />
             <p className="mt-1 text-xs text-dim">留空时保留已有日期，新售出的衣物使用今天。</p>
           </div>
           <div>

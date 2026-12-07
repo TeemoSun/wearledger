@@ -13,5 +13,5 @@ interface BadgeProps extends ComponentPropsWithRef<'span'> {
 }
 
 export function Badge({ tone = 'neutral', className, ...props }: BadgeProps) {
-  return <span className={cn('inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs leading-5 font-medium', tones[tone], className)} {...props} />
+  return <span className={cn('inline-flex items-center gap-1 rounded-badge px-2 py-0.5 text-xs leading-5 font-medium', tones[tone], className)} {...props} />
 }

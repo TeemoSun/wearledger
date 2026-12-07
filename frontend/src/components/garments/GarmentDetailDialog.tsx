@@ -54,6 +54,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
   const [zoom, setZoom] = useState(false)
   const busy = draft.busy
   const [actionError, setActionError] = useState('')
+  const [photoNotice, setPhotoNotice] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const { data, error, loading, reload } = useApiData<GarmentDetail>(path, revision, 'previous-query')
   const [confirmation, setConfirmation] = useState<Confirmation>()
@@ -68,6 +69,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
 
   function changeFile(next: File | null) {
     setFile(next)
+    setPhotoNotice('')
     draft.update({ dirty: next !== null })
   }
 
@@ -79,7 +81,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
   function updated(message: string) {
     reload()
     onChanged()
-    toast(message)
+    setPhotoNotice(message)
   }
 
   async function upload() {
@@ -116,7 +118,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
           <Button variant="ghost" className="px-2.5 text-danger hover:bg-danger-bg hover:text-danger" disabled={disabled}
             onClick={() => setConfirmation({ type: 'garment' })}>删除衣物</Button>
           <div className="flex items-center gap-2">
-            <Button variant="secondary" disabled={disabled} onClick={() => onEdit(data, discard)}>
+            <Button variant={file ? 'secondary' : 'primary'} disabled={disabled} onClick={() => onEdit(data, discard)}>
               <Pencil size={15} aria-hidden="true" />编辑衣物
             </Button>
           </div>
@@ -131,7 +133,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                 <GarmentImage garment={data} category={category} variant="contain" priority="high" className="size-full" />
                 {data.image_url && <button type="button" aria-label="查看原图" disabled={busy} onClick={() => setZoom(true)}
                   className="group absolute inset-0 rounded-[inherit]">
-                  <span className="absolute right-1.5 bottom-1.5 grid size-7 place-items-center rounded-full bg-panel/90 text-ink shadow-panel ring-1 ring-line/80 backdrop-blur-xs transition-colors group-hover:text-accent sm:right-2 sm:bottom-2 sm:size-8">
+                  <span className="absolute right-1.5 bottom-1.5 grid size-7 place-items-center rounded-full bg-panel text-ink shadow-panel ring-1 ring-line/80 transition-colors group-hover:text-accent sm:right-2 sm:bottom-2 sm:size-8">
                     <ZoomIn size={14} aria-hidden="true" />
                   </span>
                 </button>}
@@ -143,12 +145,12 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                   <div className="min-w-0">
                     <p className="text-xs leading-5 text-dim">购入金额</p>
-                    <p className="text-xl leading-tight font-bold tracking-[-0.02em] text-ink tabular-nums sm:text-2xl">{money(data.purchase_price_unknown ? null : data.purchase_price, currency)}</p>
+                    <p className="text-xl leading-tight font-bold tracking-[-0.02em] wrap-anywhere text-ink tabular-nums sm:text-2xl">{money(data.purchase_price_unknown ? null : data.purchase_price, currency)}</p>
                   </div>
                   <div aria-hidden="true" className="h-8 w-px bg-line" />
                   <div className="min-w-0">
                     <p className="text-xs leading-5 text-dim">日均成本</p>
-                    <p className="text-xl leading-tight font-bold tracking-[-0.02em] text-ink tabular-nums sm:text-2xl">{money(data.purchase_price_unknown || !data.purchase_date ? null : data.daily_cost, currency)}</p>
+                    <p className="text-xl leading-tight font-bold tracking-[-0.02em] wrap-anywhere text-ink tabular-nums sm:text-2xl">{money(data.purchase_price_unknown || !data.purchase_date ? null : data.daily_cost, currency)}</p>
                   </div>
                 </div>
                 <p className="text-xs leading-5 wrap-anywhere text-dim">
@@ -196,6 +198,7 @@ export function GarmentDetailDialog({ id, revision, categories, draft, onClose, 
             </section>
             <section className="space-y-2.5 border-t border-line pt-4">
               <h3 className={sectionTitle}>照片管理</h3>
+              {photoNotice && <p role="status" className="text-sm text-positive">{photoNotice}</p>}
               <ImagePicker file={file} onChange={changeFile} disabled={disabled}
                 existingPreview={data.image_url && <GarmentImage garment={data} category={category} variant="contain" decorative className="size-full" />}
                 aside={(file || data.image_url) ? (

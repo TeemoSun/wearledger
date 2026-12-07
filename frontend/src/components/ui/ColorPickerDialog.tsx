@@ -1,5 +1,5 @@
 import { Pipette } from 'lucide-react'
-import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
 import { Input } from './Input'
@@ -56,7 +56,10 @@ export function ColorPickerDialog({ color, onClose, onSelect }: ColorPickerDialo
   const initial = parseHex(color) ?? parseHex('#5d709a')!
   const [hsv, setHsv] = useState(initial)
   const [hexDraft, setHexDraft] = useState(toHex(initial))
+  const [hexInvalid, setHexInvalid] = useState(false)
+  const hexErrorId = useId()
   const areaRef = useRef<HTMLDivElement>(null)
+  const hexRef = useRef<HTMLInputElement>(null)
   const previewHex = toHex(hsv)
   const hueHex = toHex({ ...hsv, s: 1, v: 1 })
   const rgb = hsvToRgb(hsv)
@@ -64,12 +67,23 @@ export function ColorPickerDialog({ color, onClose, onSelect }: ColorPickerDialo
   function updateHsv(next: Hsv) {
     setHsv(next)
     setHexDraft(toHex(next))
+    setHexInvalid(false)
   }
 
   function changeHexDraft(value: string) {
     setHexDraft(value)
+    setHexInvalid(false)
     const parsed = parseHex(value)
     if (parsed) setHsv(parsed)
+  }
+
+  function confirmColor() {
+    if (!parseHex(hexDraft)) {
+      setHexInvalid(true)
+      hexRef.current?.focus()
+      return
+    }
+    onSelect(previewHex)
   }
 
   function changeChannel(index: number, value: number) {
@@ -99,13 +113,13 @@ export function ColorPickerDialog({ color, onClose, onSelect }: ColorPickerDialo
   }
 
   return (
-    <Dialog title="自定义颜色" description="拖拽选色或直接输入色值。" size="small" priority onClose={onClose} footer={
+    <Dialog title="自定义颜色" description="点按、拖动或用方向键选色，也可以输入色值。" size="small" priority onClose={onClose} footer={
       <div className="grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
         <Button variant="secondary" onClick={onClose}>取消</Button>
-        <Button variant="primary" onClick={() => onSelect(previewHex)}>确定</Button>
+        <Button variant="primary" onClick={confirmColor}>使用此颜色</Button>
       </div>
     }>
-      <div className="space-y-4 px-4 py-4 sm:px-6 sm:py-5">
+      <div className="space-y-3 px-4 py-4 sm:px-6 sm:py-5">
         <div ref={areaRef} tabIndex={0} role="group" aria-label="饱和度与明度"
           className="relative aspect-[16/10] w-full cursor-crosshair touch-none select-none rounded-xl border border-line"
           style={{ backgroundColor: hueHex }}
@@ -131,9 +145,10 @@ export function ColorPickerDialog({ color, onClose, onSelect }: ColorPickerDialo
           style={{ '--hue-thumb': hueHex } as CSSProperties} />
         <div className="flex items-center gap-2.5">
           <span aria-hidden="true" className="size-10 shrink-0 rounded-xl border border-line" style={{ backgroundColor: previewHex }} />
-          <Input aria-label="十六进制色值" spellCheck={false} value={hexDraft} className="min-w-0 flex-1"
+          <Input ref={hexRef} name="hex" aria-label="十六进制色值" spellCheck={false} value={hexDraft} className="min-w-0 flex-1"
+            aria-invalid={hexInvalid} aria-describedby={hexInvalid ? hexErrorId : undefined}
             onChange={(event) => changeHexDraft(event.target.value)}
-            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); onSelect(previewHex) } }} />
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); confirmColor() } }} />
           {EyeDropper && (
             <Button size="icon" variant="secondary" aria-label="从屏幕吸取颜色" title="从屏幕吸取颜色"
               className="max-sm:hidden" onClick={() => void pickFromScreen()}>
@@ -141,6 +156,7 @@ export function ColorPickerDialog({ color, onClose, onSelect }: ColorPickerDialo
             </Button>
           )}
         </div>
+        {hexInvalid && <p id={hexErrorId} role="alert" className="text-sm text-danger">请输入 3 位或 6 位十六进制色值，例如 #A24E2C。</p>}
         <div className="grid grid-cols-3 gap-2">
           {(['R', 'G', 'B'] as const).map((label, index) => (
             <div key={label} className="relative">

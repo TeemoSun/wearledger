@@ -13,11 +13,9 @@ export const statusLabels: Record<GarmentStatus, string> = {
   active: '在穿', stored: '换季收纳', idle: '闲置', sold: '已售出', donated: '已送人', discarded: '已淘汰',
 }
 export const statuses = Object.keys(statusLabels) as GarmentStatus[]
-// F20: disposal states get grouped semantics — "in use" vs "out of wardrobe" — so the
-// six flat options stop reading as six parallel meanings.
 export const statusGroups: { group: string; hint?: string; statuses: GarmentStatus[] }[] = [
-  { group: '在用', hint: '计入在穿统计', statuses: ['active', 'stored', 'idle'] },
-  { group: '退出衣橱', hint: '不再计入在穿；已售出会按售价扣减净投入', statuses: ['sold', 'donated', 'discarded'] },
+  { group: '仍在衣橱', hint: '概览只统计在穿状态', statuses: ['active', 'stored', 'idle'] },
+  { group: '退出衣橱', hint: '已售出会按售价扣减净投入', statuses: ['sold', 'donated', 'discarded'] },
 ]
 export const sortLabels: Record<GarmentSort, string> = {
   purchase_date_desc: '最近购入', purchase_date_asc: '最早购入', price_desc: '购入价从高到低',

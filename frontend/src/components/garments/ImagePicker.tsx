@@ -1,5 +1,5 @@
 import * as Radix from '@radix-ui/react-dialog'
-import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { Camera, ImagePlus, Images, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
@@ -25,7 +25,7 @@ export function ImagePicker({
   placeholderPreview?: ReactNode
   previewSize?: 'small' | 'large'
   aside?: ReactNode
-  trigger?: (open: () => void, expanded: boolean) => ReactNode
+  trigger?: (open: (event: MouseEvent<HTMLButtonElement>) => void, expanded: boolean) => ReactNode
   onError?: (message: string) => void
 }) {
   const galleryInput = useRef<HTMLInputElement>(null)
@@ -45,8 +45,8 @@ export function ImagePicker({
     return () => URL.revokeObjectURL(url)
   }, [file])
 
-  function openMenu() {
-    focusTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  function openMenu(event: MouseEvent<HTMLButtonElement>) {
+    focusTarget.current = event.currentTarget
     setMenuOpen(true)
   }
 
@@ -103,7 +103,7 @@ export function ImagePicker({
               previewSize === 'large' ? 'w-20 sm:w-22' : 'w-16 sm:w-18',
               hasVisual && 'bg-panel',
             )}>
-            {url ? <img src={url} alt="待上传图片预览" className="size-full object-cover" />
+            {url ? <img src={url} alt="" width={80} height={100} className="size-full object-cover" />
               : existingPreview || placeholderPreview || (
                 <span className="flex flex-col items-center gap-1">
                   <ImagePlus size={20} strokeWidth={1.6} aria-hidden="true" />
@@ -119,8 +119,10 @@ export function ImagePicker({
           {file && (
             <button type="button" disabled={disabled} aria-label="移除待上传图片"
               onClick={() => { setError(''); onChange(null) }}
-              className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full border border-line bg-panel text-ink shadow-panel transition-colors hover:bg-subtle disabled:opacity-55">
-              <X size={13} aria-hidden="true" />
+              className="touch-square absolute -top-2 -right-2 grid size-8 place-items-center rounded-full hover:bg-subtle/50 disabled:opacity-55">
+              <span className="grid size-6 place-items-center rounded-full border border-line bg-panel text-ink shadow-panel">
+                <X size={13} aria-hidden="true" />
+              </span>
             </button>
           )}
         </div>
@@ -137,10 +139,11 @@ export function ImagePicker({
       {menuOpen && (
         <Radix.Root open onOpenChange={(open) => { if (!open) setMenuOpen(false) }}>
           <Radix.Portal>
-            <Radix.Overlay className="fixed inset-0 z-[80] bg-overlay max-sm:backdrop-blur-xs" />
+            <Radix.Overlay className="fixed inset-0 z-[80] bg-overlay" />
             <div className="pointer-events-none fixed inset-0 z-[80] grid place-items-center p-4 max-sm:items-end max-sm:p-0">
               <Radix.Content
-                className="dialog-enter dialog-sheet pointer-events-auto w-full max-w-sm overflow-hidden rounded-2xl border border-line bg-panel shadow-float max-sm:max-w-none max-sm:rounded-t-2xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0"
+                {...(!trigger ? { 'aria-describedby': undefined } : {})}
+                className="dialog-enter dialog-sheet pointer-events-auto max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-sheet border border-line bg-panel shadow-float max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0"
                 onOpenAutoFocus={(event) => {
                   event.preventDefault()
                   ;(event.currentTarget as HTMLElement).querySelector('button')?.focus()
@@ -151,7 +154,7 @@ export function ImagePicker({
                   else tileRef.current?.focus()
                 }}>
                 <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-control/35 sm:hidden" />
-                <Radix.Title className="sr-only">选择图片来源</Radix.Title>
+                <Radix.Title className="px-5 pt-3 text-base font-semibold">选择图片来源</Radix.Title>
                 {trigger && <Radix.Description className="sr-only">选图后会自动上传并开始 AI 录入。</Radix.Description>}
                 <div className="divide-y divide-line p-2 sm:p-2">
                   <button type="button" onClick={() => openSource('camera')}

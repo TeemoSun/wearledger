@@ -13,10 +13,3 @@ export function groupCategories(categories: Category[]) {
     return items ? [{ group, items }] : []
   })
 }
-
-export function categoryOptions(categories: Category[]) {
-  return groupCategories(categories).map(({ group, items }) => ({
-    group,
-    options: items.map((category) => ({ label: category.name, value: String(category.id) })),
-  }))
-}

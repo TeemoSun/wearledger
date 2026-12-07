@@ -445,7 +445,7 @@ export function ExtendedFields({
     <div className="grid grid-cols-2 gap-3">
       <div className="col-span-2">
         <p className="form-label" id={id + '-swatches'}>常用颜色</p>
-        <div role="group" aria-labelledby={id + '-swatches'} className="grid grid-cols-6 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-1">
+        <div role="group" aria-labelledby={id + '-swatches'} className="grid grid-cols-[repeat(auto-fit,minmax(44px,1fr))] gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-1">
           {swatches.map(({ label, hex: value }) => (
             <button
               key={value}

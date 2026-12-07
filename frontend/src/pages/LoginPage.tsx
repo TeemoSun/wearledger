@@ -57,7 +57,7 @@ export default function LoginPage() {
       <div className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 sm:right-6"><ThemeToggle /></div>
       <div className="grid w-full max-w-sm items-center lg:max-w-4xl lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-20">
         <div aria-hidden="true" className="hidden lg:grid lg:aspect-4/5 lg:place-items-center lg:overflow-hidden lg:rounded-[28px] lg:bg-rail">
-          <img src={coatImage} alt="" width={480} height={640} className="size-[84%] object-contain shadow-float" />
+          <img src={coatImage} alt="" width={480} height={640} className="size-[84%] object-contain" />
         </div>
         <div className="min-w-0">
           <Brand />
@@ -71,7 +71,7 @@ export default function LoginPage() {
               <label htmlFor="password" className="form-label">密码 <span aria-hidden="true" className="text-danger">*</span></label>
               <div className="relative">
                 <Input ref={password} id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required className="pr-12" {...controlError('password')} />
-                <Button variant="ghost" size="icon" className="absolute inset-y-0 right-0" aria-label={showPassword ? '隐藏密码' : '显示密码'} onClick={() => setShowPassword((value) => !value)}>
+                <Button variant="ghost" size="icon" className="absolute inset-y-0 right-0 h-full rounded-r-input" aria-label={showPassword ? '隐藏密码' : '显示密码'} onClick={() => setShowPassword((value) => !value)}>
                   {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
                 </Button>
               </div>

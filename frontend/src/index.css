@@ -5,7 +5,12 @@
 
 @theme inline {
   /* M3 断点（仅导航壳层使用）：expanded 840dp 起用 sidebar */
-  --breakpoint-nav: 840px;
+  --breakpoint-nav: 52.5rem;
+  --radius-badge: 8px;
+  --radius-input: 8px;
+  --radius-button: 12px;
+  --radius-card: 16px;
+  --radius-sheet: 28px;
   --color-canvas: var(--canvas);
   --color-rail: var(--rail);
   --color-panel: var(--panel);
@@ -34,6 +39,7 @@
   --color-brand-3: var(--brand-3);
   --shadow-panel: 0 1px 2px rgb(28 25 23 / 0.05), 0 1px 3px rgb(28 25 23 / 0.05);
   --shadow-float: 0 4px 10px rgb(24 20 15 / 0.1), 0 16px 40px rgb(24 20 15 / 0.18);
+  --drop-shadow-garment: 0 7px 8px rgb(28 22 25 / 0.22);
   --font-sans: "Schibsted Grotesk Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
 }
 
@@ -66,9 +72,7 @@
   --caution-bg: #faf0da;
   /* M3 状态层透明度（hover 8 / focus 10 / pressed 10 / drag 16） */
   --state-hover: 8%;
-  --state-focus: 10%;
   --state-pressed: 10%;
-  --state-drag: 16%;
   /* 品牌徽标三色（仅 logo 使用） */
   --brand-1: #8a3f2a;
   --brand-2: #b4643f;
@@ -80,7 +84,10 @@
   --winter: #4e5b7c;
   --series: #a24e2c;
   --series-alt: #5c6d63;
-  --silhouette: #5f5951;
+  --studio-light: var(--canvas);
+  --studio-edge: #e9e4da;
+  --studio-light-tint: 6%;
+  --studio-edge-tint: 13%;
   --category-0: #a24e2c;
   --category-1: #557f79;
   --category-2: #a96f68;
@@ -132,7 +139,10 @@
   --series: #e6a077;
   --series-alt: #8ba395;
   --focus: #e6a077;
-  --silhouette: #a8a095;
+  --studio-light: #39342c;
+  --studio-edge: #201d17;
+  --studio-light-tint: 14%;
+  --studio-edge-tint: 7%;
   /* Category data colors, dark variants: 13 passing colors lifted 8% toward white
      (M3 dark content-color convention), the 2 failing ones computed to ≥3.4:1
      (WCAG 1.4.11 non-text contrast on panel #232019). */
@@ -155,10 +165,9 @@
 }
 
 @layer base {
-  html { scrollbar-color: var(--control) var(--canvas); scroll-padding-block: 4.5rem 6rem; }
+  html { scrollbar-color: var(--control) var(--canvas); scroll-padding-block: 1rem calc(4.75rem + env(safe-area-inset-bottom)); }
   body {
     @apply m-0 bg-canvas font-sans text-ink antialiased tabular-nums;
-    min-width: 280px;
     caret-color: var(--accent);
   }
   button, a, input, select, textarea { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -173,6 +182,10 @@
   html { overscroll-behavior: none; }
 }
 
+@media (width >= 52.5rem) {
+  html { scroll-padding-block-end: 1rem; }
+}
+
 @keyframes dialog-in {
   from { opacity: 0; translate: 0 6px; }
   to { opacity: 1; translate: 0 0; }
@@ -185,14 +198,8 @@
 
 .garment-studio {
   background: radial-gradient(ellipse at 45% 35%,
-    color-mix(in srgb, var(--garment-tint) 6%, #faf9f7),
-    color-mix(in srgb, var(--garment-tint) 13%, #e9e4da));
-}
-
-.dark .garment-studio {
-  background: radial-gradient(ellipse at 45% 35%,
-    color-mix(in srgb, var(--garment-tint) 14%, #39342c),
-    color-mix(in srgb, var(--garment-tint) 7%, #201d17));
+    color-mix(in srgb, var(--garment-tint) var(--studio-light-tint), var(--studio-light)),
+    color-mix(in srgb, var(--garment-tint) var(--studio-edge-tint), var(--studio-edge)));
 }
 
 @keyframes garment-preview-in {
@@ -205,17 +212,10 @@
   to { opacity: 1; transform: translateX(0); }
 }
 
-@keyframes tab-slide-left {
-  from { opacity: 0.35; transform: translateX(-24px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .garment-preview-enter { animation: garment-preview-in 320ms cubic-bezier(0.16, 1, 0.3, 1); }
   .tab-slide-right { animation: tab-slide-right 240ms cubic-bezier(0.16, 1, 0.3, 1); }
-  .tab-slide-left { animation: tab-slide-left 240ms cubic-bezier(0.16, 1, 0.3, 1); }
   .dialog-enter { animation: dialog-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
-  .sheet-enter { animation: sheet-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
   @media (width < 40rem) {
     .dialog-sheet { animation-name: sheet-in; }
   }
@@ -223,13 +223,28 @@
 
 @layer components {
   .form-label { @apply mb-1.5 block text-sm font-medium text-ink; }
+  .field-control { @apply min-h-14 text-base/6; }
+  .field-control-compact { @apply min-h-10; }
+  @media (width >= 40rem) and (pointer: fine) and (not (any-pointer: coarse)) {
+    .field-control { @apply min-h-10 text-sm/5; }
+  }
   .choice { @apply inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-dim hover:bg-subtle hover:text-ink; }
   .choice[aria-pressed="true"], .choice[data-state="active"] { @apply bg-mark text-accent-ink; }
   .data-row { @apply border-b border-line last:border-b-0; }
   .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
   .hue-slider {
-    @apply block h-3 w-full cursor-pointer appearance-none rounded-full;
-    background: linear-gradient(to right, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00);
+    @apply block h-11 w-full cursor-pointer appearance-none rounded-input bg-transparent;
+    --hue-track: linear-gradient(to right, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00);
+  }
+  .hue-slider::-webkit-slider-runnable-track {
+    height: 0.75rem;
+    border-radius: 9999px;
+    background: var(--hue-track);
+  }
+  .hue-slider::-moz-range-track {
+    height: 0.75rem;
+    border-radius: 9999px;
+    background: var(--hue-track);
   }
   .hue-slider::-webkit-slider-thumb {
     -webkit-appearance: none;
@@ -252,7 +267,8 @@
   }
 }
 
-@media (pointer: coarse), (max-width: 639px) {
-  .touch-target, .choice { min-height: 44px; }
-  .touch-square { min-width: 44px; min-height: 44px; }
+@media (any-pointer: coarse), (width < 40rem) {
+  .touch-target, .choice, .calendar-day { min-height: 44px; }
+  .touch-target, .choice, .touch-square { min-width: 44px; }
+  .touch-square { min-height: 44px; }
 }

@@ -1,12 +1,12 @@
 import * as Radix from '@radix-ui/react-dialog'
 import { ChevronDown, SlidersHorizontal, X } from 'lucide-react'
-import { useId, useRef, useState, type ComponentProps } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Select } from '@/components/ui/Select'
 import { defaultSort, seasons, seasonInfo, sorts, sortLabels, statuses, statusLabels } from '@/lib/catalog'
 import { cn } from '@/lib/cn'
 import { number } from '@/lib/format'
-import type { GarmentSort, GarmentStatus, Season } from '@/types/api'
+import type { Category, GarmentSort, GarmentStatus, Season } from '@/types/api'
+import { GarmentCategoryPicker } from './GarmentCategoryPicker'
 
 interface WardrobeFilterSheetProps {
   season: Season | ''
@@ -15,7 +15,7 @@ interface WardrobeFilterSheetProps {
   sort: GarmentSort
   activeCount: number
   total?: number
-  categoryOptions: ComponentProps<typeof Select>['options']
+  categories: Category[]
   onChange: (key: 'season' | 'category_id' | 'status' | 'sort', value: string) => void
   onReset: () => void
 }
@@ -23,7 +23,7 @@ interface WardrobeFilterSheetProps {
 const pill = 'choice min-h-11 rounded-full border border-line px-3 text-ink aria-pressed:border-accent/40 aria-pressed:text-accent-ink'
 
 export function WardrobeFilterSheet({
-  season, category, status, sort, activeCount, total, categoryOptions, onChange, onReset,
+  season, category, status, sort, activeCount, total, categories, onChange, onReset,
 }: WardrobeFilterSheetProps) {
   const [open, setOpen] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
@@ -41,7 +41,7 @@ export function WardrobeFilterSheet({
         <Radix.Overlay className="fixed inset-0 z-50 bg-overlay" />
         <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
           <Radix.Content aria-describedby={undefined}
-            className="sheet-enter pointer-events-auto flex max-h-[85dvh] w-full max-w-md min-w-0 flex-col overflow-hidden rounded-t-[28px] rounded-b-none border border-line bg-panel text-ink shadow-float sm:rounded-2xl"
+            className="dialog-enter dialog-sheet pointer-events-auto flex max-h-[85dvh] w-full max-w-md min-w-0 flex-col overflow-hidden rounded-sheet rounded-b-none border border-line bg-panel text-ink shadow-float sm:rounded-sheet"
             onOpenAutoFocus={(event) => {
               event.preventDefault()
               title.current?.focus({ preventScroll: true })
@@ -66,8 +66,8 @@ export function WardrobeFilterSheet({
               </fieldset>
               <div>
                 <label htmlFor={categoryId} className="form-label">衣物品类</label>
-                <Select id={categoryId} label="衣物品类" value={category ? String(category) : 'all'}
-                  options={categoryOptions} onChange={(value) => onChange('category_id', value === 'all' ? '' : value)} />
+                <GarmentCategoryPicker id={categoryId} categories={categories} selected={categories.find((item) => item.id === category)}
+                  onSelect={(item) => onChange('category_id', String(item.id))} onClear={() => onChange('category_id', '')} />
               </div>
               <fieldset>
                 <legend className="form-label">衣物状态</legend>
@@ -77,19 +77,17 @@ export function WardrobeFilterSheet({
                     aria-pressed={status === key} onClick={() => onChange('status', key)}>{statusLabels[key]}</button>)}
                 </div>
               </fieldset>
+              <details open={sort !== defaultSort} className="border-t border-line">
+                <summary className="touch-target flex min-h-11 cursor-pointer list-none items-center justify-between py-2 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
+                  <span>排序方式<span className="ml-2 text-xs font-normal text-dim">{sortLabels[sort]}</span></span>
+                  <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-dim motion-safe:transition-transform [details[open]>summary>&]:rotate-180" />
+                </summary>
+                <div role="group" aria-label="排序方式" className="grid grid-cols-2 gap-1.5 pb-1">
+                  {sorts.map((key) => <button key={key} type="button" className={pill}
+                    aria-pressed={sort === key} onClick={() => onChange('sort', key)}>{sortLabels[key]}</button>)}
+                </div>
+              </details>
             </div>
-            {/* Sorting is secondary to filtering: keep it collapsed unless the user opens it or has
-                already picked a non-default order. */}
-            <details open={sort !== defaultSort} className="shrink-0 border-t border-line px-4">
-              <summary className="touch-target flex min-h-11 cursor-pointer list-none items-center justify-between py-2 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
-                <span>排序方式<span className="ml-2 text-xs font-normal text-dim">{sort === defaultSort ? '最近购入' : sortLabels[sort]}</span></span>
-                <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-dim motion-safe:transition-transform [details[open]>summary>&]:rotate-180" />
-              </summary>
-              <div role="group" aria-label="排序方式" className="grid grid-cols-2 gap-1.5 pb-4">
-                {sorts.map((key) => <button key={key} type="button" className={pill}
-                  aria-pressed={sort === key} onClick={() => onChange('sort', key)}>{sortLabels[key]}</button>)}
-              </div>
-            </details>
             <div className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-2 border-t border-line bg-panel px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <Button className="px-5" disabled={activeCount === 0} onClick={onReset}>重置</Button>
               <Radix.Close asChild>

@@ -3,7 +3,6 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { aiJobsPath, deleteAIJob, retryAIJob, uploadAIJob, type AIJob, type AIJobs } from '@/api/ai'
 import { errorMessage } from '@/api/client'
-import { categoryOptions } from '@/components/garments/categoryOptions'
 import { ImagePicker } from '@/components/garments/ImagePicker'
 import { GarmentCollection } from '@/components/garments/GarmentCollection'
 import { WardrobeFilterSheet } from '@/components/garments/WardrobeFilterSheet'
@@ -35,7 +34,6 @@ const GarmentFormDialog = lazy(loadGarmentFormDialog)
 
 
 const pageSize = 24
-const all = 'all'
 const emptyCategories: Category[] = []
 const emptyPending: ReadonlySet<number> = new Set()
 const hasRunningJobs = (data: AIJobs) => data.jobs.some((item) => item.status === 'queued' || item.status === 'running')
@@ -64,9 +62,9 @@ export default function WardrobePage() {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null
       const typing = target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-      if (event.key === '/' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (event.key === '/' && !event.defaultPrevented && !typing && !target?.closest('[role="dialog"], [role="alertdialog"]') && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault()
-        const field = window.matchMedia('(min-width: 840px)').matches ? desktopSearch.current : mobileSearch.current
+        const field = window.matchMedia('(min-width: 52.5rem)').matches ? desktopSearch.current : mobileSearch.current
         field?.focus({ preventScroll: true })
         field?.select()
       }
@@ -115,23 +113,24 @@ export default function WardrobePage() {
   const currency = preferences?.currency_symbol ?? '¥'
   const categories = catalog.data ?? emptyCategories
   const categoryMap = useMemo(() => new Map(categories.map((item) => [item.id, item])), [categories])
-  const categoryFilterOptions = useMemo(() => [{ value: all, label: '全部品类' }, ...categoryOptions(categories)], [categories])
   const [editor, setEditor] = useState<{ garment?: Garment }>()
   const formDraft = useDraftState()
   const detailDraft = useDraftState()
   const batchDraft = useDraftState()
+  const [batch, setBatch] = useState<Garment[]>()
   const busy = formDraft.busy || detailDraft.busy || batchDraft.busy
   const protection = useDraftProtection(({ currentLocation, nextLocation }) => {
     const active = [formDraft, detailDraft, batchDraft].some(({ current }) => current.current.dirty || current.current.busy)
     return active && (currentLocation.pathname !== nextLocation.pathname
       || detailId !== positiveId(new URLSearchParams(nextLocation.search).get('garment')))
-  }, busy || formDraft.dirty || detailDraft.dirty, busy, () => {
+  }, busy || formDraft.dirty || detailDraft.dirty || batchDraft.dirty, busy, () => {
     formDraft.clear()
     detailDraft.clear()
+    batchDraft.clear()
+    setBatch(undefined)
     setEditor(undefined)
   })
   const [detailVersion, setDetailVersion] = useState(0)
-  const [batch, setBatch] = useState<Garment[]>()
   const [selection, setSelection] = useState<{ scope: string; items: ReadonlyMap<number, Garment> }>()
   const selected = selection?.scope === selectionScope ? selection.items : undefined
   const pages = wardrobe.data ? Math.max(1, Math.ceil(wardrobe.data.total / wardrobe.data.page_size)) : 1
@@ -198,6 +197,11 @@ export default function WardrobePage() {
   function closeDetail() {
     detailDraft.clear()
     update('garment', '', false, true)
+  }
+
+  function closeBatch() {
+    batchDraft.clear()
+    setBatch(undefined)
   }
 
   function openBatch() {
@@ -322,7 +326,7 @@ export default function WardrobePage() {
   return (
     <>
       <PageHeading title="衣橱">
-        <Button variant="primary" onClick={() => setEditor({})} onFocus={() => void loadGarmentFormDialog()} onPointerEnter={() => void loadGarmentFormDialog()}
+        <Button variant={selected ? 'secondary' : 'primary'} onClick={() => setEditor({})} onFocus={() => void loadGarmentFormDialog()} onPointerEnter={() => void loadGarmentFormDialog()}
           disabled={!categories.length} className={headingAction}>
           <Plus size={17} className="shrink-0" aria-hidden="true" />添加衣物
         </Button>
@@ -361,7 +365,7 @@ export default function WardrobePage() {
           <div className="relative min-w-0 flex-1">
             <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim" />
             <Input ref={desktopSearch} type="search" name="q" aria-label="搜索衣物" placeholder="搜索名称、品牌或颜色…（按 / 聚焦）" value={q}
-              onChange={(event) => update('q', event.target.value, true, true)} className="bg-rail/60 pl-9 focus:bg-panel" />
+              onChange={(event) => update('q', event.target.value, true, true)} className="field-control-compact bg-rail/60 pl-9 focus:bg-panel" />
           </div>
           <div role="group" aria-label="衣橱视图" className="flex gap-0.5 rounded-lg bg-rail p-0.5">
             {viewButtons}
@@ -372,7 +376,7 @@ export default function WardrobePage() {
           {/* F3/F21: the desktop filter row no longer hosts 8 controls. Season/category/status/
               sort live in the same drawer the phone uses; this row stays scannable. */}
           <WardrobeFilterSheet season={season} category={category} status={status} sort={sort} activeCount={activeChips.length}
-            categoryOptions={categoryFilterOptions} total={stale || wardrobe.error ? undefined : wardrobe.data?.total}
+            categories={categories} total={stale || wardrobe.error ? undefined : wardrobe.data?.total}
             onChange={(key, value) => update(key, key === 'sort' && value === defaultSort ? '' : value, true)}
             onReset={resetSheetFilters} />
         </div>
@@ -382,7 +386,7 @@ export default function WardrobePage() {
           <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim" />
           <Input ref={mobileSearch} type="search" name="q" aria-label="搜索衣物" placeholder="搜索衣物…" value={q}
             onChange={(event) => update('q', event.target.value, true, true)}
-            className={cn('h-11 bg-rail/60 pl-9 focus:bg-panel [&::-webkit-search-cancel-button]:hidden', q && 'pr-11')} />
+            className={cn('field-control-compact bg-rail/60 pl-9 focus:bg-panel [&::-webkit-search-cancel-button]:hidden', q && 'pr-11')} />
           {q && <Button variant="ghost" size="icon" aria-label="清空搜索" className="absolute inset-y-0 right-0 size-11 rounded-xl"
             onClick={() => {
               mobileSearch.current?.focus({ preventScroll: true })
@@ -391,7 +395,7 @@ export default function WardrobePage() {
             }}><X size={17} aria-hidden="true" /></Button>}
         </div>
         <WardrobeFilterSheet season={season} category={category} status={status} sort={sort} activeCount={activeChips.length}
-          categoryOptions={categoryFilterOptions} total={stale || wardrobe.error ? undefined : wardrobe.data?.total}
+          categories={categories} total={stale || wardrobe.error ? undefined : wardrobe.data?.total}
           onChange={(key, value) => update(key, key === 'sort' && value === defaultSort ? '' : value, true)}
           onReset={resetSheetFilters} />
       </div>
@@ -406,7 +410,7 @@ export default function WardrobePage() {
           {/* R1: desktop keeps the active filters visible — the drawer button only shows a
               count, so the summary chips render inline here (the phone renders them below). */}
           {activeChips.map(({ key, label }) => <button key={key} type="button" aria-label={`移除${label}`} title={`移除${label}`}
-            className="hidden max-w-44 shrink-0 items-center gap-1 rounded-full border border-accent/40 bg-mark px-2 py-0.5 text-xs/4 font-medium text-accent-ink hover:border-accent nav:inline-flex"
+            className="touch-target hidden min-h-8 max-w-44 shrink-0 items-center gap-1 rounded-full border border-accent/40 bg-mark px-2 py-0.5 text-xs/4 font-medium text-accent-ink hover:border-accent nav:inline-flex"
             onClick={() => update(key, '', true)}>
             <span className="truncate">{label}</span><X size={12} className="shrink-0" aria-hidden="true" />
           </button>)}
@@ -452,8 +456,7 @@ export default function WardrobePage() {
         }} />
         : !stale && page <= pages && <Card><EmptyState title={hasFilters ? '没有符合条件的衣物' : '衣橱还是空的'} icon={Shirt}
             description={hasFilters ? '试试缩短关键词或清空筛选。' : '添加第一件衣物，开始管理你的衣橱。'}>
-            {hasFilters ? <Button onClick={clearFilters}>清空筛选</Button>
-              : categories.length > 0 && <Button variant="primary" onClick={() => setEditor({})}>添加衣物</Button>}
+            {hasFilters && <Button onClick={clearFilters}>清空筛选</Button>}
           </EmptyState></Card>)}
       {wardrobe.data && pages > 1 && <nav aria-label="衣橱分页" className="mt-5 flex flex-wrap items-center justify-end gap-2">
         <Button size="small" disabled={stale || page <= 1} onClick={() => update('page', page === 2 ? '' : String(page - 1))}><ArrowLeft size={15} aria-hidden="true" />上一页</Button>
@@ -484,10 +487,11 @@ export default function WardrobePage() {
           }} />}
       </Suspense>
       <Suspense fallback={null}>
-        {batch && <BatchStatusDialog selected={batch} currency={currency} draft={batchDraft} onClose={() => setBatch(undefined)}
+        {batch && <BatchStatusDialog selected={batch} currency={currency} draft={batchDraft} onClose={() => protection.requestClose(batchDraft, closeBatch)}
           onConflict={() => { setSelection(undefined); wardrobe.reload() }}
+          onRestored={wardrobe.reload}
           onSaved={() => {
-            setBatch(undefined)
+            closeBatch()
             setSelection(undefined)
             wardrobe.reload()
           }} />}

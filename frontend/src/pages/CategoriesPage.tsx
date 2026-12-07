@@ -134,9 +134,7 @@ export default function CategoriesPage() {
       </PageHeading>
       {error && <Card className="mb-4"><ErrorState message={error} retry={reload} /></Card>}
       {loading && !data && <Card><LoadingState /></Card>}
-      {data?.length === 0 && <Card><EmptyState title="还没有品类" description="添加一个品类，衣物入库时就能归类。" icon={Tags}>
-        <Button variant="primary" onClick={() => setEditor({})}>添加品类</Button>
-      </EmptyState></Card>}
+      {data?.length === 0 && <Card><EmptyState title="还没有品类" description="添加一个品类，衣物入库时就能归类。" icon={Tags} /></Card>}
       {data && data.length > 0 && <div className="max-w-4xl space-y-5">
         {groupCategories(data).map(({ group, items }) => {
           const Icon = groupIcons[group]

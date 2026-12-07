@@ -34,7 +34,7 @@ export function Select({ value, onChange, options, label, id, ref, name, placeho
         <Radix.Icon asChild><ChevronDown aria-hidden="true" className="size-4 shrink-0 text-dim" /></Radix.Icon>
       </Radix.Trigger>
       <Radix.Portal>
-        <Radix.Content position="popper" sideOffset={5} collisionPadding={12} className="z-[60] max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) max-w-[calc(100vw-24px)] overflow-hidden rounded-lg border border-line bg-panel text-ink shadow-float">
+        <Radix.Content position="popper" sideOffset={5} collisionPadding={12} className="z-[60] max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) max-w-[calc(100vw-24px)] overflow-hidden rounded-input border border-line bg-panel text-ink shadow-float">
           <Radix.ScrollUpButton className="grid place-items-center py-1"><ChevronUp aria-hidden="true" size={16} /></Radix.ScrollUpButton>
           <Radix.Viewport className="p-1">
             {options.map((option) => 'group' in option
@@ -53,7 +53,7 @@ export function Select({ value, onChange, options, label, id, ref, name, placeho
 
 function Option({ value, label }: SelectOption) {
   return (
-    <Radix.Item value={value} className="touch-target relative flex min-h-9 cursor-default items-center rounded-md py-2 pr-8 pl-3 text-sm wrap-anywhere outline-none select-none data-highlighted:bg-mark data-highlighted:text-accent data-[state=checked]:font-semibold">
+    <Radix.Item value={value} className="touch-target relative flex min-h-9 cursor-default items-center rounded-md py-2 pr-8 pl-3 text-sm wrap-anywhere outline-none select-none data-highlighted:bg-mark data-highlighted:text-accent-ink data-highlighted:ring-2 data-highlighted:ring-focus data-highlighted:ring-inset data-[state=checked]:font-semibold">
       <Radix.ItemText>{label}</Radix.ItemText>
       <Radix.ItemIndicator className="absolute right-2"><Check size={16} aria-hidden="true" /></Radix.ItemIndicator>
     </Radix.Item>

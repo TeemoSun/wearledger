@@ -444,7 +444,7 @@ export function GarmentFormDialog({ garment, categories, draft, onClose, onChang
           <>
             <WizardStepper step={step} maxVisited={maxVisited} onSelectStep={goToStep} disabled={busy} />
             <div key={WIZARD_STEPS[step].key}
-              className={cn('min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain scroll-py-3', step > 0 && 'motion-safe:animate-[tab-slide-right_240ms_cubic-bezier(0.16,1,0.3,1)]')}>
+              className={cn('min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain scroll-py-3', step > 0 && 'tab-slide-right')}>
               <fieldset disabled={busy} className="min-w-0 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
                 <h3 className="sr-only">{WIZARD_STEPS[step].title}</h3>
                 {wizardStepsContent[step]}

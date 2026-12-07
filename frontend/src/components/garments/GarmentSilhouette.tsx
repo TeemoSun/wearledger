@@ -114,7 +114,7 @@ export function GarmentSilhouette({
         key={kind}
         viewBox="0 0 240 280"
         focusable="false"
-        className={cn('block', variant === 'compact' ? 'size-[94%]' : 'size-[87%] max-w-72 drop-shadow-[0_7px_8px_#1c161938]',
+        className={cn('block', variant === 'compact' ? 'size-[94%]' : 'size-[87%] max-w-72 drop-shadow-garment',
           variant !== 'compact' && 'garment-preview-enter')}
       >
         <defs>

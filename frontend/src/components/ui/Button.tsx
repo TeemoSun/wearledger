@@ -6,10 +6,10 @@ import { cn } from '@/lib/cn'
 // Heights: normal 40 (md.comp.button.container.height), large 56 (M3 Expressive),
 // small 32 (pointer:fine dense scenes only; touch env falls back to 44 via .touch-target).
 const variants = {
-  primary: 'border-transparent bg-key text-key-ink hover:bg-key-hover',
-  secondary: 'border-line bg-panel text-ink shadow-panel hover:border-control hover:bg-subtle',
-  ghost: 'border-transparent text-dim hover:bg-subtle hover:text-ink',
-  danger: 'border-transparent bg-danger-bg text-danger hover:border-danger',
+  primary: 'border-transparent bg-key text-key-ink hover:bg-key-hover active:bg-key-hover',
+  secondary: 'border-line bg-panel text-ink hover:border-control hover:bg-subtle active:bg-[color-mix(in_srgb,var(--ink)_var(--state-pressed),var(--panel))]',
+  ghost: 'border-transparent text-dim hover:bg-[color-mix(in_srgb,var(--ink)_var(--state-hover),transparent)] hover:text-ink active:bg-[color-mix(in_srgb,var(--ink)_var(--state-pressed),transparent)]',
+  danger: 'border-transparent bg-danger-bg text-danger hover:border-danger active:border-danger',
 }
 
 const sizes = {
@@ -20,7 +20,7 @@ const sizes = {
 }
 
 export function buttonClass(variant: keyof typeof variants = 'secondary', size: keyof typeof sizes = 'normal', className?: string) {
-  return cn('touch-target inline-flex items-center justify-center gap-2 rounded-xl border text-sm leading-5 font-medium disabled:cursor-not-allowed disabled:opacity-55',
+  return cn('touch-target inline-flex items-center justify-center gap-2 rounded-button border text-sm leading-5 font-medium disabled:cursor-not-allowed disabled:opacity-55',
     variants[variant], sizes[size], className)
 }
 
@@ -32,7 +32,7 @@ interface ButtonProps extends ComponentPropsWithRef<'button'> {
 
 export function Button({ variant, size, className, busy, disabled, children, type = 'button', ...props }: ButtonProps) {
   return (
-    <button type={type} className={buttonClass(variant, size, className)} disabled={disabled || busy} {...props}>
+    <button type={type} className={buttonClass(variant, size, className)} aria-busy={busy || undefined} disabled={disabled || busy} {...props}>
       {busy && <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />}
       {children}
     </button>

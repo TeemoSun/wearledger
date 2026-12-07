@@ -42,8 +42,12 @@ function seasonText(garment: Garment) {
   return garment.seasons.length === 4 ? '四季' : (garment.seasons.map((season) => seasonInfo[season].short).join('、') || '—')
 }
 
+function PurchaseDate({ value, className }: { value: string; className?: string }) {
+  return value ? <time dateTime={value} className={className}>{date(value)}</time> : <span className={className}>—</span>
+}
+
 function MobileLedger({ entries, categories, currency, detailHref, preloadDetail, selection, retryingJobs, onRetryJob, onRemoveJob }: ViewProps) {
-  return <ul aria-label="衣物清单" className="rounded-xl border border-line bg-panel shadow-panel md:hidden">
+  return <ul aria-label="衣物清单" className="rounded-card border border-line bg-panel md:hidden">
     {entries.map((entry) => {
       if ('job' in entry) return <li key={entry.key} className="data-row grid min-h-16 grid-cols-[auto_minmax(0,1fr)] items-start gap-2 px-2.5 py-2.5">
         <IntakePhoto job={entry.job} compact />
@@ -74,7 +78,7 @@ function MobileLedger({ entries, categories, currency, detailHref, preloadDetail
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line px-0.5 pt-2 text-xs text-dim">
         <StatusBadge status={garment.status} />
         <span>{seasonText(garment)}</span>
-        <time dateTime={garment.purchase_date} className="ml-auto">{date(garment.purchase_date)}</time>
+        <PurchaseDate value={garment.purchase_date} className="ml-auto" />
       </div>
     </li>
     })}
@@ -85,10 +89,10 @@ function GarmentTable(props: ViewProps) {
   const { entries, categories, currency, detailHref, preloadDetail, selection, retryingJobs, onRetryJob, onRemoveJob } = props
   return <>
     <MobileLedger {...props} />
-    <div className="hidden overflow-x-auto rounded-xl border border-line bg-panel shadow-panel md:block" tabIndex={0} role="region" aria-label="衣物表格">
+    <div className="hidden overflow-x-auto rounded-card border border-line bg-panel md:block" tabIndex={0} role="region" aria-label="衣物表格">
       <table className="w-full min-w-[36rem] border-collapse text-left text-sm tabular-nums">
         <caption className="sr-only">衣物清单</caption>
-        <thead className="border-b border-line bg-rail text-xs text-dim">
+        <thead className="border-b border-line bg-rail text-[0.6875rem]/4 text-dim">
           <tr>
             {selection && <th scope="col" className="w-11"><span className="sr-only">选择衣物</span></th>}
             <th scope="col" className="px-3 py-3">衣物</th>
@@ -118,7 +122,7 @@ function GarmentTable(props: ViewProps) {
               {selection && <td className="pl-2"><Selection garment={garment} selection={selection} /></td>}
               <th scope="row" className="max-w-64 px-3 py-2.5 text-left font-normal">
                 <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail}
-                  className="group flex items-center gap-2.5 rounded-md">
+                  className="touch-target group flex items-center gap-2.5 rounded-md">
                   <GarmentImage garment={garment} category={category} variant="compact" className="size-10 shrink-0 rounded-md border border-line" />
                   <div className="min-w-0">
                     <p className="line-clamp-2 font-semibold wrap-anywhere group-hover:text-accent">{garment.name}</p>
@@ -128,7 +132,7 @@ function GarmentTable(props: ViewProps) {
               </th>
               <td className="px-2 py-2.5 text-xs whitespace-nowrap text-dim">{seasonText(garment)}</td>
               <td className="px-2 py-2.5 whitespace-nowrap"><StatusBadge status={garment.status} /></td>
-              <td className="px-2 py-2.5 whitespace-nowrap text-dim"><time dateTime={garment.purchase_date}>{date(garment.purchase_date)}</time></td>
+              <td className="px-2 py-2.5 whitespace-nowrap text-dim"><PurchaseDate value={garment.purchase_date} /></td>
               <td className="max-w-40 px-3 py-2.5 text-right font-semibold wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</td>
             </tr>
           })}
@@ -148,11 +152,11 @@ function GarmentGallery({ entries, categories, currency, detailHref, preloadDeta
       // F1: when the category name equals the garment name (seed data habit), showing both
       // reads as a stutter — the fact line carries the season only in that case.
       const categoryLabel = category && category.name !== garment.name ? category.name : ''
-      return <article key={entry.key} className="relative flex min-w-0 flex-col rounded-2xl has-checked:bg-mark">
-        <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail} className="group block min-w-0 rounded-2xl">
+      return <article key={entry.key} className="relative flex min-w-0 flex-col rounded-card has-checked:bg-mark">
+        <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail} className="group block min-w-0 rounded-card">
           <div className="relative">
-            <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} className="rounded-2xl ring-1 ring-line ring-inset" />
-            {garment.status !== 'active' && <span className="absolute right-2 bottom-2 rounded-lg bg-panel shadow-panel"><StatusBadge status={garment.status} /></span>}
+            <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} className="rounded-card ring-1 ring-line ring-inset" />
+            {garment.status !== 'active' && <span className="absolute right-2 bottom-2 rounded-badge bg-panel shadow-panel"><StatusBadge status={garment.status} /></span>}
           </div>
           <div className="min-w-0 px-0.5 pt-2.5 pb-1.5">
             <h2 className="truncate text-base/6 font-medium tracking-[0.01em] text-ink group-hover:text-accent">{garment.name}</h2>
@@ -171,7 +175,7 @@ function GarmentGallery({ entries, categories, currency, detailHref, preloadDeta
             </div>
             <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-5 text-dim">
               <dt>购入日期</dt>
-              <dd className="min-w-0 font-medium wrap-anywhere"><time dateTime={garment.purchase_date}>{date(garment.purchase_date)}</time></dd>
+              <dd className="min-w-0 font-medium wrap-anywhere"><PurchaseDate value={garment.purchase_date} /></dd>
             </div>
           </dl>
         </div>
