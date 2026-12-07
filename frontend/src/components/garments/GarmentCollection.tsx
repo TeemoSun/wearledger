@@ -29,6 +29,8 @@ interface CollectionProps {
 type Entry = { key: string; garment: Garment } | { key: string; job: AIJob }
 type ViewProps = Omit<CollectionProps, 'view' | 'items' | 'aiJobs'> & { entries: Entry[] }
 
+const ledgerRow = 'border-b border-control/55 last:border-b-0'
+
 function Selection({ garment, selection, className }: {
   garment: Garment; selection: NonNullable<CollectionProps['selection']>; className?: string
 }) {
@@ -49,13 +51,13 @@ function PurchaseDate({ value, className }: { value: string; className?: string 
 function MobileLedger({ entries, categories, currency, detailHref, preloadDetail, selection, retryingJobs, onRetryJob, onRemoveJob }: ViewProps) {
   return <ul aria-label="衣物清单" className="rounded-card border border-line bg-panel md:hidden">
     {entries.map((entry) => {
-      if ('job' in entry) return <li key={entry.key} className="data-row grid min-h-16 grid-cols-[auto_minmax(0,1fr)] items-start gap-2 px-2.5 py-2.5">
+      if ('job' in entry) return <li key={entry.key} className={cn(ledgerRow, 'grid min-h-16 grid-cols-[auto_minmax(0,1fr)] items-start gap-2 p-3')}>
         <IntakePhoto job={entry.job} compact />
         <div className="min-w-0 flex-1"><IntakeStatus job={entry.job} /></div>
         <IntakeActions job={entry.job} retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} onRemove={onRemoveJob} className="col-start-2" />
       </li>
       const { garment } = entry
-      return <li key={entry.key} className="data-row px-2.5 py-2.5 has-checked:bg-mark">
+      return <li key={entry.key} className={cn(ledgerRow, 'p-3 has-checked:bg-mark')}>
       <div className="flex items-start gap-2">
         {selection && <Selection garment={garment} selection={selection} className="shrink-0" />}
         <div className="min-w-0 flex-1">
@@ -92,7 +94,7 @@ function GarmentTable(props: ViewProps) {
     <div className="hidden overflow-x-auto rounded-card border border-line bg-panel md:block" tabIndex={0} role="region" aria-label="衣物表格">
       <table className="w-full min-w-[36rem] border-collapse text-left text-sm tabular-nums">
         <caption className="sr-only">衣物清单</caption>
-        <thead className="border-b border-line bg-rail text-[0.6875rem]/4 text-dim">
+        <thead className="border-b border-control/55 bg-rail text-[0.6875rem]/4 text-dim">
           <tr>
             {selection && <th scope="col" className="w-11"><span className="sr-only">选择衣物</span></th>}
             <th scope="col" className="px-3 py-3">衣物</th>
@@ -104,7 +106,7 @@ function GarmentTable(props: ViewProps) {
         </thead>
         <tbody>
           {entries.map((entry) => {
-            if ('job' in entry) return <tr key={entry.key} className="data-row">
+            if ('job' in entry) return <tr key={entry.key} className={ledgerRow}>
               {selection && <td />}
               <td className="px-3 py-2.5" colSpan={4}>
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -118,7 +120,7 @@ function GarmentTable(props: ViewProps) {
             </tr>
             const { garment } = entry
             const category = categories.get(garment.category_id)
-            return <tr key={entry.key} className="data-row hover:bg-canvas has-checked:bg-mark">
+            return <tr key={entry.key} className={cn(ledgerRow, 'hover:bg-canvas has-checked:bg-mark')}>
               {selection && <td className="pl-2"><Selection garment={garment} selection={selection} /></td>}
               <th scope="row" className="max-w-64 px-3 py-2.5 text-left font-normal">
                 <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail}
@@ -149,36 +151,34 @@ function GarmentGallery({ entries, categories, currency, detailHref, preloadDeta
         retrying={retryingJobs?.has(entry.job.id)} onRetry={onRetryJob} onRemove={onRemoveJob} />
       const { garment } = entry
       const category = categories.get(garment.category_id)
-      // F1: when the category name equals the garment name (seed data habit), showing both
-      // reads as a stutter — the fact line carries the season only in that case.
       const categoryLabel = category && category.name !== garment.name ? category.name : ''
-      return <article key={entry.key} className="relative flex min-w-0 flex-col rounded-card has-checked:bg-mark">
-        <Link to={detailHref(garment.id)} onFocus={preloadDetail} onPointerEnter={preloadDetail} className="group block min-w-0 rounded-card">
+      const titleId = `garment-title-${garment.id}`
+      return <article key={entry.key} className="relative flex min-w-0 flex-col overflow-hidden rounded-card border border-line bg-panel has-checked:border-accent has-checked:bg-mark">
+        <Link to={detailHref(garment.id)} aria-labelledby={titleId} onFocus={preloadDetail} onPointerEnter={preloadDetail}
+          className="group flex min-w-0 flex-1 flex-col rounded-card focus-visible:-outline-offset-2">
           <div className="relative">
-            <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} className="rounded-card ring-1 ring-line ring-inset" />
+            <GarmentImage garment={garment} category={category} decorative priority={index === 0 ? 'high' : 'auto'} />
             {garment.status !== 'active' && <span className="absolute right-2 bottom-2 rounded-badge bg-panel shadow-panel"><StatusBadge status={garment.status} /></span>}
           </div>
-          <div className="min-w-0 px-0.5 pt-2.5 pb-1.5">
-            <h2 className="truncate text-base/6 font-medium tracking-[0.01em] text-ink group-hover:text-accent">{garment.name}</h2>
+          <div className="flex min-w-0 flex-1 flex-col border-t border-line p-3">
+            <h2 id={titleId} className="truncate text-base/6 font-medium tracking-[0.01em] text-ink group-hover:text-accent">{garment.name}</h2>
             <p className="mt-0.5 truncate text-xs/4 text-dim">
               {categoryLabel && <><span title={categoryLabel}>{categoryLabel}</span><span aria-hidden="true" className="px-1">·</span></>}
               <span>{seasonText(garment)}</span>
             </p>
+            <dl className="mt-auto min-w-0 pt-2">
+              <div>
+                <dt className="sr-only">购入金额</dt>
+                <dd className="text-base/6 font-bold tracking-[-0.01em] wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</dd>
+              </div>
+              <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-5 text-dim">
+                <dt>购入日期</dt>
+                <dd className="min-w-0 font-medium wrap-anywhere"><PurchaseDate value={garment.purchase_date} /></dd>
+              </div>
+            </dl>
           </div>
         </Link>
         {selection && <Selection garment={garment} selection={selection} className="absolute top-2 left-2 size-10 border border-line bg-panel shadow-panel has-checked:border-accent" />}
-        <div className="mt-auto px-0.5">
-          <dl className="min-w-0">
-            <div>
-              <dt className="sr-only">购入金额</dt>
-              <dd className="text-base/6 font-bold tracking-[-0.01em] wrap-anywhere">{money(garment.purchase_price_unknown ? null : garment.purchase_price, currency)}</dd>
-            </div>
-            <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-5 text-dim">
-              <dt>购入日期</dt>
-              <dd className="min-w-0 font-medium wrap-anywhere"><PurchaseDate value={garment.purchase_date} /></dd>
-            </div>
-          </dl>
-        </div>
       </article>
     })}
   </div>

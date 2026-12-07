@@ -13,7 +13,7 @@ const stageLabels: Record<AIJob['stage'], string> = {
 export function IntakePhoto({ job, compact = false }: { job: AIJob; compact?: boolean }) {
   return <GarmentImage garment={{ name: '待处理的衣物照片', color_hex: '', image_url: '', thumb_url: job.thumb_url ?? '' }}
     variant={compact ? 'compact' : 'cover'} decorative
-    className={compact ? 'size-10 shrink-0 rounded-md border border-line' : 'rounded-t-xl border-b border-line'} />
+    className={compact ? 'size-10 shrink-0 rounded-md border border-line' : undefined} />
 }
 
 export function IntakeStatus({ job }: { job: AIJob }) {
@@ -53,9 +53,9 @@ export function IntakeActions({ job, retrying, onRetry, onRemove, className }: I
 
 export function AIIntakeCard(props: IntakeActionsProps) {
   const { job } = props
-  return <article className="flex min-w-0 flex-col rounded-xl border border-line bg-panel shadow-panel" aria-label="AI 录入任务">
+  return <article className="flex min-w-0 flex-col overflow-hidden rounded-card border border-line bg-panel" aria-label="AI 录入任务">
     <IntakePhoto job={job} />
-    <div className="flex min-h-26 flex-1 flex-col gap-2 px-2.5 py-2.5 sm:min-h-32 sm:p-3">
+    <div className="flex flex-1 flex-col gap-2 border-t border-line p-3">
       <IntakeStatus job={job} />
       <IntakeActions {...props} className="mt-auto self-start" />
     </div>
