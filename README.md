@@ -61,7 +61,7 @@ CPU 模式使用 ONNX Runtime 的低内存配置，独立进程同时处理一�
 
 ### Intel 核显
 
-在 部署主机 上确认实际 Intel 渲染设备路径。有多个渲染设备时，可以先用 `ls -l /dev/dri/by-path` 核对关联的 PCI 设备，再修改下面的路径。GPU 支持取决于 部署主机 内核和镜像里的 Intel OpenCL 驱动。
+在运行容器的主机上确认实际 Intel 渲染设备路径。有多个渲染设备时，可以先用 `ls -l /dev/dri/by-path` 核对关联的 PCI 设备，再修改下面的路径。GPU 支持取决于 宿主机内核和镜像里的 Intel OpenCL 驱动。
 
 ```bash
 export CUTOUT_RENDER_DEVICE=/dev/dri/renderD128
@@ -71,7 +71,7 @@ docker compose -f compose.yaml -f compose.cutout.yaml -f compose.cutout.gpu.yaml
 docker compose -f compose.yaml -f compose.cutout.yaml logs --tail=50 cutout
 ```
 
-日志应出现 `cutout service ready: OpenVINO GPU` 和 Intel 设备名称。GPU 初始化失败时查看该容器的日志。测试时用同一批照片分别跑 CPU 和 GPU，记录日志里的 `elapsed_ms`、部署主机 报告的内存和功耗。耗时包含抠图服务读取输入、推理、PNG 编码和响应写入。要切回 CPU，用 CPU 小节的命令重建抠图容器。
+日志应出现 `cutout service ready: OpenVINO GPU` 和 Intel 设备名称。GPU 初始化失败时查看该容器的日志。测试时用同一批照片分别跑 CPU 和 GPU，记录日志里的 `elapsed_ms`、宿主机报告的内存和功耗。耗时包含抠图服务读取输入、推理、PNG 编码和响应写入。要切回 CPU，用 CPU 小节的命令重建抠图容器。
 
 抠图镜像和主应用可以通过 `WEARLEDGER_CUTOUT_IMAGE` 和 `WEARLEDGER_IMAGE` 指定同一版本的镜像标签。抠图镜像内置按校验和固定的 [U²-NetP ONNX 权重](https://github.com/danielgatis/rembg/releases/tag/v0.0.0) 和 [模型许可证](cutout/U2NET-LICENSE.txt)。
 
