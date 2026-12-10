@@ -59,7 +59,7 @@ mkdir -p data/pgdata data/uploads
 ```
 
 > [!TIP]
-> 如果你仅打算在部署目录中直接运行镜像而不克隆整个仓库，至少保留 [compose.yaml](compose.yaml)（去掉其中的 `build:` 段或直接拉取镜像）与 `.env`，并保证 `./data/pgdata` 与 `./data/uploads` 位于 部署主机 本地磁盘，不要挂载至 SMB/NFS 网络共享目录（避免 PostgreSQL 文件锁异常）。
+> 如果你仅打算在部署目录中直接运行镜像而不克隆整个仓库，至少保留 [compose.yaml](compose.yaml)（去掉其中的 `build:` 段或直接拉取镜像）与 `.env`，并保证 `./data/pgdata` 与 `./data/uploads` 位于部署主机的本地磁盘，不要挂载至 SMB/NFS 网络共享目录（避免 PostgreSQL 文件锁异常）。
 
 2. 编辑 `.env`，填写数据库密码 `POSTGRES_PASSWORD`、登录凭据 `AUTH_USERNAME` / `AUTH_PASSWORD`（**8~72 字节强密码**，禁止 `admin`、`123456`、`changeme` 等常见弱占位符）与随机 `JWT_SECRET`（建议至少 16 字节，可用 `openssl rand -hex 32` 生成）：
 
