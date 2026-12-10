@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/imgdemo")
 OUT.mkdir(parents=True, exist_ok=True)
 try:
-    FONT = ImageFont.truetype("/home/user/.local/share/fonts/NotoSansSC.ttf", 26)
+    FONT = ImageFont.truetype(str(Path.home() / ".local/share/fonts/NotoSansSC.ttf"), 26)
 except OSError:
     FONT = ImageFont.load_default()
 
