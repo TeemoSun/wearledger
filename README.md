@@ -49,7 +49,7 @@ wearledger/
 
 ## 快速开始（Docker Compose）
 
-适合在服务器或 部署主机 上直接拉取镜像运行，无需本地源码编译（管理 Docker 如需 root 权限请在命令前加 `sudo`）：
+适合在支持 Docker 的主机上直接拉取镜像运行，无需本地源码编译（管理 Docker 如需 root 权限请在命令前加 `sudo`）：
 
 1. 准备目录、Compose 编排与环境变量模板：
 
@@ -59,12 +59,12 @@ mkdir -p data/pgdata data/uploads
 ```
 
 > [!TIP]
-> 如果你仅打算在 部署主机 某目录纯镜像运行而不克隆整个仓库，至少保留 [compose.yaml](compose.yaml)（去掉其中的 `build:` 段或直接拉取镜像）与 `.env`，并保证 `./data/pgdata` 与 `./data/uploads` 位于 部署主机 本地磁盘，不要挂载至 SMB/NFS 网络共享目录（避免 PostgreSQL 文件锁异常）。
+> 如果你仅打算在部署目录中直接运行镜像而不克隆整个仓库，至少保留 [compose.yaml](compose.yaml)（去掉其中的 `build:` 段或直接拉取镜像）与 `.env`，并保证 `./data/pgdata` 与 `./data/uploads` 位于 部署主机 本地磁盘，不要挂载至 SMB/NFS 网络共享目录（避免 PostgreSQL 文件锁异常）。
 
 2. 编辑 `.env`，填写数据库密码 `POSTGRES_PASSWORD`、登录凭据 `AUTH_USERNAME` / `AUTH_PASSWORD`（**8~72 字节强密码**，禁止 `admin`、`123456`、`changeme` 等常见弱占位符）与随机 `JWT_SECRET`（建议至少 16 字节，可用 `openssl rand -hex 32` 生成）：
 
 ```env
-# 仅本机访问用 127.0.0.1；若需局域网 / 部署主机 IP 直接访问改为 0.0.0.0
+# 仅本机访问用 127.0.0.1；若需通过局域网直接访问改为 0.0.0.0
 HOST_BIND=0.0.0.0
 HOST_PORT=18090
 
@@ -121,7 +121,7 @@ docker compose up -d --force-recreate
 若启用后仍提示 **「加载失败：请求来源与本站不一致」**，请在反向代理的请求头配置中核对：
 - **必须透传 `X-Forwarded-Proto: https`**；
 - **必须保留带外网端口号的 `Host` / `X-Forwarded-Host`**（例如外网带 `:8443` 时，不可只传不带端口的域名或内部地址 `127.0.0.1:18090`）；
-- 反代与容器通信的来源 IP（Docker 网桥、宿主机或 受信任的虚拟网络 `100.64.0.0/10`）需包含在 `TRUSTED_PROXIES` 中。
+- 反代与容器通信的来源 IP（Docker 网桥、宿主机或 受信任的虚拟网络）需包含在 `TRUSTED_PROXIES` 中。
 
 > 若仅在局域网使用 `http://HOST-IP:18090` 直连，保持 `COOKIE_SECURE=false` 或 `auto` 即可；切勿在纯 HTTP 下将 `COOKIE_SECURE` 设为 `true`，否则浏览器会拒绝发送 Cookie。
 
@@ -141,7 +141,7 @@ docker compose up -d --force-recreate
 
 | 变量名 | 默认值 / 示例 | 说明 |
 | --- | --- | --- |
-| `HOST_BIND` / `HOST_PORT` | `127.0.0.1` / `18090` | Compose 宿主机监听地址与端口（部署主机 直连建议设 `0.0.0.0`） |
+| `HOST_BIND` / `HOST_PORT` | `127.0.0.1` / `18090` | Compose 宿主机监听地址与端口（需要从局域网访问时可设为 `0.0.0.0`） |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `wearledger` / **必填** / `wearledger` | Compose 拉起的 PostgreSQL 16 连接凭据 |
 | `DATABASE_URL` | `""` | 若设置则会覆盖 `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD`/`PGDATABASE`/`PGSSLMODE`，适合外接托管数据库并启用 TLS |
 | `AUTH_USERNAME` / `AUTH_PASSWORD` | `admin` / **必填（8~72 字节）** | 管理员登录账号与密码，每次容器启动同步写入数据库并使旧刷新令牌失效 |
